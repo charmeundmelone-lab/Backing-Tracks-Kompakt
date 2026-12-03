@@ -958,5 +958,5 @@ TrikTrak öffnen half. Jan wollte, dass die App das selbst aufhebt („Ja, einba
   App → Wache lässt die Ruhe an (lief alle ~35 s mit Testwert). Absturz (`am crash`, Mudita-Fenster „Anwendung
   schließen“) → siehe L3.
 - [x] L3 Absturz ohne Neustart: `am crash` 22:49, Fenster geschlossen 22:51, Wache (echte 15 min, Android-Fenster) löste 23:03:31 aus, frischer Prozess gab die Ruhe zurück (Wecker + Medien erlaubt, Merker weg, keine Wache mehr geplant). Lücke: Die Medienlautstärke blieb nach dem Absturz auf voll (alte Stufe stand nur im Speicher), von Hand auf 5 zurück.
-- [ ] L4 Neustart-Fall am Gerät nur mit Jans Ja (PIN nötig, danach „Kompakt Audio frei“ starten).
-  Offen: Ob DuraSpeed den Neustart-Empfang bremst, ist ungeprüft.
+- [x] L4 Neustart (Jans Ja, 3.12. 23:05): Ruhe per Absturz hängen lassen, `adb reboot`, Jan entsperrte 23:07:03, BOOT_COMPLETED 23:07:32 → Ruhe weg, Wecker erlaubt. DuraSpeed bremste den Empfang nicht. Danach Lautsprecher von Hand auf 5, Audio-frei-Ausnahmen neu gesetzt (alle OK).
+
