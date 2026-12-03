@@ -943,3 +943,20 @@ Play begann ihn von vorn. StageTraxx blendet aus und kennt Doppeltipp-Schutz.
   einem Rutsch, Schritt 12 bestätigt „Nochmal spielen?“), neue Schritte ton-anzeige, stopp-angehalten,
   frueh-beendet, notiz, filter-an, joker-*, gig-kopie; `installieren` gibt die Ruhe zurück, `wartend`
   installiert erst nach 3 min Stille; Prüfliste in CLAUDE.md. Neue Skriptschritte noch nie am Gerät gelaufen.
+
+## Arbeitsliste L – Fassung 18 (3.12., Jan: „Wecker und Systemtöne gehen nicht, auch nach Neustart“)
+
+Ursache: Die Show-Ruhe hing (schon vor Jans Neustart), „Bitte nicht stören“ übersteht Neustarts. Nur
+TrikTrak öffnen half. Jan wollte, dass die App das selbst aufhebt („Ja, einbauen“).
+
+- [x] L1 `audio/RuheWache.kt`: Empfänger für BOOT_COMPLETED, MY_PACKAGE_REPLACED und eine eigene Wache
+  (AlarmManager `setAndAllowWhileIdle`, alle 15 min, nur solange `files/ruhe-vorher.txt` liegt). Ein frischer
+  App-Start reicht, weil beim Start keine Show läuft und `VolleLautstaerke.pruefen()` dann `ShowRuhe.aus` ruft.
+  `ShowRuhe.an` plant die Wache, `aus` sagt sie ab. Testwert `files/test-wache` (Sekunden, 5–3600).
+  Unit-Test `RuheWacheTest` (79 App- + 29 Werkstatt-Tests grün). Installiert per `testlauf.sh wartend`, Daten gleich.
+- [x] L2 Am Gerät geprüft: Installation bei offener App → Ruhe nach 3 s weg (MY_PACKAGE_REPLACED). Offene
+  App → Wache lässt die Ruhe an (lief alle ~35 s mit Testwert). Absturz (`am crash`, Mudita-Fenster „Anwendung
+  schließen“) → siehe L3.
+- [x] L3 Absturz ohne Neustart: `am crash` 22:49, Fenster geschlossen 22:51, Wache (echte 15 min, Android-Fenster) löste 23:03:31 aus, frischer Prozess gab die Ruhe zurück (Wecker + Medien erlaubt, Merker weg, keine Wache mehr geplant). Lücke: Die Medienlautstärke blieb nach dem Absturz auf voll (alte Stufe stand nur im Speicher), von Hand auf 5 zurück.
+- [ ] L4 Neustart-Fall am Gerät nur mit Jans Ja (PIN nötig, danach „Kompakt Audio frei“ starten).
+  Offen: Ob DuraSpeed den Neustart-Empfang bremst, ist ungeprüft.

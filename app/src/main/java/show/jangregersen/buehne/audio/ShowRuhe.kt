@@ -12,7 +12,8 @@ import java.io.File
  * Solange TrikTrak die Lautstärke hält (App offen oder etwas läuft), schaltet die App "Bitte nicht
  * stören" so ein, dass nur Medien durchkommen: keine Mail-, SMS- oder Klingeltöne, keine Wecker.
  * Danach kommt genau die Einstellung von vorher zurück. Was vorher galt, steht in einer kleinen
- * Datei: Stürzt die App ab, stellt der nächste Start es trotzdem zurück.
+ * Datei: Stürzt die App ab, stellt der nächste Start es trotzdem zurück. Diesen Start löst seit
+ * 3.12. [RuheWache] von selbst aus (Neustart, Installation, alle 15 min, solange die Ruhe an ist).
  *
  * Geht nur, wenn Jan TrikTrak den Zugriff einmal erlaubt hat (Einstellungen → "Bitte nicht
  * stören"-Zugriff). Ohne Erlaubnis tut dieser Teil nichts, die Gigs-Seite bittet darum.
@@ -26,6 +27,9 @@ object ShowRuhe {
     private fun nm(c: Context) = c.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
 
     fun erlaubt(c: Context): Boolean = nm(c)?.isNotificationPolicyAccessGranted == true
+
+    /** true = TrikTrak hat die Ruhe eingeschaltet und noch nicht zurückgegeben. */
+    fun merkerDa(c: Context): Boolean = File(c.filesDir, MERKER).exists()
 
     /** Show-Ruhe an. Merkt sich beim ersten Mal, was vorher eingestellt war. */
     fun an(c: Context) {
@@ -48,6 +52,8 @@ object ShowRuhe {
                 nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
             }
             ist = true
+            // Endet die App hart, weckt die Wache sie und gibt die Ruhe zurück (3.12.).
+            RuheWache.planen(c)
         }.onFailure { Log.e(TAG, "Bitte nicht stören ließ sich nicht einschalten", it) }
     }
 
@@ -67,5 +73,6 @@ object ShowRuhe {
             }
         }.onFailure { Log.e(TAG, "Bitte nicht stören ließ sich nicht zurückstellen", it) }
         merker.delete()
+        RuheWache.absagen(c)
     }
 }
