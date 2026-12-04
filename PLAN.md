@@ -982,5 +982,5 @@ Platz war (oft gar nicht), sonst musste er aufs Umblättern warten. Er wählte d
   `.geraet/lesezeile/`, nur mit `files/test-leise`; `ende` räumt auf). Geprüft: Two Princes (Anfang, Mitte,
   Pause nach Strophe 1, Seitenwechsel-Stelle), There She Goes (Instrumental), Bed of Roses (langsam, lange
   Zeilen), Lautstärketaste blättert. 87 App- + 29 Werkstatt-Tests grün, Fassung 19 installiert, Daten gleich.
-- [ ] M5 Jan probiert live mit Ton (schnell + langsam). Offen zu beobachten: E-Ink-Nachzieher, weil bei jeder
+- [x] M5 Jan probiert live mit Ton (schnell + langsam). 4.12.: „super, läuft“. Offen zu beobachten: E-Ink-Nachzieher, weil bei jeder
   Zeile der Textbereich neu gezeichnet wird; Lücke oben, wenn die Zeile davor umbricht (feste Stelle bleibt).
