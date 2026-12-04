@@ -960,3 +960,27 @@ TrikTrak öffnen half. Jan wollte, dass die App das selbst aufhebt („Ja, einba
 - [x] L3 Absturz ohne Neustart: `am crash` 22:49, Fenster geschlossen 22:51, Wache (echte 15 min, Android-Fenster) löste 23:03:31 aus, frischer Prozess gab die Ruhe zurück (Wecker + Medien erlaubt, Merker weg, keine Wache mehr geplant). Lücke: Die Medienlautstärke blieb nach dem Absturz auf voll (alte Stufe stand nur im Speicher), von Hand auf 5 zurück.
 - [x] L4 Neustart (Jans Ja, 3.12. 23:05): Ruhe per Absturz hängen lassen, `adb reboot`, Jan entsperrte 23:07:03, BOOT_COMPLETED 23:07:32 → Ruhe weg, Wecker erlaubt. DuraSpeed bremste den Empfang nicht. Danach Lautsprecher von Hand auf 5, Audio-frei-Ausnahmen neu gesetzt (alle OK).
 
+
+## Arbeitsliste M – Fassung 19 (4.12., Jan: „ich erkenne zu spät, welche Zeile als Nächstes kommt“)
+
+Jan: Schriftgröße bleibt (gefällt ihm). Die Vorschau unten kam erst auf der letzten Zeile und nur, wenn
+Platz war (oft gar nicht), sonst musste er aufs Umblättern warten. Er wählte das Teleprompter-Prinzip
+„feste Lesezeile“ (statt halbseitig blättern), mit „Platz bestens nutzen“.
+
+- [x] M1 `lyrics/Lesefenster.kt`: Text als Kette von Reihen (Etikett, Zeilen, „Schluss“) in Jans Ablauf;
+  Lesezeile = laufende Zeile (voller Keil + Rahmen) bzw. nächste gesungene (leerer Keil = kommt gleich);
+  `ausschnitt` = feste Stelle (Platz für 2 Zeilen darüber), nur ganze Reihen, am Songanfang rückt die
+  Lesezeile hoch statt Platz zu verschenken; `zeileMitPausen`: nach anderthalb typischen Zeilenlängen
+  hinter der letzten Zeile eines Teils springt die Lesezeile schon zur nächsten gesungenen (Solo, Pause);
+  `blaettern` von Hand (bisher unterste Reihe wird Lesezeile). `LesefensterTest` (8 Tests).
+- [x] M2 Bühne (`SeiteBuehne.kt` `LyricsBereich`): Teleprompter statt Abschnitts-Seiten, Gesungenes darüber
+  grau (0x6A6A6A), Etiketten als Pille im Text, Refrain-/Bridge-Strich pro Reihe, angeschnittene nächste
+  Zeile mit „…“ statt leerem Platz, unten 8 dp Luft. Oben-Zeile mit Pille/„dann …“ und Vorschau-Kasten weg.
+- [x] M3 Platz: Kopf bei Songs mit Text einzeilig (Titel 34 sp + Restzeit, ohne „Jetzt · 3/12“), Danach-Titel
+  einzeilig mit „…“. Songs ohne Text unverändert.
+- [x] M4 Prüfen: `werkzeug/lesezeile.sh SONGID MS …` (Probe-Bühne an fester Stelle, Fotos nach
+  `.geraet/lesezeile/`, nur mit `files/test-leise`; `ende` räumt auf). Geprüft: Two Princes (Anfang, Mitte,
+  Pause nach Strophe 1, Seitenwechsel-Stelle), There She Goes (Instrumental), Bed of Roses (langsam, lange
+  Zeilen), Lautstärketaste blättert. 87 App- + 29 Werkstatt-Tests grün, Fassung 19 installiert, Daten gleich.
+- [ ] M5 Jan probiert live mit Ton (schnell + langsam). Offen zu beobachten: E-Ink-Nachzieher, weil bei jeder
+  Zeile der Textbereich neu gezeichnet wird; Lücke oben, wenn die Zeile davor umbricht (feste Stelle bleibt).

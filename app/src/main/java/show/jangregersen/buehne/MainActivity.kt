@@ -47,6 +47,34 @@ class MainActivity : ComponentActivity() {
                     delay(2000)
                 }
             }
+            // Foto-Test der Lyrics (4.12.): Nur wenn `test-leise` liegt. `test-lesezeile` mit "songId ms"
+            // öffnet die Probe-Bühne dieses Songs, hält sie an und zeigt die Lyrics zur Stelle ms;
+            // "ende" schließt sie wieder. Für Jan nie aktiv.
+            LaunchedEffect(Unit) {
+                val leise = java.io.File(filesDir, "test-leise")
+                val datei = java.io.File(filesDir, "test-lesezeile")
+                while (true) {
+                    if (leise.exists() && datei.exists()) {
+                        val teile = runCatching { datei.readText() }.getOrDefault("").trim().split(Regex("\\s+"))
+                        datei.delete()
+                        val id = teile.getOrNull(0)?.toLongOrNull()
+                        val ms = teile.getOrNull(1)?.toLongOrNull() ?: 0L
+                        if (id == null) {
+                            show.jangregersen.buehne.ui.Testblick.position.value = null
+                            if (navi.oben is Seite.ProbeBuehne) navi.zurueck()
+                        } else {
+                            show.jangregersen.buehne.ui.Testblick.position.value = ms
+                            if ((navi.oben as? Seite.ProbeBuehne)?.songId != id) {
+                                if (navi.oben is Seite.ProbeBuehne) { navi.zurueck(); delay(500) }
+                                navi.zu(Seite.ProbeBuehne(id))
+                                delay(1200)
+                                if (App.buehne.zustand.value.spielt) App.buehne.playPause()
+                            }
+                        }
+                    }
+                    delay(400)
+                }
+            }
             // 21.11. (Jan: in langen Pausen kam die Bildschirmsperre): wach, solange die Show läuft,
             // egal welche Seite offen ist. Ohne Set oder eine Stunde nach dem Letzten darf er schlafen (Akku).
             val bildschirmAn = showAn || z.spielt || z.pause != null

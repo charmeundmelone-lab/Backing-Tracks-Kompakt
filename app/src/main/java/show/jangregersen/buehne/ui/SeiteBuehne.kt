@@ -54,7 +54,7 @@ import show.jangregersen.buehne.daten.wasKommt
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import show.jangregersen.buehne.lyrics.Abschnitte
-import show.jangregersen.buehne.lyrics.LyricsSeite
+import show.jangregersen.buehne.lyrics.Lesefenster
 
 /** Ein Song auf der Bühne zum Ausprobieren (ohne Set): Lyrics, Blättern und Zeilen-Keil prüfen. */
 @Composable
@@ -113,7 +113,7 @@ fun BuehneSeite(navi: Navi, zurueckAmEnde: Boolean = true) {
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         val zustandWort = if (z.probe) "Probe" else if (z.spielt) "Jetzt" else if (pos > 0) "Angehalten" else "Bereit"
-        BuehnenKopf(song, if (z.probe) zustandWort else "$zustandWort${platz?.let { " · $it" } ?: ""}", z.dauerMs, z.spielt)
+        BuehnenKopf(song, if (z.probe) zustandWort else "$zustandWort${platz?.let { " · $it" } ?: ""}", z.dauerMs, z.spielt, kompakt = song.lyrics.isNotBlank())
         z.setDurch?.let { SetEndeHinweis(it) }
         // B21: Solange der Song nur bereitliegt, stehen Kapo und Tonart groß oben (zum Vorbereiten).
         // Beim Start verschwinden sie einmal, danach bleibt die Seite ruhig.
@@ -123,7 +123,9 @@ fun BuehneSeite(navi: Navi, zurueckAmEnde: Boolean = true) {
             if (song.lyrics.isNotBlank()) LyricsBereich(song, z.dauerMs)
             else OhneText(song, if (z.probe || folgeSet != null) emptyList() else set?.let { s -> s.wasKommt(song.id, z.danachIn(s.id)) }?.drop(2).orEmpty(), set?.id)
         }
-        if (!z.probe) DanachBlock(naechster, song, endeHier, naechster == null, folgeSet?.name, z.rueckgaengig != null)
+        // Im Foto-Test (Testblick) auch bei der Probe, damit der Text so viel Platz hat wie live.
+        val testblick by Testblick.position.collectAsState()
+        if (!z.probe || testblick != null) DanachBlock(naechster, song, endeHier, naechster == null, folgeSet?.name, z.rueckgaengig != null, einzeilig = song.lyrics.isNotBlank())
         // Drei Knöpfe, immer an derselben Stelle (15.11.): Liste · Play/Pause · Beenden bzw. Überspringen.
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Knopf(Modifier.weight(1f), hoehe = 62.dp, beschreibung = "Zur Setliste", onClick = { if (z.probe) navi.zurueck() else navi.zurSetliste() }) { f ->
@@ -213,7 +215,7 @@ private fun OhneText(song: Song, dann: List<show.jangregersen.buehne.daten.Eintr
 const val TITEL_SP = 34f
 
 @Composable
-private fun BuehnenKopf(song: Song, ober: String, dauerMs: Long, spielt: Boolean) {
+private fun BuehnenKopf(song: Song, ober: String, dauerMs: Long, spielt: Boolean, kompakt: Boolean = false) {
     val pos by App.buehne.position.collectAsState()
     val dauer = if (dauerMs > 0) dauerMs else song.dauerMs
     val rest = (dauer - pos).coerceAtLeast(0)
@@ -229,6 +231,20 @@ private fun BuehnenKopf(song: Song, ober: String, dauerMs: Long, spielt: Boolean
     // Titel immer in derselben Größe (Jan, 12.11.: "einheitlich, auf keinen Fall durcheinander").
     // Lange Titel brechen in eine zweite Zeile um statt zu schrumpfen; die Kopfhöhe steht damit
     // pro Song fest. Die Restzeit steht oben rechts in fester Breite.
+    // 4.12. (Lesezeile, "Platz bestens nutzen"): Bei Songs mit Text Titel und Restzeit in EINER
+    // Reihe, gleiche Größen; zu lange Titel enden mit "…". Das bringt eine Textzeile mehr.
+    if (kompakt) {
+        Column(Modifier.fillMaxWidth().background(Schwarz).padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                T(song.titel, titelStil(TITEL_SP.sp, Weiss).copy(lineHeight = (TITEL_SP * 1.02f).sp), Modifier.weight(1f).padding(end = 10.dp), zeilen = 1)
+                Box(Modifier.width(zeitBreite), contentAlignment = Alignment.BottomEnd) {
+                    T(zeit(if (spielt || pos > 0) rest else dauer), zeitStil, zeilen = 1)
+                }
+            }
+            Kaestchen(20, voll, Weiss, hoehe = 6.dp)
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().background(Schwarz).padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Etikett(ober, Modifier.weight(1f).padding(bottom = 4.dp), Weiss)
@@ -259,7 +275,7 @@ fun SetEndeHinweis(text: String) {
 }
 
 @Composable
-private fun DanachBlock(naechster: Song?, aktuell: Song, ende: Int, setEnde: Boolean, folgeSet: String? = null, rueckgaengig: Boolean = false) {
+private fun DanachBlock(naechster: Song?, aktuell: Song, ende: Int, setEnde: Boolean, folgeSet: String? = null, rueckgaengig: Boolean = false, einzeilig: Boolean = false) {
     // Immer sichtbar, immer an derselben Stelle. Der nächste Titel bekommt die volle Breite und
     // bricht lieber um, als abgeschnitten zu werden (Jan: "wirklich gut lesbar").
     Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 6.dp)) {
@@ -286,133 +302,142 @@ private fun DanachBlock(naechster: Song?, aktuell: Song, ende: Int, setEnde: Boo
                 }
             }
         }
-        T(naechster?.titel ?: if (setEnde) "Set zu Ende" else "–", titelStil(28.sp).copy(lineHeight = 29.sp), Modifier.fillMaxWidth().padding(top = 2.dp), zeilen = 2)
+        T(naechster?.titel ?: if (setEnde) "Set zu Ende" else "–", titelStil(28.sp).copy(lineHeight = 29.sp), Modifier.fillMaxWidth().padding(top = 2.dp), zeilen = if (einzeilig) 1 else 2)
     }
 }
 
-// ── Lyrics: abschnittsweise Seiten ───────────────────────────────────────────
+// ── Lyrics: feste Lesezeile (4.12., Jans Wahl) ───────────────────────────────
 
 /** Breite der Spalte links neben dem Text: Strich (Refrain/Bridge) und Zeilen-Keil. */
 private val RINNE = 30.dp
+/** Höhe einer Etiketten-Reihe (REFRAIN usw.) im laufenden Text, samt Luft darüber. */
+private val ETIKETT_HOEHE = 40.dp
+/** Schon gesungene Zeilen über der Lesezeile: Kontext, aber sichtbar erledigt. */
+private val Gesungen = androidx.compose.ui.graphics.Color(0xFF6A6A6A)
+
+/** Nur für Fotos im Test (Datei `test-lesezeile`, nur mit `test-leise`): Lyrics zu dieser Stelle zeigen. */
+object Testblick {
+    val position = kotlinx.coroutines.flow.MutableStateFlow<Long?>(null)
+}
 
 /**
- * Eine Seite = ein Abschnitt (zu lange werden geteilt). Mit Einmess-Punkten blättert die Seite
- * 1,5 s vor dem Abschnitt um, und ein schwarzer Keil links springt Zeile für Zeile im Songtempo
- * mit (E-Ink-tauglich: kein Laufen, nur der Keil ändert sich). Ohne Punkte blättert Jan von Hand
- * (Tipp links/rechts oder Lautstärketasten).
+ * Teleprompter statt Seiten: Die Zeile, die Jan gerade singt, steht immer an derselben Stelle
+ * (Platz für zwei Zeilen darüber), mit Rahmen und schwarzem Keil. Darüber blass das Gesungene,
+ * darunter alles, was kommt, auch über Abschnitte hinweg (Etiketten stehen im Text). Bei jeder
+ * neuen Zeile rückt der Text eine Zeile hoch, so muss Jan nie auf ein Umblättern warten.
+ * Ohne Einmess-Punkte blättert er von Hand (Tipp links/rechts oder Lautstärketasten).
  */
 @Composable
 private fun LyricsBereich(song: Song, dauerMs: Long) {
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
-    BoxWithConstraints(Modifier.fillMaxSize().padding(start = 8.dp, end = 12.dp, top = 6.dp, bottom = 4.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().padding(start = 8.dp, end = 12.dp, top = 4.dp, bottom = 2.dp)) {
         val textBreitePx = with(dichte) { (maxWidth - RINNE).roundToPx() }
-        val hoehePx = with(dichte) { (maxHeight - 40.dp).roundToPx() }
+        // Unten etwas Luft, damit die letzte Zeile nicht an der Linie zum Danach-Block klebt.
+        val hoehePx = with(dichte) { (maxHeight - 8.dp).roundToPx() }
         val abschnitte = remember(song.lyrics) { Abschnitte.zerlegen(song.lyrics) }
-        // Seiten in Jans Ablauf (Teile weg, wiederholt, umgestellt, Instrumental).
+        // Reihen in Jans Ablauf (Teile weg, wiederholt, umgestellt, Instrumental).
         val ablauf = remember(song.marken, abschnitte) { Ablauf.von(song.marken, abschnitte) }
-        val seiten = remember(abschnitte, ablauf, textBreitePx, hoehePx) {
-            seitenBauen(ablauf.map { t -> Abschnitt(Ablauf.name(abschnitte, t), if (t.abschnitt == Ablauf.INSTRUMENTAL) emptyList() else abschnitte[t.abschnitt].zeilen) }, textBreitePx, hoehePx,
-                messen = { zeilen, sp -> messer.measure(zeilen.joinToString("\n") { it.ifBlank { " " } }, lyricsStil(sp, true), constraints = Constraints(maxWidth = textBreitePx)).size.height })
+        val reihen = remember(abschnitte, ablauf) { Lesefenster.reihen(abschnitte, ablauf) }
+        if (reihen.isEmpty()) return@BoxWithConstraints
+        val etikettPx = with(dichte) { ETIKETT_HOEHE.roundToPx() }
+        val zeilePx = with(dichte) { (BUEHNE_SP * ZEILEN_FAKTOR).sp.roundToPx() }
+        val hoehen = remember(reihen, textBreitePx) {
+            reihen.map { r ->
+                if (!r.istText) etikettPx
+                else messer.measure(r.text, lyricsStil(BUEHNE_SP, Abschnitte.art(r.name) == Abschnitte.Art.REFRAIN), constraints = Constraints(maxWidth = textBreitePx)).size.height
+            }
         }
-        if (seiten.isEmpty()) return@BoxWithConstraints
+        // Platz für zwei Zeilen Kontext (oder Etikett + eine Zeile) über der Lesezeile.
+        val ankerYPx = 2 * zeilePx + with(dichte) { 6.dp.roundToPx() }
         val mitZeiten = Ablauf.hatZeiten(ablauf)
         val dauer = if (dauerMs > 0) dauerMs else song.dauerMs
         val starts = remember(song.lyrics, song.marken, song.zeilenZeiten, dauer) {
             Zeitplan.zeilenStarts(abschnitte, ablauf, Zeitplan.zeitenLesen(song.zeilenZeiten), dauer)
         }
         // collectAsState: nur so merkt derivedStateOf, dass sich die Position ändert.
-        val position = App.buehne.position.collectAsState()
-        // Nur neu zeichnen, wenn Seite oder Zeile wechseln (nicht bei jedem 200-ms-Takt).
-        val auto by remember(seiten, starts) { derivedStateOf { Zeitplan.seiteFuer(seiten, ablauf, starts, position.value + Zeitplan.SEITE_VORLAUF_MS, position.value + Zeitplan.ZEILE_VORLAUF_MS) } }
-        val zeile by remember(starts) { derivedStateOf { Zeitplan.aktiveZeile(ablauf, starts, position.value + Zeitplan.ZEILE_VORLAUF_MS) } }
-        var hand by remember(song.id) { mutableStateOf<Pair<Int, Int>?>(null) } // (Hand-Seite, Auto-Seite beim Blättern)
-        val vonHand = hand?.let { (h, a) -> if (a == auto && h != auto) h else null }
-        val gezeigt = (vonHand ?: auto).coerceIn(0, seiten.size - 1)
-        val blaettern = { d: Int -> hand = (gezeigt + d).coerceIn(0, seiten.size - 1) to auto }
-        Lautstaerketasten { v -> blaettern(if (v) 1 else -1) }
-        val seite = seiten[gezeigt]
-        val naechste = seiten.getOrNull(gezeigt + 1)
-        val art = Abschnitte.art(seite.name)
-
-        // Keil: voll = diese Zeile läuft, hohl = kommt gleich (Seite schon umgeblättert).
-        val z = zeile
-        val keil: Pair<Int, Boolean> = when {
-            !mitZeiten || vonHand != null -> -1 to false
-            z != null && z.first == seite.abschnitt && z.second in seite.ersteZeile until seite.ersteZeile + seite.textZeilen -> (z.second - seite.ersteZeile) to true
-            // Teil hat begonnen (Vorspiel) oder Seite schon umgeblättert: erste Zeile kommt gleich.
-            (starts.getOrNull(seite.abschnitt)?.size ?: 0) > seite.ersteZeile -> 0 to false
-            else -> -1 to false
-        }
-
-        Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AbschnittPille(seite.name + if (seite.teile > 1) " ${seite.teil}/${seite.teile}" else "")
-                Spacer(Modifier.weight(1f))
-                when {
-                    naechste == null -> T("Schluss", textStil(17.sp, gewicht = FontWeight.Bold), zeilen = 1)
-                    naechste.abschnitt == seite.abschnitt -> T("weiter ›", textStil(17.sp, gewicht = FontWeight.Bold), zeilen = 1)
-                    else -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        T("dann", textStil(16.sp, gewicht = FontWeight.Medium), zeilen = 1)
-                        T(naechste.name.uppercase(), etikettStil(), zeilen = 1)
-                    }
-                }
+        val echt = App.buehne.position.collectAsState()
+        val test = Testblick.position.collectAsState()
+        // Nur neu zeichnen, wenn die Zeile wechselt (nicht bei jedem 200-ms-Takt).
+        val auto by remember(reihen, starts, mitZeiten) {
+            derivedStateOf {
+                if (!mitZeiten) Lesefenster.anker(reihen, null).first to false
+                else Lesefenster.anker(reihen, Lesefenster.zeileMitPausen(ablauf, starts, (test.value ?: echt.value) + Zeitplan.ZEILE_VORLAUF_MS))
             }
-            // Kein Abstand unter der Etiketten-Zeile: jede Bildschirmzeile Text zählt (Jan: "zu wenig Text pro Seite").
-            Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(Modifier.height(IntrinsicSize.Min)) {
-                        // Strich links: Refrain dick, Bridge gestrichelt.
-                        Box(Modifier.width(6.dp).fillMaxHeight()) {
-                            when (art) {
-                                Abschnitte.Art.REFRAIN -> Box(Modifier.width(6.dp).fillMaxHeight().background(Schwarz))
-                                Abschnitte.Art.BRIDGE -> Box(Modifier.width(6.dp).fillMaxHeight().strichelLinie())
-                                else -> {}
-                            }
+        }
+        val (autoAnker, laeuft) = auto
+        // Von Hand geblättert: vorwärts gilt, bis der Gesang dort ankommt; rückwärts (nachsehen)
+        // bis zur nächsten Zeile. Ohne Zeiten steht die Automatik still, die Hand gilt immer.
+        var hand by remember(song.id) { mutableStateOf<Pair<Int, Int>?>(null) } // (Hand-Lesezeile, Automatik beim Tipp)
+        val vonHand = hand?.let { (h, a) -> if ((h > a && autoAnker < h) || (h <= a && autoAnker == a)) h else null }
+        val anker = (vonHand ?: autoAnker).coerceIn(0, reihen.lastIndex)
+        val aus = Lesefenster.ausschnitt(hoehen, anker, ankerYPx, hoehePx)
+        val blaettern = { vor: Boolean -> hand = Lesefenster.blaettern(reihen, aus, anker, vor) to autoAnker }
+        Lautstaerketasten { v -> blaettern(v) }
+        val keilAn = mitZeiten && vonHand == null
+        val zeileDp = with(dichte) { zeilePx.toDp() }
+
+        Box(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().padding(top = with(dichte) { aus.obenPx.toDp() })) {
+                for (i in aus.von until aus.bis) {
+                    val r = reihen[i]
+                    val h = with(dichte) { hoehen[i].toDp() }
+                    when (r.zeile) {
+                        Lesefenster.ETIKETT -> Box(Modifier.height(h).fillMaxWidth().padding(start = 6.dp, bottom = 4.dp), contentAlignment = Alignment.BottomStart) {
+                            AbschnittPille(r.name, hoehe = 30.dp, groesse = 17.sp)
                         }
-                        Column(Modifier.weight(1f)) {
-                            var nr = 0
-                            seite.zeilen.forEach { zl ->
-                                if (zl.isBlank()) Spacer(Modifier.height(10.dp))
-                                else {
-                                    val i = nr++
-                                    // Die laufende Zeile bekommt zusätzlich einen Rahmen (samt Umbruch): aus 60–80 cm
-                                    // ist der Keil allein zu klein. Der Rahmen wird nur gezeichnet, nichts verschiebt sich.
-                                    val laeuft = keil.second && i == keil.first
-                                    Row(if (laeuft) Modifier.drawBehind {
-                                        val r = 8.dp.toPx()
-                                        drawRoundRect(Schwarz, topLeft = androidx.compose.ui.geometry.Offset(-2.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(size.width + 10.dp.toPx(), size.height),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r), style = Stroke(width = 2.5.dp.toPx()))
-                                    } else Modifier) {
-                                        Box(Modifier.width(RINNE - 6.dp).padding(end = 4.dp).height(with(dichte) { (seite.schriftSp * ZEILEN_FAKTOR).sp.toDp() }), contentAlignment = Alignment.Center) {
-                                            if (i == keil.first) Keil(keil.second)
-                                        }
-                                        T(zl, lyricsStil(seite.schriftSp, art == Abschnitte.Art.REFRAIN))
+                        Lesefenster.ENDE -> Row(Modifier.height(h).fillMaxWidth().padding(start = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Etikett("Schluss")
+                            Linie(Modifier.weight(1f).padding(bottom = 6.dp))
+                        }
+                        else -> {
+                            val art = Abschnitte.art(r.name)
+                            val farbe = if (i < anker) Gesungen else Schwarz
+                            Row(Modifier.height(h).fillMaxWidth()) {
+                                // Strich links: Refrain dick, Bridge gestrichelt (Reihe an Reihe ergibt einen Strich).
+                                Box(Modifier.width(6.dp).fillMaxHeight()) {
+                                    when (art) {
+                                        Abschnitte.Art.REFRAIN -> Box(Modifier.width(6.dp).fillMaxHeight().background(farbe))
+                                        Abschnitte.Art.BRIDGE -> Box(Modifier.width(6.dp).fillMaxHeight().strichelLinie())
+                                        else -> {}
                                     }
+                                }
+                                // Die laufende Zeile bekommt zusätzlich einen Rahmen (samt Umbruch): aus 60–80 cm
+                                // ist der Keil allein zu klein. Der Rahmen wird nur gezeichnet, nichts verschiebt sich.
+                                val rahmen = keilAn && laeuft && i == anker
+                                Row(Modifier.weight(1f).fillMaxHeight().then(if (rahmen) Modifier.drawBehind {
+                                    val rr = 8.dp.toPx()
+                                    drawRoundRect(Schwarz, topLeft = androidx.compose.ui.geometry.Offset(-2.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(size.width + 8.dp.toPx(), size.height),
+                                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(rr, rr), style = Stroke(width = 2.5.dp.toPx()))
+                                } else Modifier)) {
+                                    Box(Modifier.width(RINNE - 6.dp).padding(end = 4.dp).height(zeileDp), contentAlignment = Alignment.Center) {
+                                        if (keilAn && i == anker) Keil(laeuft)
+                                    }
+                                    T(r.text, lyricsStil(BUEHNE_SP, art == Abschnitte.Art.REFRAIN, farbe))
                                 }
                             }
                         }
                     }
-                    Spacer(Modifier.weight(1f))
-                    // Vorschau: auf der letzten Zeile der Seite kommt unten die erste Zeile der nächsten.
-                    // Auf einer Seite ohne Gesang (Instrumental) steht sie immer da: Womit geht es weiter?
-                    val ohneGesang = ablauf.getOrNull(seite.abschnitt)?.let { Zeitplan.zeilen(abschnitte, it).isEmpty() } == true
-                    val letzte = ohneGesang || (keil.second && keil.first == seite.textZeilen - 1)
-                    val vorschau = naechste?.zeilen?.firstOrNull { it.isNotBlank() }
-                    val platz = hoehePx - seite.hoehePx
-                    if (letzte && naechste != null && vorschau != null && platz > with(dichte) { 58.dp.roundToPx() }) {
-                        Row(Modifier.fillMaxWidth().padding(start = 6.dp, bottom = 4.dp).border(2.dp, Schwarz, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            T(if (naechste.abschnitt == seite.abschnitt) "weiter" else naechste.name.uppercase(), etikettStil(), zeilen = 1)
-                            // Auf der Instrumental-Seite ist Platz: die nächste Zeile darf dort zweizeilig stehen.
-                            T(vorschau, textStil(24.sp, gewicht = FontWeight.SemiBold), Modifier.weight(1f), zeilen = if (ohneGesang) 2 else 1)
+                }
+                // Passt die nächste Zeile nicht mehr ganz (lange Zeile mit Umbruch), steht wenigstens
+                // ihr Anfang da, mit "…": unten bleibt kein Platz leer, Jan sieht, wie es weitergeht.
+                val rest = hoehePx - aus.obenPx - (aus.von until aus.bis).sumOf { hoehen[it] }
+                val danach = reihen.getOrNull(aus.bis)
+                if (danach != null && danach.istText && rest >= zeilePx) {
+                    val art = Abschnitte.art(danach.name)
+                    Row(Modifier.fillMaxWidth()) {
+                        Box(Modifier.width(6.dp).height(with(dichte) { (rest / zeilePx * zeilePx).toDp() })) {
+                            if (art == Abschnitte.Art.REFRAIN) Box(Modifier.width(6.dp).fillMaxHeight().background(Schwarz))
+                            if (art == Abschnitte.Art.BRIDGE) Box(Modifier.width(6.dp).fillMaxHeight().strichelLinie())
                         }
+                        Spacer(Modifier.width(RINNE - 6.dp))
+                        T(danach.text, lyricsStil(BUEHNE_SP, art == Abschnitte.Art.REFRAIN), zeilen = rest / zeilePx)
                     }
                 }
-                Row(Modifier.fillMaxSize()) {
-                    Box(Modifier.weight(1f).fillMaxHeight().tipp { blaettern(-1) })
-                    Box(Modifier.weight(1f).fillMaxHeight().tipp { blaettern(1) })
-                }
+            }
+            Row(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxHeight().tipp { blaettern(false) })
+                Box(Modifier.weight(1f).fillMaxHeight().tipp { blaettern(true) })
             }
         }
     }
@@ -435,35 +460,12 @@ private fun Modifier.strichelLinie(): Modifier = this.drawBehind {
     }
 }
 
-private fun lyricsStil(sp: Float, fett: Boolean = false) = TextStyle(fontFamily = Schmal, fontWeight = if (fett) FontWeight.Bold else FontWeight.SemiBold, fontSize = sp.sp, lineHeight = (sp * ZEILEN_FAKTOR).sp, color = Schwarz, textIndent = androidx.compose.ui.text.style.TextIndent(restLine = (sp * 0.6f).sp))
+private fun lyricsStil(sp: Float, fett: Boolean = false, farbe: androidx.compose.ui.graphics.Color = Schwarz) = TextStyle(fontFamily = Schmal, fontWeight = if (fett) FontWeight.Bold else FontWeight.SemiBold, fontSize = sp.sp, lineHeight = (sp * ZEILEN_FAKTOR).sp, color = farbe, textIndent = androidx.compose.ui.text.style.TextIndent(restLine = (sp * 0.6f).sp))
 
 /** Schrift der Bühne. Jan wählte am 13.11. Probeseite B (40), am Ständer war ihm 40 dann zu groß für schnelle Songs: 34 "erstmal gut" (vorher 24–31). */
 private const val BUEHNE_SP = 34f
 /** Zeilenabstand der Lyrics (mal Schriftgröße). */
 private const val ZEILEN_FAKTOR = 1.12f
-
-/**
- * Baut die Bildschirmseiten: eine Schriftgröße für alle Songs (34, damit nichts springt). Lange
- * Zeilen brechen um (Rest eingerückt). Ein Abschnitt, der nicht auf eine Seite passt, wird auf
- * so wenige Seiten wie nötig verteilt, möglichst gleich voll. Nur wenn eine einzelne Zeile nicht
- * einmal allein auf die Seite passt, wird die Schrift kleiner.
- */
-private fun seitenBauen(abschnitte: List<Abschnitt>, breite: Int, hoehe: Int, messen: (List<String>, Float) -> Int): List<LyricsSeite> {
-    if (abschnitte.isEmpty()) return emptyList()
-    val alle = abschnitte.flatMap { it.zeilen }.filter { it.isNotBlank() }
-    val schrift = listOf(BUEHNE_SP, 30f, 28f).firstOrNull { sp -> alle.all { messen(listOf(it), sp) <= hoehe } } ?: 24f
-    val seiten = mutableListOf<LyricsSeite>()
-    abschnitte.forEachIndexed { ai, a ->
-        val teile = show.jangregersen.buehne.lyrics.seitenTeilen(a.zeilen) { messen(it, schrift) <= hoehe }
-        var vorher = 0
-        teile.forEachIndexed { ti, t ->
-            val zeilen = if (t.isEmpty()) listOf("— instrumental —") else t
-            seiten.add(LyricsSeite(ai, a.name, ti + 1, teile.size, zeilen, schrift, ersteZeile = vorher, hoehePx = messen(zeilen, schrift)))
-            vorher += t.count { it.isNotBlank() }
-        }
-    }
-    return seiten
-}
 
 // ── Ansage / Pause zwischen den Songs ────────────────────────────────────────
 
