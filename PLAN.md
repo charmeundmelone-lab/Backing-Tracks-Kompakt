@@ -1008,6 +1008,8 @@ danach (mit Claudes zwei Korrekturen, „Ja, so bauen“): ein Schalter pro Set,
 - [x] N5 Tests: 90 App- + 31 Werkstatt-Tests grün (neu: automatikSchalterUndStopp, neuesSetHatAutomatik,
   automatikImAbdruck, automatikUndStoppHinUndZurueck, automatikAusAltdaten). Jans echte Daten mit dem neuen
   Code gelesen: El Circo 3× an, Stand vom 4.12. abends 3× aus, hin und zurück gleich.
-- [ ] N6 Installieren (Jans Ja), Fotos: Set-Karten (3 pro Seite?), Set bearbeiten, Song-Einstellungen
-  (6 Knöpfe lesbar?), Liste mit grauen Kästchen und Stopp; Daten vorher/nachher vergleichen.
+- [~] N6 Installiert 5.12. (Jans Ja), Daten vor/nach gleich, „Bitte nicht stören“ aus. Foto: mit 106-dp-Karte
+  passten nur 2 Sets pro Seite → Karte kompakt (80 dp, Schalter in der Titelzeile, Kästchen-Reihe weg,
+  Commit 9950793), jetzt 3 Sets auf einer Seite (Foto f20-karten3). Noch offen: Fotos Schalter aus / graue
+  Kästchen, Set bearbeiten, Song-Einstellungen mit Stopp (USB war weg, Testmodus noch auf dem Gerät!).
 - [ ] N7 Jan probiert: Schalter, Stopp, eine echte Pause mit Ton.
