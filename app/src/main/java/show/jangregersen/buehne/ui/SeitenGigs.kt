@@ -300,23 +300,23 @@ private fun SetKarte(nr: Int, set: SetListe, aktiv: Boolean, laeuft: Boolean, da
             .border(2.5.dp, Schwarz, form).tipp(onClick = onClick).padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // Oben: Name, rechts der Schalter „Automatisch weiter“ (Jans Wunsch 5.12.) und das Menü.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             T("$nr · ${set.name}", titelStil(25.sp, vorne), Modifier.weight(1f), zeilen = 1)
-            if (etikett.isNotEmpty()) Etikett(etikett, farbe = vorne)
+            AutomatikSchalter(set.automatik, vorne, grund) { App.ablage.aendern { it.automatikUmschalten(set.id) } }
             Box(Modifier.size(40.dp).tipp(onClick = onMenue).semantics { contentDescription = "Set-Menü" }, contentAlignment = Alignment.Center) { Symbol(Sym.PUNKTE, vorne, 20.dp) }
         }
-        Kaestchen(12, if (gesamt == 0) 0 else (gespielt * 12 + gesamt - 1) / gesamt, vorne, Modifier.padding(end = 4.dp), 8.dp)
-        // Unten: Stand links, rechts der Schalter „Automatisch weiter“ (Jans Wunsch 5.12.).
+        // Unten: Stand und Zustand (seit 5.12. ohne Kästchen-Leiste, damit drei Sets auf eine Seite passen).
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val rest = set.dauerMs(b, nurOffene = true)
-            T(if (gesamt == 0) "noch leer" else "$gespielt von $gesamt · ${if (gespielt in 1 until gesamt) "noch " else ""}${minuten(if (gespielt > 0) rest else set.dauerMs(b))}", textStil(15.sp, vorne), Modifier.weight(1f), zeilen = 1)
-            AutomatikSchalter(set.automatik, vorne, grund) { App.ablage.aendern { it.automatikUmschalten(set.id) } }
+            T(if (gesamt == 0) "noch leer" else "$gespielt von $gesamt · ${if (gespielt in 1 until gesamt) "noch " else ""}${minuten(if (gespielt > 0) rest else set.dauerMs(b))}", textStil(16.sp, vorne), Modifier.weight(1f), zeilen = 1)
+            if (etikett.isNotEmpty()) Etikett(etikett, Modifier.padding(end = 10.dp), farbe = vorne)
         }
     }
 }
 
-/** Höhe einer Set-Karte (mit Schalter, 5.12.). Drei Karten passen auf eine Seite. */
-private val SET_KARTE = 106.dp
+/** Höhe einer Set-Karte (5.12.: Schalter oben neben dem Namen). So passen drei Sets auf eine Seite. */
+private val SET_KARTE = 80.dp
 
 /**
  * Schalter „Automatisch weiter“ eines Sets (Jans Wunsch 5.12.). Sagt in beiden Zuständen, was
