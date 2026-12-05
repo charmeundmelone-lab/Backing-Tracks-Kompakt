@@ -984,3 +984,30 @@ Platz war (oft gar nicht), sonst musste er aufs Umblättern warten. Er wählte d
   Zeilen), Lautstärketaste blättert. 87 App- + 29 Werkstatt-Tests grün, Fassung 19 installiert, Daten gleich.
 - [x] M5 Jan probiert live mit Ton (schnell + langsam). 4.12.: „super, läuft“. Offen zu beobachten: E-Ink-Nachzieher, weil bei jeder
   Zeile der Textbereich neu gezeichnet wird; Lücke oben, wenn die Zeile davor umbricht (feste Stelle bleibt).
+
+## Arbeitsliste N – Fassung 20 (5.12., Jan: „die Pausen kamen beim Spielen nicht“)
+
+Ursache am 4.12. abends: Die drei Sets von El Circo wurden neu angelegt, neue Sets setzten jeden Song
+auf „Am Ende: Anhalten“. Damit gab es keine Automatik und keine Pause; die Liste zeigte trotzdem „30 s“,
+„hält an“ erschien nur, wenn wenigstens ein Song auf „Weiter“ stand. Sofortmaßnahme 5.12. 10:29: alle
+33 Einträge per eingang.json auf „Weiter“ (`.geraet/bestand-2026-12-05-vor-weiter.json`). Jans Wunsch
+danach (mit Claudes zwei Korrekturen, „Ja, so bauen“): ein Schalter pro Set, „Stopp“ als Pausen-Stufe.
+
+- [x] N1 Datenmodell: `SetListe.automatik` (neue Sets: an), `Eintrag.ende` weg. Datei schreibt pro Eintrag
+  weiter `"ende"` (für ältere Fassungen); ohne `"automatik"` gilt die Mehrheit der alten Enden
+  (`BestandJson.automatikAusAltdaten`, leeres Set = an). `GigAbgleich.abdruck` sieht für einheitliche Sets
+  aus wie vorher. Pausen: `PAUSE_STOPP` (-2), Standard ohne Eintrag 30 s (vorher 10 s), Stufen
+  Stopp · 0 s · 10 s · 30 s · 1 min · 2 min (`PAUSE_STUFEN`, `naechsteStufe`, `Song.haeltAn`, `pauseStufe`).
+  Der Schalter fasst keine Pausen an (die gehören zum Song und gelten in allen Gigs).
+- [x] N2 Wiedergabe: `SetListe.weiterNach(song)` = Automatik an und Song nicht auf Stopp (Buehne, Bühne „hält an“).
+- [x] N3 Bildschirme: Set-Karte mit Schalter „▶ Auto weiter“ / „■ Hält an“ (`AutomatikSchalter`, Karte 106 dp),
+  derselbe Schalter oben in „Set bearbeiten“; Pausen-Kästchen grau, wenn die Automatik aus ist, zeigt
+  „■ Stopp“; Song-Einstellungen ohne „Am Ende“, Pausen-Reihe mit 6 Knöpfen über volle Breite.
+- [x] N4 Werkstatt: Häkchen „Automatisch weiter“ pro Set statt „danach weiter“ pro Song (`setAuto`),
+  „hält an“ bei Songs auf Stopp. `installDist` steht aus (Jans Werkstatt lief).
+- [x] N5 Tests: 90 App- + 31 Werkstatt-Tests grün (neu: automatikSchalterUndStopp, neuesSetHatAutomatik,
+  automatikImAbdruck, automatikUndStoppHinUndZurueck, automatikAusAltdaten). Jans echte Daten mit dem neuen
+  Code gelesen: El Circo 3× an, Stand vom 4.12. abends 3× aus, hin und zurück gleich.
+- [ ] N6 Installieren (Jans Ja), Fotos: Set-Karten (3 pro Seite?), Set bearbeiten, Song-Einstellungen
+  (6 Knöpfe lesbar?), Liste mit grauen Kästchen und Stopp; Daten vorher/nachher vergleichen.
+- [ ] N7 Jan probiert: Schalter, Stopp, eine echte Pause mit Ton.

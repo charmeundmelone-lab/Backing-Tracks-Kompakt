@@ -546,15 +546,17 @@ function setKasten(g, s, i) {
   const wahl = el("select", {}, el("option", { value: "" }, "Song hinzufügen …"),
     ...Z.plan.alleSongs.filter((x) => !drin.has(x.id)).map((x) => el("option", { value: String(x.id) }, x.titel)));
   wahl.addEventListener("change", () => { if (wahl.value) gigTun({ tun: "songHinzu", gig: g.id, set: s.id, song: Number(wahl.value) }); });
+  // 5.12.: Ein Schalter pro Set (wie auf der Set-Karte am Mudita) statt „danach weiter“ pro Song.
+  // Die Pause jedes Songs (auch „Stopp“) stellt Jan am Mudita ein.
+  const auto = el("input", { type: "checkbox", title: "An: Nach jedem Song läuft seine Pause, dann startet der nächste von selbst (außer der Song steht am Mudita auf „Stopp“). Aus: Jeder Song hält am Ende an." });
+  auto.checked = s.automatik;
+  auto.addEventListener("change", () => gigTun({ tun: "setAuto", gig: g.id, set: s.id, automatik: auto.checked }));
   const zeilen = s.songs.map((x, k) => {
-    const weiter = el("input", { type: "checkbox", title: "Danach startet der nächste Song von selbst (mit Ansage/Pause)" });
-    weiter.checked = x.weiter;
-    weiter.addEventListener("change", () => gigTun({ tun: "songEnde", gig: g.id, set: s.id, song: x.id, weiter: weiter.checked }));
     const li = el("li", { class: x.gespielt ? "gespielt" : "", draggable: "true" },
       el("span", { class: "nr" }, String(k + 1)),
       el("span", { class: "weit" }, x.titel, x.gespielt ? el("span", { class: "klein" }, "  · gespielt") : null),
       el("span", { class: "klein" }, zeit(x.dauerMs)),
-      el("label", { class: "klein" }, weiter, " danach weiter"),
+      x.stopp && s.automatik ? el("span", { class: "klein", title: "Am Mudita auf „Stopp“ gestellt: nach diesem Song hält TrikTrak an" }, "hält an") : null,
       el("button", { class: "knopf klein", disabled: k === 0, title: "Nach oben", onclick: () => gigTun({ tun: "songSchieben", gig: g.id, set: s.id, song: x.id, richtung: -1 }) }, "▲"),
       el("button", { class: "knopf klein", disabled: k === s.songs.length - 1, title: "Nach unten", onclick: () => gigTun({ tun: "songSchieben", gig: g.id, set: s.id, song: x.id, richtung: 1 }) }, "▼"),
       el("button", { class: "knopf klein strich", title: "Aus diesem Set nehmen (bleibt im Archiv)", onclick: () => gigTun({ tun: "songWeg", gig: g.id, set: s.id, song: x.id }) }, "Weg"));
@@ -573,6 +575,7 @@ function setKasten(g, s, i) {
   return el("div", { class: "set" },
     el("div", { class: "setkopf reihe", style: "align-items:center" },
       el("b", {}, s.name), el("span", { class: "klein" }, `${s.songs.length} Songs · ca. ${zeit(dauer)} Min.`),
+      el("label", { class: "klein" }, auto, s.automatik ? " Automatisch weiter" : " Automatisch weiter (aus: hält nach jedem Song an)"),
       el("button", { class: "knopf klein", onclick: () => { const n = prompt("Name des Sets:", s.name); if (n && n.trim()) gigTun({ tun: "setName", gig: g.id, set: s.id, name: n.trim() }); } }, "Umbenennen"),
       el("button", { class: "knopf klein", disabled: i === 0, onclick: () => gigTun({ tun: "setSchieben", gig: g.id, set: s.id, richtung: -1 }) }, "▲"),
       el("button", { class: "knopf klein", disabled: i === g.sets.length - 1, onclick: () => gigTun({ tun: "setSchieben", gig: g.id, set: s.id, richtung: 1 }) }, "▼"),

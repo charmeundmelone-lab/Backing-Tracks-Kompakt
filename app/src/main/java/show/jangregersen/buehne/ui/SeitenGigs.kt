@@ -24,12 +24,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import show.jangregersen.buehne.App
 import show.jangregersen.buehne.daten.Gig
 import show.jangregersen.buehne.daten.SetListe
+import show.jangregersen.buehne.daten.automatikUmschalten
 import show.jangregersen.buehne.daten.dauerMs
 import show.jangregersen.buehne.daten.gespieltZuruecksetzen
 import show.jangregersen.buehne.daten.gigAendern
@@ -241,7 +243,7 @@ fun GigSetsSeite(navi: Navi, gigId: Long) {
             return@Rahmen
         }
         SeitenListe(
-            eintraege = gig.sets, zeilenHoehe = 106.dp, modifier = Modifier.weight(1f), schluessel = "sets$gigId", oben = 8.dp,
+            eintraege = gig.sets, zeilenHoehe = SET_KARTE + 10.dp, modifier = Modifier.weight(1f), schluessel = "sets$gigId", oben = 8.dp,
             fussHoehe = 140.dp,
             fuss = { s, n, _, zz, v ->
                 Column {
@@ -294,8 +296,8 @@ private fun SetKarte(nr: Int, set: SetListe, aktiv: Boolean, laeuft: Boolean, da
         else -> ""
     }
     Column(
-        Modifier.padding(horizontal = 14.dp, vertical = 5.dp).fillMaxWidth().height(96.dp).clip(form).background(grund)
-            .border(2.5.dp, Schwarz, form).tipp(onClick = onClick).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 10.dp),
+        Modifier.padding(horizontal = 14.dp, vertical = 5.dp).fillMaxWidth().height(SET_KARTE).clip(form).background(grund)
+            .border(2.5.dp, Schwarz, form).tipp(onClick = onClick).padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -303,9 +305,36 @@ private fun SetKarte(nr: Int, set: SetListe, aktiv: Boolean, laeuft: Boolean, da
             if (etikett.isNotEmpty()) Etikett(etikett, farbe = vorne)
             Box(Modifier.size(40.dp).tipp(onClick = onMenue).semantics { contentDescription = "Set-Menü" }, contentAlignment = Alignment.Center) { Symbol(Sym.PUNKTE, vorne, 20.dp) }
         }
-        Kaestchen(12, if (gesamt == 0) 0 else (gespielt * 12 + gesamt - 1) / gesamt, vorne, Modifier.padding(end = 8.dp), 8.dp)
-        val rest = set.dauerMs(b, nurOffene = true)
-        T(if (gesamt == 0) "noch leer" else "$gespielt von $gesamt · ${if (gespielt in 1 until gesamt) "noch " else ""}${minuten(if (gespielt > 0) rest else set.dauerMs(b))}", textStil(15.sp, vorne), zeilen = 1)
+        Kaestchen(12, if (gesamt == 0) 0 else (gespielt * 12 + gesamt - 1) / gesamt, vorne, Modifier.padding(end = 4.dp), 8.dp)
+        // Unten: Stand links, rechts der Schalter „Automatisch weiter“ (Jans Wunsch 5.12.).
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val rest = set.dauerMs(b, nurOffene = true)
+            T(if (gesamt == 0) "noch leer" else "$gespielt von $gesamt · ${if (gespielt in 1 until gesamt) "noch " else ""}${minuten(if (gespielt > 0) rest else set.dauerMs(b))}", textStil(15.sp, vorne), Modifier.weight(1f), zeilen = 1)
+            AutomatikSchalter(set.automatik, vorne, grund) { App.ablage.aendern { it.automatikUmschalten(set.id) } }
+        }
+    }
+}
+
+/** Höhe einer Set-Karte (mit Schalter, 5.12.). Drei Karten passen auf eine Seite. */
+private val SET_KARTE = 106.dp
+
+/**
+ * Schalter „Automatisch weiter“ eines Sets (Jans Wunsch 5.12.). Sagt in beiden Zuständen, was
+ * passiert: an = schwarz gefüllt „▶ Auto weiter“ (nach jedem Song die Pause, dann der nächste),
+ * aus = Rahmen „■ Hält an“ (nach jedem Song anhalten). Ein Tipp schaltet um.
+ */
+@Composable
+fun AutomatikSchalter(an: Boolean, vorne: Color, grund: Color, onUmschalten: () -> Unit) {
+    val form = RoundedCornerShape(10.dp)
+    val schrift = if (an) grund else vorne
+    Row(
+        Modifier.height(38.dp).clip(form).background(if (an) vorne else grund).border(2.5.dp, vorne, form)
+            .semantics { contentDescription = if (an) "Automatisch weiter ist an, tippen zum Ausschalten" else "Automatisch weiter ist aus, tippen zum Einschalten" }
+            .tipp(onClick = onUmschalten).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Symbol(if (an) Sym.PLAY else Sym.STOP, schrift, 14.dp)
+        T(if (an) "Auto weiter" else "Hält an", textStil(17.sp, schrift, FontWeight.Bold), zeilen = 1)
     }
 }
 

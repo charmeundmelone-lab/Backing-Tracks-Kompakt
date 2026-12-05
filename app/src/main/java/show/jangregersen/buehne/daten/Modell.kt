@@ -5,7 +5,11 @@ package show.jangregersen.buehne.daten
  * hat ein paar hundert Songs und eine Handvoll Gigs, das passt locker in den Speicher.
  */
 
-/** Am Songende: wie geht es im Set weiter? */
+/**
+ * Alte Speicherwerte für das Songende pro Set-Eintrag. Seit 5.12. gilt der Schalter
+ * [SetListe.automatik]; die Werte stehen nur noch in der Datei (für ältere Fassungen und zum
+ * Einlesen alter Daten).
+ */
 object Ende {
     /** Nächster Song wird bereitgelegt, Wiedergabe hält an (alte App: CUE). */
     const val ANHALTEN = 0
@@ -55,38 +59,60 @@ data class Song(
 )
 
 /**
- * Jans Wahl 15.11.: fünf Pausen zum Umschalten, jeder Song hat ohne eigenen Eintrag 10 s.
- * Gespeichert: 0 = kein Eintrag (gilt als 10 s), [KEINE_PAUSE] = bewusst 0 s, sonst Sekunden.
+ * Pause nach einem Song (Jans Wahl 15.11., erweitert 5.12.). Gespeichert in [Song.pauseSek]:
+ * 0 = kein Eintrag (gilt als [PAUSE_STANDARD]), [KEINE_PAUSE] = bewusst 0 s, [PAUSE_STOPP] = nach
+ * diesem Song anhalten, obwohl die Automatik des Sets an ist, sonst Sekunden.
  * So bleiben alte Daten (dort hieß 0 "nichts eingestellt") ohne Umschreiben gültig.
  */
-val PAUSE_WAHL = listOf(0, 10, 30, 60, 120)
-const val PAUSE_STANDARD = 10
+const val PAUSE_STANDARD = 30
 const val KEINE_PAUSE = -1
+const val PAUSE_STOPP = -2
 
-/** Stille Pause nach diesem Song in Sekunden, so wie die Automatik sie nimmt. */
+/** Die Stufen zum Wählen und Durchtippen, als Speicherwerte: Stopp · 0 s · 10 s · 30 s · 1 min · 2 min. */
+val PAUSE_STUFEN = listOf(PAUSE_STOPP, KEINE_PAUSE, 10, 30, 60, 120)
+
+/** Stille Pause nach diesem Song in Sekunden, so wie die Automatik sie nimmt (Stopp = 0). */
 val Song.pauseDanach: Int get() = when {
     pauseSek < 0 -> 0
     pauseSek == 0 -> PAUSE_STANDARD
     else -> pauseSek
 }
 
-/** Wert zum Speichern für eine gewählte Pause (0 s wird [KEINE_PAUSE]). */
-fun pauseSpeichern(sek: Int): Int = if (sek <= 0) KEINE_PAUSE else sek
+/** Nach diesem Song hält die Wiedergabe an, auch wenn die Automatik des Sets an ist. */
+val Song.haeltAn: Boolean get() = pauseSek == PAUSE_STOPP
 
-/** Nächster Wert im Umschalter: 10 s → 30 s → 1 min → 2 min → 0 s → wieder 10 s. */
-fun naechstePause(sek: Int): Int = PAUSE_WAHL.firstOrNull { it > sek } ?: PAUSE_WAHL.first()
+/** Die eingestellte Stufe als Speicherwert (ohne Eintrag: [PAUSE_STANDARD]). */
+val Song.pauseStufe: Int get() = if (pauseSek == 0) PAUSE_STANDARD else pauseSek
+
+/**
+ * Nächste Stufe beim Antippen: Stopp → 0 s → 10 s → 30 s → 1 min → 2 min → wieder Stopp.
+ * Ein alter Wert außerhalb der Stufen (z. B. 20 s) springt auf die nächstgrößere.
+ */
+fun naechsteStufe(stufe: Int): Int {
+    val i = PAUSE_STUFEN.indexOf(stufe)
+    if (i >= 0) return PAUSE_STUFEN[(i + 1) % PAUSE_STUFEN.size]
+    return PAUSE_STUFEN.firstOrNull { it > 0 && it > stufe } ?: PAUSE_STUFEN.first()
+}
 
 data class Eintrag(
     val songId: Long,
-    val gespielt: Boolean = false,
-    val ende: Int = Ende.ANHALTEN
+    val gespielt: Boolean = false
 )
 
 data class SetListe(
     val id: Long,
     val name: String,
-    val eintraege: List<Eintrag> = emptyList()
+    val eintraege: List<Eintrag> = emptyList(),
+    /**
+     * Schalter auf der Set-Karte (Jans Wunsch 5.12.): an = nach jedem Song die Pause des Songs,
+     * dann startet der nächste von selbst (außer der Song steht auf „Stopp“); aus = jeder Song
+     * hält am Ende an. Neue Sets haben die Automatik an.
+     */
+    val automatik: Boolean = true
 )
+
+/** Geht es nach [song] in diesem Set von selbst weiter (Pause, dann nächster Song)? */
+fun SetListe.weiterNach(song: Song?): Boolean = automatik && song?.haeltAn != true
 
 data class Gig(
     val id: Long,

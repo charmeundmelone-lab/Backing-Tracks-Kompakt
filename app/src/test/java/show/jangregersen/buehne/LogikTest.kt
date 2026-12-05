@@ -10,9 +10,13 @@ import show.jangregersen.buehne.daten.Gig
 import show.jangregersen.buehne.daten.SetListe
 import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.daten.alsNaechstes
-import show.jangregersen.buehne.daten.naechstePause
+import show.jangregersen.buehne.daten.naechsteStufe
 import show.jangregersen.buehne.daten.KEINE_PAUSE
-import show.jangregersen.buehne.daten.pauseSpeichern
+import show.jangregersen.buehne.daten.PAUSE_STOPP
+import show.jangregersen.buehne.daten.automatikUmschalten
+import show.jangregersen.buehne.daten.haeltAn
+import show.jangregersen.buehne.daten.pauseStufe
+import show.jangregersen.buehne.daten.weiterNach
 import show.jangregersen.buehne.daten.pauseDanach
 import show.jangregersen.buehne.daten.schonImGig
 import show.jangregersen.buehne.daten.wiederholungsFrage
@@ -29,8 +33,6 @@ import show.jangregersen.buehne.daten.nochNichtDran
 import show.jangregersen.buehne.daten.ansEnde
 import show.jangregersen.buehne.daten.wasKommt
 import show.jangregersen.buehne.daten.testlauf
-import show.jangregersen.buehne.daten.setAendern
-import show.jangregersen.buehne.daten.Ende
 import show.jangregersen.buehne.lyrics.Abschnitte
 
 class LogikTest {
@@ -118,15 +120,40 @@ class LogikTest {
 
     private fun ids(b: Bestand) = b.set(100)!!.eintraege.map { it.songId }
 
-    /** Jans Wunsch 15.11.: Pausen 0 s / 10 s / 30 s / 1 min / 2 min, ohne Eintrag 10 s. */
+    /** Pausen Stopp / 0 s / 10 s / 30 s / 1 min / 2 min (15.11., Stopp seit 5.12.), ohne Eintrag 30 s (5.12.). */
     @Test fun pausenUmschalten() {
-        assertEquals(10, Song(1, "A", pfad = "p").pauseDanach)
+        val ohne = Song(1, "A", pfad = "p")
+        assertEquals(30, ohne.pauseDanach)
+        assertEquals(30, ohne.pauseStufe)
+        assertEquals(false, ohne.haeltAn)
         assertEquals(60, Song(1, "A", pfad = "p", pauseSek = 60).pauseDanach)
         assertEquals(0, Song(1, "A", pfad = "p", pauseSek = KEINE_PAUSE).pauseDanach)
-        assertEquals(KEINE_PAUSE, pauseSpeichern(0))
-        assertEquals(30, pauseSpeichern(30))
-        assertEquals(listOf(30, 60, 120, 0, 10), listOf(10, 30, 60, 120, 0).map { naechstePause(it) })
-        assertEquals(60, naechstePause(45))
+        val stopp = Song(1, "A", pfad = "p", pauseSek = PAUSE_STOPP)
+        assertEquals(0, stopp.pauseDanach)
+        assertEquals(true, stopp.haeltAn)
+        // Durchtippen: Stopp → 0 s → 10 s → 30 s → 1 min → 2 min → Stopp.
+        assertEquals(listOf(KEINE_PAUSE, 10, 30, 60, 120, PAUSE_STOPP),
+            listOf(PAUSE_STOPP, KEINE_PAUSE, 10, 30, 60, 120).map { naechsteStufe(it) })
+        // Ohne Eintrag (30 s) geht es mit 1 min weiter; alte Werte springen auf die nächstgrößere Stufe.
+        assertEquals(60, naechsteStufe(ohne.pauseStufe))
+        assertEquals(30, naechsteStufe(20))
+        assertEquals(PAUSE_STOPP, naechsteStufe(300))
+    }
+
+    /** 5.12.: Schalter „Automatisch weiter“ am Set, „Stopp“ am Song hält trotzdem an. */
+    @Test fun automatikSchalterUndStopp() {
+        val b = bestand()
+        val set = b.set(100)!!
+        assertEquals(true, set.automatik)
+        assertEquals(true, set.weiterNach(b.song(1)))
+        assertEquals(false, set.weiterNach(b.song(1)!!.copy(pauseSek = PAUSE_STOPP)))
+        assertEquals(true, set.weiterNach(b.song(1)!!.copy(pauseSek = KEINE_PAUSE)))
+        val aus = b.automatikUmschalten(100)
+        assertEquals(false, aus.set(100)!!.automatik)
+        assertEquals(false, aus.set(100)!!.weiterNach(b.song(1)))
+        // Nur dieses Set, die Songs (Pausen) bleiben unberührt.
+        assertEquals(b.songs, aus.songs)
+        assertEquals(true, aus.automatikUmschalten(100).set(100)!!.automatik)
     }
 
     /** Jans Wunsch 15.11.: im Gig keine Wiederholung ohne Rückfrage. */
@@ -169,16 +196,16 @@ class LogikTest {
         assertEquals(emptyList<Song>(), b.jokerSongs(null))
     }
 
-    /** 27.11.: Gig kopieren – Sets, Songs, Enden, Joker; neue Nummern; alles ungespielt. */
+    /** 27.11.: Gig kopieren – Sets, Songs, Automatik-Schalter, Joker; neue Nummern; alles ungespielt. */
     @Test fun gigKopieren() {
-        val vorlage = bestand().eintragAendern(100, 1) { it.copy(gespielt = true, ende = Ende.WEITER) }.jokerUmschalten(50, 3).gig(50)!!
+        val vorlage = bestand().eintragAendern(100, 1) { it.copy(gespielt = true) }.automatikUmschalten(100).jokerUmschalten(50, 3).gig(50)!!
         var n = 300L
         val k = vorlage.kopie(299, "Kopie", 12345) { n++ }
         assertEquals(299L, k.id); assertEquals("Kopie", k.name); assertEquals(12345L, k.datum)
         assertEquals(listOf(300L), k.sets.map { it.id })
         assertEquals((1L..5L).toList(), k.sets[0].eintraege.map { it.songId })
         assertEquals(false, k.sets[0].eintraege.any { it.gespielt })
-        assertEquals(Ende.WEITER, k.sets[0].eintraege[0].ende)
+        assertEquals(false, k.sets[0].automatik)
         assertEquals(listOf(3L), k.joker)
         // Die Vorlage bleibt, wie sie war.
         assertEquals(true, vorlage.sets[0].eintraege[0].gespielt)
@@ -194,13 +221,18 @@ class LogikTest {
     }
 
     @Test fun wunschsongUebernimmtAutomatikDesSets() {
-        // Set mit Show-Automatik (letzter Song hält an): ein Wunschsong darf die Automatik nicht stoppen.
-        var b = bestand().setAendern(100) { s -> s.copy(eintraege = s.eintraege.mapIndexed { i, e -> e.copy(ende = if (i < 4) Ende.WEITER else Ende.ANHALTEN) }) }
-        b = b.copy(songs = b.songs + Song(9, "Wunsch", pfad = "p9")).einplanen(100, 9)
-        assertEquals(Ende.WEITER, b.set(100)!!.eintraege.first { it.songId == 9L }.ende)
-        // Set ohne Automatik: neuer Song hält an wie alle.
-        val c = bestand().copy(songs = bestand().songs + Song(9, "Wunsch", pfad = "p9")).einplanen(100, 9)
-        assertEquals(Ende.ANHALTEN, c.set(100)!!.eintraege.first { it.songId == 9L }.ende)
+        // Seit 5.12. gilt der Schalter des Sets für jeden Song, auch für einen Wunschsong.
+        val wunsch = Song(9, "Wunsch", pfad = "p9")
+        val b = bestand().copy(songs = bestand().songs + wunsch).einplanen(100, 9)
+        assertEquals(true, b.set(100)!!.weiterNach(wunsch))
+        val c = bestand().automatikUmschalten(100).copy(songs = bestand().songs + wunsch).einplanen(100, 9)
+        assertEquals(false, c.set(100)!!.weiterNach(wunsch))
+    }
+
+    /** 5.12.: Neue Sets haben die Automatik an (der Fehler vom 4.12.: neue Sets hielten überall an). */
+    @Test fun neuesSetHatAutomatik() {
+        assertEquals(true, SetListe(1, "Neu").automatik)
+        assertEquals(true, SetListe(1, "Neu", listOf(Eintrag(1))).automatik)
     }
 
     @Test fun testlaufSpielwiese() {

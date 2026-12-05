@@ -83,16 +83,28 @@ object BestandJson {
         )
     }
 
+    /**
+     * Daten von vor dem 5.12. kennen nur das Songende pro Eintrag: Das Set hat die Automatik an,
+     * wenn mindestens die Hälfte seiner Songs auf „Weiter“ stand. Ein leeres Set hat sie an.
+     */
+    fun automatikAusAltdaten(enden: List<Int>): Boolean {
+        if (enden.isEmpty()) return true
+        val weiter = enden.count { it == Ende.WEITER }
+        return weiter > 0 && weiter >= enden.size - weiter
+    }
+
     private fun gigJson(g: Gig) = JSONObject().apply {
         put("id", g.id); put("name", g.name); put("datum", g.datum); put("autoWeiter", g.autoWeiter)
         put("joker", JSONArray(g.joker))
         put("sets", JSONArray().apply {
             g.sets.forEach { s ->
                 put(JSONObject().apply {
-                    put("id", s.id); put("name", s.name)
+                    put("id", s.id); put("name", s.name); put("automatik", s.automatik)
+                    // "ende" pro Eintrag nur noch für ältere Fassungen (dort galt es pro Song).
+                    val ende = if (s.automatik) Ende.WEITER else Ende.ANHALTEN
                     put("eintraege", JSONArray().apply {
                         s.eintraege.forEach { e ->
-                            put(JSONObject().apply { put("songId", e.songId); put("gespielt", e.gespielt); put("ende", e.ende) })
+                            put(JSONObject().apply { put("songId", e.songId); put("gespielt", e.gespielt); put("ende", ende) })
                         }
                     })
                 })
@@ -105,12 +117,11 @@ object BestandJson {
             (0 until a.length()).map { i ->
                 val s = a.getJSONObject(i)
                 val e = s.optJSONArray("eintraege")
+                val roh = if (e == null) emptyList() else (0 until e.length()).map { j -> e.getJSONObject(j) }
                 SetListe(
                     id = s.getLong("id"), name = s.optString("name"),
-                    eintraege = if (e == null) emptyList() else (0 until e.length()).map { j ->
-                        val x = e.getJSONObject(j)
-                        Eintrag(x.getLong("songId"), x.optBoolean("gespielt"), x.optInt("ende", Ende.ANHALTEN))
-                    }
+                    eintraege = roh.map { x -> Eintrag(x.getLong("songId"), x.optBoolean("gespielt")) },
+                    automatik = if (s.has("automatik")) s.optBoolean("automatik", true) else automatikAusAltdaten(roh.map { it.optInt("ende", Ende.ANHALTEN) })
                 )
             }
         } ?: emptyList()

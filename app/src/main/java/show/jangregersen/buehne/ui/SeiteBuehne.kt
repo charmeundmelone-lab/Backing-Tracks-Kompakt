@@ -45,7 +45,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import show.jangregersen.buehne.App
-import show.jangregersen.buehne.daten.Ende
+import show.jangregersen.buehne.daten.weiterNach
 import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.daten.pauseDanach
 import show.jangregersen.buehne.daten.ersterOffener
@@ -103,7 +103,8 @@ fun BuehneSeite(navi: Navi, zurueckAmEnde: Boolean = true) {
     // Gewähltes Folge-Set (B: Set-Wechsel nur nach dem laufenden Song): "Danach" zeigt dessen ersten Song.
     val folgeSet = b.set(z.setDanach)
     val naechster = if (folgeSet != null) b.song(folgeSet.ersterOffener()?.songId) else b.song(naechsterEintrag?.songId)
-    val endeHier = if (folgeSet != null) Ende.ANHALTEN else set?.eintraege?.firstOrNull { it.songId == song.id }?.ende ?: Ende.ANHALTEN
+    // 5.12.: Schalter am Set, ein Song auf „Stopp“ hält trotzdem an.
+    val weiterHier = folgeSet == null && set?.weiterNach(song) == true
     val pos by App.buehne.position.collectAsState()
     val angespielt = z.spielt || pos > 0
     // Die Bühne ist offen: Diesen Start hat der Hauptbildschirm nicht mehr zu beantworten
@@ -125,7 +126,7 @@ fun BuehneSeite(navi: Navi, zurueckAmEnde: Boolean = true) {
         }
         // Im Foto-Test (Testblick) auch bei der Probe, damit der Text so viel Platz hat wie live.
         val testblick by Testblick.position.collectAsState()
-        if (!z.probe || testblick != null) DanachBlock(naechster, song, endeHier, naechster == null, folgeSet?.name, z.rueckgaengig != null, einzeilig = song.lyrics.isNotBlank())
+        if (!z.probe || testblick != null) DanachBlock(naechster, song, weiterHier, naechster == null, folgeSet?.name, z.rueckgaengig != null, einzeilig = song.lyrics.isNotBlank())
         // Drei Knöpfe, immer an derselben Stelle (15.11.): Liste · Play/Pause · Beenden bzw. Überspringen.
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = 14.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Knopf(Modifier.weight(1f), hoehe = 62.dp, beschreibung = "Zur Setliste", onClick = { if (z.probe) navi.zurueck() else navi.zurSetliste() }) { f ->
@@ -275,7 +276,7 @@ fun SetEndeHinweis(text: String) {
 }
 
 @Composable
-private fun DanachBlock(naechster: Song?, aktuell: Song, ende: Int, setEnde: Boolean, folgeSet: String? = null, rueckgaengig: Boolean = false, einzeilig: Boolean = false) {
+private fun DanachBlock(naechster: Song?, aktuell: Song, weiter: Boolean, setEnde: Boolean, folgeSet: String? = null, rueckgaengig: Boolean = false, einzeilig: Boolean = false) {
     // Immer sichtbar, immer an derselben Stelle. Der nächste Titel bekommt die volle Breite und
     // bricht lieber um, als abgeschnitten zu werden (Jan: "wirklich gut lesbar").
     Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 6.dp)) {
@@ -287,7 +288,7 @@ private fun DanachBlock(naechster: Song?, aktuell: Song, ende: Int, setEnde: Boo
             if (rueckgaengig) TextKnopf("Rückgängig", Modifier, Art.VOLL, 34.dp, 16.sp, radius = 10.dp) { App.buehne.rueckgaengig() }
             else if (naechster != null) {
                 val (sym, text) = when {
-                    ende == Ende.ANHALTEN -> Sym.STOP to "hält an"
+                    !weiter -> Sym.STOP to "hält an"
                     aktuell.ansageNachher.isNotBlank() -> Sym.MIKRO to "Ansage ${zeit(aktuell.ansageNachherMs)}"
                     naechster.ansageVorher.isNotBlank() -> Sym.MIKRO to "Ansage ${zeit(naechster.ansageVorherMs)}"
                     aktuell.pauseDanach > 0 -> null to "Pause ${pauseText(aktuell.pauseDanach)}"

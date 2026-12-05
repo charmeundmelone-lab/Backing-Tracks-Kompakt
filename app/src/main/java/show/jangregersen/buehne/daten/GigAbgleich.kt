@@ -21,7 +21,11 @@ object GigAbgleich {
         append(g.name).append('|').append(g.datum).append('|').append(g.autoWeiter)
         g.sets.forEach { s ->
             append("|S").append(s.id).append(':').append(s.name)
-            s.eintraege.forEach { e -> append(',').append(e.songId).append('/').append(e.ende) }
+            // Seit 5.12. gilt der Schalter des Sets für jeden Song; geschrieben wie früher das Songende
+            // pro Eintrag, damit Abdrücke einheitlicher alter Sets gleich bleiben.
+            val ende = if (s.automatik) Ende.WEITER else Ende.ANHALTEN
+            s.eintraege.forEach { e -> append(',').append(e.songId).append('/').append(ende) }
+            if (s.eintraege.isEmpty() && !s.automatik) append("/aus")
         }
         // Joker (27.11.) nur, wenn es welche gibt: So bleiben ältere Abdrücke ohne Joker gültig.
         if (g.joker.isNotEmpty()) append("|J").append(g.joker.joinToString(","))

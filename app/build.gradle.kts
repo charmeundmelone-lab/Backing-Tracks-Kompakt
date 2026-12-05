@@ -13,7 +13,7 @@ android {
         minSdk = 26
         targetSdk = 35
         // 2 = liest eingang.json (Zum Mudita senden), 3 = auch ganzer Bestand (Wiederherstellen).
-        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 19
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 20
         versionName = "0.1"
     }
 

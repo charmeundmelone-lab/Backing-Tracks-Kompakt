@@ -56,12 +56,10 @@ import show.jangregersen.buehne.audio.PdfLyrics
 import show.jangregersen.buehne.audio.Rolle
 import show.jangregersen.buehne.audio.Spuren
 import show.jangregersen.buehne.daten.Bestand
-import show.jangregersen.buehne.daten.Ende
 import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.daten.Tempo
 import show.jangregersen.buehne.daten.alsNaechstes
 import show.jangregersen.buehne.daten.ausSetNehmen
-import show.jangregersen.buehne.daten.eintragAendern
 import show.jangregersen.buehne.daten.ohneSong
 import show.jangregersen.buehne.daten.songAendern
 import show.jangregersen.buehne.lyrics.Abschnitte
@@ -103,7 +101,7 @@ fun SongKarteSeite(navi: Navi, setId: Long, songId: Long) {
         Linie(Modifier.padding(horizontal = 14.dp), 2.5.dp)
         SongPfeile(navi, songId, setId, Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp))
         // Kompakt gebaut, damit auch die große Bühnenschrift ohne Abschneiden passt:
-        // Beschriftungen von Pause und Songende stehen links in der Zeile statt darüber.
+        // Die Beschriftung der Pause steht über der Knopfreihe (seit 5.12. mit „Stopp“, 6 Knöpfe).
         Column(Modifier.weight(1f).padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // "Jetzt spielen", "Danach spielen" und "Nochmal einplanen" liegen seit B19 auf der
             // Auswahlseite davor; seit 15.11. gilt live "Antippen = kommt als Nächstes", diese Seite
@@ -120,15 +118,12 @@ fun SongKarteSeite(navi: Navi, setId: Long, songId: Long) {
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                T("Pause\ndanach", etikettStil(), Modifier.width(64.dp), zeilen = 2)
-                PausenWahl(song, Modifier.weight(1f))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                T("Am\nEnde", etikettStil(), Modifier.width(76.dp), zeilen = 2)
-                Segmente(listOf("Weiter", "Anhalten"), if (e.ende == Ende.ANHALTEN) 1 else 0, Modifier.weight(1f), hoehe = 50.dp) { i ->
-                    App.ablage.aendern { it.eintragAendern(setId, songId) { x -> x.copy(ende = if (i == 1) Ende.ANHALTEN else Ende.WEITER) } }
-                }
+            // 5.12.: „Am Ende: Weiter/Anhalten“ ist weg. Ob es weitergeht, sagt der Schalter am Set;
+            // „Stopp“ hier heißt: nach diesem Song anhalten, auch wenn die Automatik an ist.
+            Column {
+                Etikett(if (set.automatik) "Pause danach" else "Pause danach · wirkt nur mit „Auto weiter“")
+                Abstand(4.dp)
+                PausenWahl(song, Modifier.fillMaxWidth())
             }
             // 27.11. (aus dem StageTraxx-Vergleich, Jans Ja): kurze Notiz für die Bühne, steht dann in
             // der „Jetzt dran“-Zeile, vor dem Start in der Textansicht und in der Pause davor.

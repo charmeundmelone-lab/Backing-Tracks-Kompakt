@@ -6,6 +6,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.daten.pauseDanach
+import show.jangregersen.buehne.daten.haeltAn
 import show.jangregersen.buehne.daten.kopie
 import show.jangregersen.buehne.lyrics.Abgleich
 import show.jangregersen.buehne.lyrics.Ablauf
@@ -301,10 +302,10 @@ private fun gigplan(): JSONObject = liste().apply {
         JSONObject().put("id", g.id).put("name", g.name).put("datum", g.datum).put("autoWeiter", g.autoWeiter)
             .put("geaendert", g.id in arbeit.gigsGeaendert).put("neu", g.id < 0)
             .put("sets", JSONArray(g.sets.map { s ->
-                JSONObject().put("id", s.id).put("name", s.name).put("songs", JSONArray(s.eintraege.map { e ->
+                JSONObject().put("id", s.id).put("name", s.name).put("automatik", s.automatik).put("songs", JSONArray(s.eintraege.map { e ->
                     val song = arbeit.bestand.song(e.songId)
                     JSONObject().put("id", e.songId).put("titel", song?.titel ?: "(Song fehlt)").put("dauerMs", song?.dauerMs ?: 0)
-                        .put("weiter", e.ende == show.jangregersen.buehne.daten.Ende.WEITER).put("gespielt", e.gespielt)
+                        .put("stopp", song?.haeltAn == true).put("gespielt", e.gespielt)
                 }))
             }))
             // 27.11.: Joker des Gigs (nur Songs, die es gibt).
@@ -367,10 +368,8 @@ private fun gigTun(k: JSONObject) {
                 s.copy(eintraege = l)
             }
         }
-        "songEnde" -> arbeit.gigAendern(gigId ?: throw Fehler("Welcher Gig?")) { g, _ ->
-            val ende = if (k.getBoolean("weiter")) show.jangregersen.buehne.daten.Ende.WEITER else show.jangregersen.buehne.daten.Ende.ANHALTEN
-            mitSet(g) { s -> s.copy(eintraege = s.eintraege.map { if (it.songId == songId) it.copy(ende = ende) else it }) }
-        }
+        // 5.12.: Schalter „Automatisch weiter“ pro Set (statt „danach weiter“ pro Song).
+        "setAuto" -> arbeit.gigAendern(gigId ?: throw Fehler("Welcher Gig?")) { g, _ -> mitSet(g) { it.copy(automatik = k.getBoolean("automatik")) } }
         else -> throw Fehler("Unbekannte Gig-Änderung.")
     }
 }

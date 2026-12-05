@@ -18,7 +18,9 @@ import show.jangregersen.buehne.lyrics.Teil
 class WerkstattTest {
     @Test fun gigsInEingangJsonHinUndZurueck() {
         // B11: Laptop schreibt Gig-Änderungen in eingang.json, der Kompakt liest sie so wieder.
-        val g = show.jangregersen.buehne.daten.Gig(10, "Bar", 20000, listOf(show.jangregersen.buehne.daten.SetListe(11, "Set 1", listOf(show.jangregersen.buehne.daten.Eintrag(1, ende = 2)))))
+        val g = show.jangregersen.buehne.daten.Gig(10, "Bar", 20000, listOf(
+            show.jangregersen.buehne.daten.SetListe(11, "Set 1", listOf(show.jangregersen.buehne.daten.Eintrag(1))),
+            show.jangregersen.buehne.daten.SetListe(12, "Set 2", listOf(show.jangregersen.buehne.daten.Eintrag(2)), automatik = false)))
         val A = show.jangregersen.buehne.daten.GigAbgleich
         fun aend(id: Long, g: show.jangregersen.buehne.daten.Gig?, b: String?) = show.jangregersen.buehne.daten.GigAbgleich.Aenderung(id, g, b)
         val a = listOf(aend(10, g, A.abdruck(g)), aend(-1, show.jangregersen.buehne.daten.Gig(-1, "Neu"), null), aend(7, null, "x"))
@@ -26,6 +28,40 @@ class WerkstattTest {
         assertEquals(a, BestandJson.eingangGigsAus(JSONObject(text)))
         // Ohne Gigs bleibt die Datei wie bisher (ältere App-Fassungen lesen sie weiter).
         assertTrue(!BestandJson.eingangJson(emptyList()).has("gigs"))
+    }
+
+    /**
+     * 5.12.: Schalter „Automatisch weiter“ pro Set und „Stopp“ als Pause. Hin und zurück bleibt
+     * alles gleich; für ältere Fassungen steht pro Song weiter "ende" in der Datei.
+     */
+    @Test fun automatikUndStoppHinUndZurueck() {
+        val songs = listOf(Song(1, "A", pfad = "a", pauseSek = show.jangregersen.buehne.daten.PAUSE_STOPP), Song(2, "B", pfad = "b"))
+        val g = show.jangregersen.buehne.daten.Gig(10, "Bar", 0, listOf(
+            show.jangregersen.buehne.daten.SetListe(11, "An", listOf(show.jangregersen.buehne.daten.Eintrag(1), show.jangregersen.buehne.daten.Eintrag(2))),
+            show.jangregersen.buehne.daten.SetListe(12, "Aus", listOf(show.jangregersen.buehne.daten.Eintrag(2)), automatik = false),
+            show.jangregersen.buehne.daten.SetListe(13, "Leer", automatik = false)))
+        val b = Bestand(songs, listOf(g), 20)
+        val json = BestandJson.alsJson(b)
+        assertEquals(b, BestandJson.ausJson(JSONObject(json.toString())))
+        val sets = json.getJSONArray("gigs").getJSONObject(0).getJSONArray("sets")
+        assertEquals(2, sets.getJSONObject(0).getJSONArray("eintraege").getJSONObject(0).getInt("ende"))
+        assertEquals(0, sets.getJSONObject(1).getJSONArray("eintraege").getJSONObject(0).getInt("ende"))
+    }
+
+    /** 5.12.: Daten von vorher (Songende pro Eintrag, kein Schalter) werden richtig übernommen. */
+    @Test fun automatikAusAltdaten() {
+        fun setMit(vararg enden: Int?): Boolean {
+            val eintraege = enden.mapIndexed { i, e -> "{\"songId\":${i + 1},\"gespielt\":false${if (e != null) ",\"ende\":$e" else ""}}" }
+            val text = "{\"version\":1,\"naechsteId\":9,\"songs\":[],\"gigs\":[{\"id\":5,\"name\":\"G\",\"datum\":0,\"autoWeiter\":true,\"sets\":[{\"id\":6,\"name\":\"S\",\"eintraege\":[${eintraege.joinToString(",")}]}]}]}"
+            return BestandJson.ausJson(JSONObject(text)).gigs[0].sets[0].automatik
+        }
+        assertEquals(true, setMit(2, 2, 2))      // alles „Weiter“ (El Circo bis 4.12. nachmittags)
+        assertEquals(false, setMit(0, 0, 0))     // alles „Anhalten“ (neue Sets vom 4.12. abends)
+        assertEquals(true, setMit(2, 2, 0))      // Automatik, letzter Song hielt an
+        assertEquals(true, setMit(2, 0))         // Gleichstand: Automatik
+        assertEquals(false, setMit(0, 0, 2))     // überwiegend „Anhalten“
+        assertEquals(false, setMit(null, null))  // ganz alt, ohne Angabe = Anhalten
+        assertEquals(true, setMit())             // leeres Set: Automatik an
     }
 
     private fun muditaJson(vararg s: Song) = BestandJson.alsJson(Bestand(songs = s.toList())).toString()

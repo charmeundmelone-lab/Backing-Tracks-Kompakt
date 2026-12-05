@@ -59,7 +59,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import show.jangregersen.buehne.App
 import show.jangregersen.buehne.daten.Eintrag
-import show.jangregersen.buehne.daten.Ende
 import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.daten.dauerMs
 import show.jangregersen.buehne.daten.ersterOffener
@@ -223,8 +222,8 @@ private fun SetBereich(navi: Navi, setId: Long) {
     val laufendesSet = b.set(z.setId)
     // Vorschau: dieses Set beginnt erst nach dem laufenden Song (21.11.).
     val istVorschau = setId != z.setId && laufendesSet != null
-    // "hält an" nur zeigen, wenn es im Set vom Üblichen abweicht (sonst stünde es überall).
-    val mitAutomatik = eintraege.any { it.ende == Ende.WEITER }
+    // 5.12.: Schalter „Automatisch weiter“ am Set. Aus = die Pausen-Kästchen sind grau (wirken nicht).
+    val mitAutomatik = set.automatik
     val jetztIndex = if (istVorschau) -1 else eintraege.indexOfFirst { it.songId == z.songId }
     val zeige = remember(setId, z.songId) { if (jetztIndex >= 0) Zeige(jetztIndex, nurWennVerdeckt = true) else null }
     Column(Modifier.fillMaxSize()) {
@@ -286,14 +285,6 @@ private val SET_ZEILE = 63.dp
 
 private enum class SetArt { OFFEN, JETZT, GESPIELT, DANACH }
 
-/** Kleines Schild mit Rand (z. B. „hält an“), so flach wie möglich. */
-@Composable
-private fun Schildchen(text: String, farbe: Color) {
-    // Normale Zeilenhöhe (sonst kappt der Rahmen die Buchstaben), dafür keine Luft im Rahmen.
-    Box(Modifier.border(1.5.dp, farbe, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp)) {
-        T(text, textStil(14.sp, farbe, FontWeight.Bold), zeilen = 1)
-    }
-}
 
 /** „Kapo 2 · G · 3:36“ wie die Meta-Zeile der alten App; ohne Kapo steht es ausdrücklich da. */
 private fun metaZeile(s: Song) = listOf(
@@ -314,7 +305,6 @@ private fun SetZeile(nr: Int, s: Song, e: Eintrag, art: SetArt, mitAutomatik: Bo
     val gespielt = art == SetArt.GESPIELT
     val danach = art == SetArt.DANACH
     val vorne = when { jetzt -> Weiss; gespielt -> Grau; else -> Schwarz }
-    val haeltAn = mitAutomatik && e.ende == Ende.ANHALTEN
     val ansage = s.ansageVorher.isNotBlank() || s.ansageNachher.isNotBlank()
     val quelle = remember { MutableInteractionSource() }
     val form = RoundedCornerShape(12.dp)
@@ -349,7 +339,8 @@ private fun SetZeile(nr: Int, s: Song, e: Eintrag, art: SetArt, mitAutomatik: Bo
                     T(if (notizHier) s.notiz else metaZeile(s), textStil(16.sp, vorne, if (notizHier) FontWeight.Bold else FontWeight.SemiBold), Modifier.weight(1f, fill = false), zeilen = 1)
                     if (!gespielt) {
                         if (ansage) Symbol(Sym.MIKRO, vorne, 15.dp)
-                        if (haeltAn) Schildchen("hält an", vorne) else PausenKaestchen(s, vorne, kompakt = true)
+                        // Zeigt auch „■ Stopp“ (hält nach diesem Song an); grau, wenn die Automatik aus ist.
+                        PausenKaestchen(s, vorne, kompakt = true, gilt = mitAutomatik)
                     }
                 }
             }

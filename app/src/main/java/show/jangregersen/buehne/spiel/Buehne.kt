@@ -23,7 +23,7 @@ import show.jangregersen.buehne.audio.Spuren
 import show.jangregersen.buehne.audio.Stille
 import show.jangregersen.buehne.audio.Warnton
 import show.jangregersen.buehne.daten.Ablage
-import show.jangregersen.buehne.daten.Ende
+import show.jangregersen.buehne.daten.weiterNach
 import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.daten.pauseDanach
 import show.jangregersen.buehne.daten.eintragAendern
@@ -237,18 +237,19 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         if (setDanachBeginnen()) return
         val b = ablage.jetzt
         val set = b.set(setId) ?: return
-        val ende = set.eintraege.firstOrNull { it.songId == songId }?.ende ?: Ende.ANHALTEN
+        val fertig = b.song(songId)
+        // 5.12.: Schalter „Automatisch weiter“ am Set; ein Song auf „Stopp“ hält trotzdem an.
+        val weiter = set.weiterNach(fertig)
         val naechster = set.naechster(songId, _zustand.value.danachIn(setId))
         if (naechster == null) {
             setFertig(setId)
             return
         }
         val kommt = b.song(naechster.songId) ?: return
-        if (ende == Ende.ANHALTEN) {
+        if (!weiter) {
             laden(kommt, setId)
             _zustand.update { it.copy(spielt = false) }
         } else {
-            val fertig = b.song(songId)
             if (fertig != null) automatik(fertig, kommt, setId) else { laden(kommt, setId); abspielen() }
         }
     }
@@ -281,7 +282,7 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
             var lief = false
             if (segment(fertig.ansageNachher, "Ansage nach „${fertig.titel}“")) lief = true
             if (segment(kommt.ansageVorher, "Ansage vor „${kommt.titel}“")) lief = true
-            // Seit 15.11.: Jeder Song hat eine Pause danach (10 s, 30 s, 1 min, 2 min; ohne Eintrag 10 s).
+            // Jeder Song hat eine Pause danach (0 s, 10 s, 30 s, 1 min, 2 min; ohne Eintrag 30 s, seit 5.12.).
             val sek = fertig.pauseDanach
             if (!lief) {
                 val gesamtMs = sek * 1000L

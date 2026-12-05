@@ -29,17 +29,12 @@ fun Bestand.setAendern(setId: Long, f: (SetListe) -> SetListe): Bestand =
 fun Bestand.eintragAendern(setId: Long, songId: Long, f: (Eintrag) -> Eintrag): Bestand =
     setAendern(setId) { s -> s.copy(eintraege = s.eintraege.map { if (it.songId == songId) f(it) else it }) }
 
-/**
- * Songende, das in diesem Set üblich ist (bei Gleichstand Automatik, denn der letzte Song eines
- * Automatik-Sets hält oft an). Neue Songs bekommen es (15.11.): Ein
- * Wunschsong in einem Set mit Show-Automatik darf die Automatik nicht anhalten.
- */
-fun SetListe.ueblichesEnde(): Int =
-    eintraege.count { it.ende == Ende.WEITER }.let { w -> if (w > 0 && w >= eintraege.size - w) Ende.WEITER else Ende.ANHALTEN }
+/** Schalter „Automatisch weiter“ auf der Set-Karte (5.12.). */
+fun Bestand.automatikUmschalten(setId: Long): Bestand = setAendern(setId) { it.copy(automatik = !it.automatik) }
 
 fun Bestand.songsHinzufuegen(setId: Long, songIds: List<Long>): Bestand = setAendern(setId) { s ->
     val schon = s.eintraege.map { it.songId }.toSet()
-    s.copy(eintraege = s.eintraege + songIds.filterNot { it in schon }.map { Eintrag(it, ende = s.ueblichesEnde()) })
+    s.copy(eintraege = s.eintraege + songIds.filterNot { it in schon }.map { Eintrag(it) })
 }
 
 fun Bestand.ausSetNehmen(setId: Long, songId: Long): Bestand =
@@ -125,8 +120,8 @@ fun Bestand.testlauf(heute: Long): Bestand {
     val (a, bb, c) = drei
     var id = naechsteId
     val gig = Gig(id++, "Testlauf", heute, listOf(
-        SetListe(id++, "Set A", listOf(Eintrag(a.id, ende = Ende.WEITER), Eintrag(bb.id, ende = Ende.WEITER), Eintrag(c.id, ende = Ende.ANHALTEN))),
-        SetListe(id++, "Set B", listOf(Eintrag(c.id, ende = Ende.WEITER), Eintrag(a.id, ende = Ende.ANHALTEN)))
+        SetListe(id++, "Set A", listOf(Eintrag(a.id), Eintrag(bb.id), Eintrag(c.id)), automatik = true),
+        SetListe(id++, "Set B", listOf(Eintrag(c.id), Eintrag(a.id)), automatik = true)
     ), autoWeiter = false)
     return copy(
         songs = songs.map { if (it.id in ids) it.copy(pauseSek = 20, ansageVorher = "", ansageNachher = "") else it },
@@ -141,7 +136,7 @@ fun Bestand.testlauf(heute: Long): Bestand {
  * gespielt, gilt er wieder als offen. Jans geplante Reihenfolge bleibt.
  */
 fun Bestand.einplanen(setId: Long, songId: Long): Bestand = setAendern(setId) { s ->
-    if (s.eintraege.none { it.songId == songId }) s.copy(eintraege = s.eintraege + Eintrag(songId, ende = s.ueblichesEnde()))
+    if (s.eintraege.none { it.songId == songId }) s.copy(eintraege = s.eintraege + Eintrag(songId))
     else s.copy(eintraege = s.eintraege.map { if (it.songId == songId) it.copy(gespielt = false) else it })
 }
 
@@ -155,7 +150,7 @@ fun Bestand.jokerSongs(gigId: Long?): List<Song> = gig(gigId)?.joker?.mapNotNull
 
 /**
  * Gig kopieren (27.11., Jans Wunsch aus dem StageTraxx-Vergleich): alle Sets mit ihren Songs,
- * Songende-Einstellungen und Jokern, alles wieder ungespielt, unter neuem Namen und Datum.
+ * Schalter „Automatisch weiter“ und Jokern, alles wieder ungespielt, unter neuem Namen und Datum.
  * [neueId] liefert die Nummern für die Sets (am Mudita echte, in der Werkstatt vorläufige negative).
  */
 fun Gig.kopie(neueGigId: Long, name: String, datum: Long, neueId: () -> Long): Gig = copy(
@@ -218,7 +213,7 @@ fun Bestand.einfuegenNach(setId: Long, songId: Long, nachId: Long?): Bestand = s
     val l = s.eintraege.toMutableList()
     val anker = l.indexOfFirst { it.songId == nachId }
     val idx = if (anker >= 0) anker + 1 else l.indexOfFirst { !it.gespielt }.let { if (it < 0) l.size else it }
-    l.add(idx, Eintrag(songId, ende = s.ueblichesEnde()))
+    l.add(idx, Eintrag(songId))
     s.copy(eintraege = l)
 }
 
@@ -228,6 +223,6 @@ fun Bestand.einfuegenNach(setId: Long, songId: Long, nachId: Long?): Bestand = s
  * aufgenommen.
  */
 fun Bestand.ansEnde(setId: Long, songId: Long): Bestand = setAendern(setId) { s ->
-    val e = (s.eintraege.firstOrNull { it.songId == songId } ?: Eintrag(songId, ende = s.ueblichesEnde())).copy(gespielt = false)
+    val e = (s.eintraege.firstOrNull { it.songId == songId } ?: Eintrag(songId)).copy(gespielt = false)
     s.copy(eintraege = s.eintraege.filterNot { it.songId == songId } + e)
 }

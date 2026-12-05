@@ -26,15 +26,26 @@ class GigAbgleichTest {
         assertTrue(G.abdruck(gig) != G.abdruck(gig.copy(name = "Bar 2")))
     }
 
+    /** 5.12.: Der Schalter zählt als Änderung; der Abdruck einheitlicher Sets sieht aus wie vorher (pro Song „/2“). */
+    @Test fun automatikImAbdruck() {
+        val aus = gig.copy(sets = listOf(gig.sets[0].copy(automatik = false)))
+        assertTrue(G.abdruck(gig) != G.abdruck(aus))
+        assertEquals("Bar|20000|true|S11:Set 1,1/${Ende.WEITER},2/${Ende.WEITER}", G.abdruck(gig))
+        assertEquals("Bar|20000|true|S11:Set 1,1/${Ende.ANHALTEN},2/${Ende.ANHALTEN}", G.abdruck(aus))
+        val leer = gig.copy(sets = listOf(SetListe(11, "Set 1")))
+        assertTrue(G.abdruck(leer) != G.abdruck(leer.copy(sets = listOf(SetListe(11, "Set 1", automatik = false)))))
+    }
+
     @Test fun unveraenderterGigWirdErsetztHakenBleiben() {
-        val laptop = gig.copy(name = "Bar Eriksson", sets = listOf(gig.sets[0].copy(eintraege = listOf(Eintrag(1), Eintrag(3, ende = Ende.WEITER), Eintrag(2)))))
+        val laptop = gig.copy(name = "Bar Eriksson", sets = listOf(gig.sets[0].copy(eintraege = listOf(Eintrag(1), Eintrag(3), Eintrag(2)), automatik = false)))
         val r = G.uebernehmen(mudita, listOf(Aenderung(10, laptop, G.abdruck(gig))))
         val g = r.bestand.gig(10)!!
         assertEquals("Bar Eriksson", g.name)
         assertEquals(listOf(1L, 3L, 2L), g.sets[0].eintraege.map { it.songId })
         // Song 1 war am Mudita schon gespielt: der Haken bleibt.
         assertEquals(listOf(true, false, false), g.sets[0].eintraege.map { it.gespielt })
-        assertEquals(Ende.WEITER, g.sets[0].eintraege[1].ende)
+        // 5.12.: Der Schalter „Automatisch weiter“ kommt vom Laptop mit.
+        assertEquals(false, g.sets[0].automatik)
         assertTrue(r.abgelehnt.isEmpty())
     }
 
