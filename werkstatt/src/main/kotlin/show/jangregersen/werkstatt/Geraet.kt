@@ -103,4 +103,43 @@ object Geraet {
 
     /** Liegt noch eine gesendete Datei auf dem Mudita, die TrikTrak nicht übernommen hat? null = kein Mudita da. */
     fun wartetNoch(): Boolean? = seriennummer()?.let { runCatching { liegtNochDa(it) }.getOrNull() }
+
+    /**
+     * 11.12.: Steckt TrikTrak im Testmodus (`files/testmodus`, Rest eines abgebrochenen Testlaufs)?
+     * Dann übernimmt es keine Sendung und arbeitet nicht mit Jans Daten. Wartet noch eine Sendung?
+     * Beides mit einem einzigen adb-Aufruf.
+     */
+    data class Zustand(val testmodus: Boolean, val wartet: Boolean)
+
+    fun zustand(s: String): Zustand {
+        val namen = String(lauf("-s", s, "shell", "run-as $PAKET ls files").second).lines().map { it.trim() }
+        return Zustand(testmodus = "testmodus" in namen, wartet = "eingang.json" in namen)
+    }
+
+    /** TrikTrak nach vorn holen, damit es eine wartende Sendung übernimmt (Jan hat dafür am Laptop „Abgleichen“ gedrückt). */
+    fun trikTrakOeffnen() {
+        val s = seriennummer() ?: return
+        lauf("-s", s, "shell", "am start -n $PAKET/.MainActivity")
+    }
+
+    /** Wartet bis zu [sek] Sekunden, bis TrikTrak die Sendung übernommen hat. */
+    fun wartenBisUebernommen(sek: Int): Boolean {
+        val s = seriennummer() ?: return false
+        repeat(sek) { Thread.sleep(1000); if (!liegtNochDa(s)) return true }
+        return false
+    }
+
+    /**
+     * Nach dem Neu-Einlesen speichert TrikTrak die neuen Songs erst ein paar Sekunden später (am
+     * 11.12. gemessen: gut 5 s). So lange lesen, bis [mindestens] Songs da sind, höchstens [sek] s.
+     */
+    fun bestandMitSongs(mindestens: Int, sek: Int = 20): String {
+        var text = bestandLesen()
+        repeat(sek / 2) {
+            if (runCatching { org.json.JSONObject(text).getJSONArray("songs").length() }.getOrDefault(0) >= mindestens) return text
+            Thread.sleep(2000)
+            text = bestandLesen()
+        }
+        return text
+    }
 }

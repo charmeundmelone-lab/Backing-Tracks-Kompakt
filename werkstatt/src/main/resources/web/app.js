@@ -57,16 +57,41 @@ async function ladeListe(mitStand = true) {
   zeigeListe();
 }
 
-function zeigeStand() {
-  const l = Z.liste;
-  const wann = l.geholtAm ? "Stand vom Mudita: " + new Date(l.geholtAm).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "Noch keine Daten vom Mudita geholt.";
-  const offen = l.offen ?? l.songs.filter((s) => s.geaendert).length;
-  $("#stand").textContent = wann + (offen ? `  ·  ${offen} ${offen === 1 ? "Änderung" : "Änderungen"} hier, noch nicht auf dem Mudita` : "") + (l.mudita ? "  ·  Mudita ist angeschlossen" : "  ·  Mudita nicht angeschlossen");
-  const b = $("#senden");
-  b.disabled = !offen;
-  b.textContent = offen ? `Zum Mudita senden (${offen})` : "Zum Mudita senden";
-  b.title = offen ? "Schickt geänderte Songs (Text, Teile, Tonart, Kapo) und Gigs an TrikTrak. Deine Zeiten vom Einmessen bleiben, wo der Text gleich bleibt." : "Nichts zu senden: Am Laptop ist nichts geändert.";
+// ── Abgleich mit dem Mudita (11.12.: ein Knopf statt „Vom Mudita holen“, „Zum Mudita senden“, „Neue Songs“) ──
+
+let gleichtAb = false;
+let fragtStatus = false;
+
+/** Der Kasten oben sagt in einem Satz, wie es steht. Fragt alle paar Sekunden nach (Kabel dran/ab). */
+async function ladeStatus() {
+  if (gleichtAb || fragtStatus || document.hidden) return;
+  fragtStatus = true;
+  const st = await fetch("/api/status").then((a) => a.json()).catch(() => null);
+  fragtStatus = false;
+  if (!st || st.fehler || gleichtAb) return;
+  $("#abgleich").className = st.art;
+  $("#stand").textContent = st.satz;
+  const b = $("#abgleichen");
+  b.disabled = !st.kann;
+  b.title = st.kann ? "Holt den Stand vom Mudita, bringt neue Songs und deine Änderungen von hier rüber. Was du am Mudita eingestellt hast, bleibt." : "";
 }
+
+function zeigeStand() { ladeStatus(); }
+
+$("#abgleichen").addEventListener("click", async () => {
+  const b = $("#abgleichen");
+  gleichtAb = true; b.disabled = true; b.textContent = "Gleiche ab …";
+  $("#stand").textContent = "Hole, kopiere, sende … Neue Songs brauchen pro Song ein paar Sekunden. TrikTrak geht dabei auf dem Mudita auf.";
+  const j = await ruf("abgleichen", {});
+  gleichtAb = false; b.textContent = "Abgleichen";
+  if (j) {
+    Z.liste = j; zeigeListe(); melden(j.gesendet || "");
+    if (Z.song) waehle(Z.song.id);
+  }
+  ladeStatus();
+});
+setInterval(ladeStatus, 8000);
+document.addEventListener("visibilitychange", ladeStatus);
 
 function zeigeListe() {
   const filter = [["alle", "Alle"], ["mit", "Mit Text"], ["ohne", "Ohne Text"], ["neu", "Geändert"]];
@@ -80,27 +105,10 @@ function zeigeListe() {
     el("div", { class: "klein" },
       !s.hatText ? "ohne Text" : `${s.teile} Teile · ` + (s.eingemessen === 0 ? "nicht eingemessen" : s.vorlaeufig ? "Zeiten aus Vorlage" : `${s.eingemessen} eingemessen`),
       s.geaendert ? el("b", {}, " · geändert") : null))));
-  if (!songs.length) $("#songs").append(el("li", { class: "klein" }, Z.liste.songs.length ? "Kein Song passt." : "Noch keine Songs. Oben „Vom Mudita holen“."));
+  if (!songs.length) $("#songs").append(el("li", { class: "klein" }, Z.liste.songs.length ? "Kein Song passt." : "Noch keine Songs. Oben „Abgleichen“."));
 }
 
 $("#suche").addEventListener("input", (e) => { Z.suche = e.target.value; zeigeListe(); });
-$("#holen").addEventListener("click", async () => {
-  $("#holen").disabled = true; $("#holen").textContent = "Hole …";
-  const j = await ruf("holen", {});
-  $("#holen").disabled = false; $("#holen").textContent = "Vom Mudita holen";
-  if (!j) return;
-  Z.liste = j; melden(""); zeigeStand(); zeigeListe();
-  if (Z.song) waehle(Z.song.id);
-});
-$("#senden").addEventListener("click", async () => {
-  const b = $("#senden");
-  b.disabled = true; b.textContent = "Sende …";
-  const j = await ruf("senden", {});
-  if (!j) { zeigeStand(); return; }
-  Z.liste = j; zeigeStand(); zeigeListe();
-  melden(j.gesendet);
-  if (Z.song) waehle(Z.song.id);
-});
 
 async function waehle(id) {
   const j = await ruf("song?id=" + id);
@@ -327,7 +335,7 @@ async function zeigeSicherungen() {
       el("div", { class: "weit" }, el("b", {}, datum(s.zeit)), i === 0 ? " (neueste)" : "",
         el("div", { class: "klein" }, `${s.songs} Songs, davon ${s.mitText} mit Text · ${s.gigs} ${s.gigs === 1 ? "Gig" : "Gigs"}`)),
       el("button", { class: "knopf", onclick: () => zurueckspielen(s, datum(s.zeit)) }, "Auf den Mudita zurückspielen"))))
-      : el("p", { class: "leer" }, "Noch keine Sicherung. Sie entsteht beim ersten „Vom Mudita holen“."));
+      : el("p", { class: "leer" }, "Noch keine Sicherung. Sie entsteht beim ersten „Abgleichen“."));
 }
 
 async function zurueckspielen(s, wann) {
@@ -415,7 +423,7 @@ async function zeigeSongdaten() {
   $("#werkbank").replaceChildren(
     el("h2", {}, "Songdaten"),
     el("p", { class: "unterzeile" }, "Titel, Tonart, Kapo, BPM und Tempo für alle Songs. TrikTrak zeigt Kapo und Tonart groß in der Pause und auf der Bühne, bevor du Play drückst. " +
-      "Nach dem Tempo filtert das Archiv auf dem Mudita. Jede Änderung wird sofort gemerkt. Enter springt eine Zeile tiefer. Danach oben „Zum Mudita senden“."),
+      "Nach dem Tempo filtert das Archiv auf dem Mudita. Jede Änderung wird sofort gemerkt. Enter springt eine Zeile tiefer. Danach oben „Abgleichen“."),
     el("table", { class: "songdaten" },
       el("thead", {}, el("tr", {}, el("th", {}, "Song"), el("th", {}, "Tonart"), el("th", {}, "Kapo"), el("th", {}, "BPM"), el("th", {}, "Tempo"), el("th", {}, ""))),
       el("tbody", {}, ...zeilen)));
@@ -472,7 +480,7 @@ function zeigeGigs() {
   $("#werkbank").replaceChildren(
     el("div", { class: "kopf" },
       el("div", { class: "weit" }, el("h2", {}, "Gigs"),
-        el("p", { class: "unterzeile" }, "Gigs und Setlisten bearbeiten. Danach oben „Zum Mudita senden“. Hast du denselben Gig inzwischen am Mudita geändert, bleibt der Mudita-Stand, und du bekommst Bescheid.")),
+        el("p", { class: "unterzeile" }, "Gigs und Setlisten bearbeiten. Danach oben „Abgleichen“. Hast du denselben Gig inzwischen am Mudita geändert, bleibt der Mudita-Stand, und du bekommst Bescheid.")),
       el("button", { class: "knopf", onclick: neuerGig }, "+ Neuer Gig")),
     el("div", { class: "reihe", style: "margin-bottom:14px" }, ...p.gigs.map((x) =>
       el("span", { class: "chip" + (x.id === Z.gig ? " an" : ""), onclick: () => { Z.gig = x.id; zeigeGigs(); } }, x.name + (x.geaendert ? " •" : "")))),
@@ -494,7 +502,7 @@ function gigKasten(g) {
           el("button", { class: "knopf klein", title: "Neuer Gig mit allen Sets, Songs und Jokern, alles wieder ungespielt", onclick: () => gigKopieren(g) }, "Gig kopieren"),
           el("label", { class: "klein" }, "Datum: ", datum),
           el("label", { class: "klein" }, auto, " Nach einem Set automatisch ins nächste"))),
-      el("button", { class: "knopf klein strich", onclick: () => { if (confirm(`Gig „${g.name}“ mit allen Sets löschen?\nDie Songs bleiben im Archiv. Auf dem Mudita verschwindet er erst nach „Zum Mudita senden“.`)) gigTun({ tun: "loeschen", gig: g.id }); } }, "Gig löschen")),
+      el("button", { class: "knopf klein strich", onclick: () => { if (confirm(`Gig „${g.name}“ mit allen Sets löschen?\nDie Songs bleiben im Archiv. Auf dem Mudita verschwindet er erst nach „Abgleichen“.`)) gigTun({ tun: "loeschen", gig: g.id }); } }, "Gig löschen")),
     ...g.sets.map((s, i) => setKasten(g, s, i)),
     el("button", { class: "knopf", style: "margin-top:12px", onclick: () => gigTun({ tun: "setNeu", gig: g.id }) }, "+ Set hinzufügen"),
     jokerKasten(g));
@@ -586,55 +594,5 @@ function setKasten(g, s, i) {
 
 $("#gigplan").addEventListener("click", zeigeGigplan);
 
-
-// ── Neue Songs vom Laptop auf den Mudita (B12) ───────────────────────────────
-
-const mb = (b) => (b / 1048576).toFixed(0) + " MB";
-
-async function zeigeNeueSongs(fertig) {
-  const j = fertig || (await ruf("neuesongs"));
-  if (!j) return;
-  Z.song = null; Z.liste = j; zeigeStand(); zeigeListe();
-  const STAND = {
-    NEU: ["neu", "Noch nicht auf dem Mudita"],
-    ANDERS: ["anders", "Auf dem Mudita liegt eine andere Fassung (neu exportiert?)"],
-    GLEICH: ["gleich", "Schon genau so auf dem Mudita"],
-    UNBEKANNT: ["bekannt", "Steht in TrikTrak. Ob die Datei gleich ist, sieht man nur mit angeschlossenem Mudita."],
-  };
-  const haken = [];
-  const zeilen = j.dateien.map((d) => {
-    const h = el("input", { type: "checkbox", value: d.name });
-    h.checked = d.stand === "NEU" || d.stand === "ANDERS";
-    haken.push(h);
-    return el("tr", { class: d.stand === "GLEICH" ? "fertig" : "" },
-      el("td", {}, h),
-      el("td", { class: "weit" }, d.name, d.titel ? el("div", { class: "klein" }, "in TrikTrak: " + d.titel) : null),
-      el("td", { class: "klein" }, mb(d.groesse)),
-      el("td", { title: STAND[d.stand][1] }, el("span", { class: "pille " + (d.stand === "GLEICH" ? "ohne" : "refrain") }, STAND[d.stand][0])));
-  });
-  const knopf = el("button", { class: "knopf" }, "Angekreuzte auf den Mudita kopieren");
-  knopf.addEventListener("click", async () => {
-    const dateien = haken.filter((h) => h.checked).map((h) => h.value);
-    if (!dateien.length) { melden("Bitte mindestens einen Song ankreuzen."); return; }
-    const gross = j.dateien.filter((d) => dateien.includes(d.name)).reduce((n, d) => n + d.groesse, 0);
-    if (!confirm(`${dateien.length} ${dateien.length === 1 ? "Datei" : "Dateien"} (${mb(gross)}) auf den Mudita kopieren?\n\nGleichnamige Dateien dort werden ersetzt. Danach liest TrikTrak den Musikordner neu, sobald die App offen ist und nichts spielt. Texte, Zeiten und Setlisten bleiben.`)) return;
-    knopf.disabled = true; knopf.textContent = "Kopiere … (das dauert pro Song ein paar Sekunden)";
-    const r = await ruf("neuesongs", { dateien });
-    knopf.disabled = false; knopf.textContent = "Angekreuzte auf den Mudita kopieren";
-    if (!r) return;
-    melden(r.gesendet || "");
-    zeigeNeueSongs(Object.assign({}, r, { dateien: r.neueSongs.dateien, laptopOrdner: r.neueSongs.laptopOrdner, muditaOrdner: r.neueSongs.muditaOrdner, verglichen: r.neueSongs.verglichen }));
-  });
-  $("#werkbank").replaceChildren(
-    el("h2", {}, "Neue Songs"),
-    el("p", { class: "unterzeile" }, `Deine fertigen Songs am Laptop (${j.laptopOrdner}) im Vergleich mit dem Mudita (${j.muditaOrdner}). ` +
-      (j.verglichen ? "Angekreuzt sind die, die dort fehlen oder anders sind." : "Der Mudita ist nicht angeschlossen: Es lässt sich nur sagen, welche Songs TrikTrak schon kennt.")),
-    j.dateien.length ? el("table", { class: "songdaten" },
-      el("thead", {}, el("tr", {}, el("th", {}, ""), el("th", {}, "Datei"), el("th", {}, "Größe"), el("th", {}, "Stand"))),
-      el("tbody", {}, ...zeilen)) : el("p", { class: "leer" }, "Im Laptop-Ordner liegen keine Musikdateien."),
-    j.verglichen ? el("div", { class: "reihe", style: "margin-top:14px" }, knopf) : null);
-}
-
-$("#neuesongs").addEventListener("click", () => zeigeNeueSongs());
 
 ladeListe();

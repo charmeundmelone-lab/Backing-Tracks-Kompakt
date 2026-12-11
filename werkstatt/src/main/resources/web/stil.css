@@ -17,6 +17,16 @@ h1 { font-size: 34px; } h2 { font-size: 40px; } h3 { font-size: 24px; }
 
 header { background: var(--schwarz); color: var(--weiss); padding: 12px 22px; display: flex; align-items: center; gap: 24px; }
 #stand { flex: 1; font-size: 17px; color: #e6e6e6; }
+/* 11.12.: Abgleich-Kasten, ein Satz und ein Knopf. Weiß = es gibt etwas zu tun, rot = Testmodus. */
+#abgleich { flex: 1; min-width: 360px; display: flex; align-items: center; gap: 16px; padding: 6px 6px 6px 14px; border: 2.5px solid #555; border-radius: 12px; }
+#abgleich .knopf { font-size: 22px; padding: 8px 24px; }
+#abgleich.gut #stand { color: var(--weiss); }
+#abgleich.offen { background: var(--weiss); border-color: var(--weiss); }
+#abgleich.offen #stand { color: var(--schwarz); font-weight: 700; }
+#abgleich.offen .knopf { background: var(--schwarz); color: var(--weiss); }
+#abgleich.warnung { background: #c00000; border-color: #c00000; }
+#abgleich.warnung #stand { color: var(--weiss); font-weight: 700; }
+#abgleich.aus #stand { color: #bdbdbd; }
 #meldung { background: var(--schwarz); color: var(--weiss); border-top: 2px solid #fff; padding: 10px 22px; font-weight: 700; cursor: pointer; }
 main { flex: 1; display: flex; min-height: 0; }
 

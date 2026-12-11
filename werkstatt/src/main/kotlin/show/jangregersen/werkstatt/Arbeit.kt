@@ -227,7 +227,7 @@ class Arbeit(private val ordner: File) {
         return id
     }
 
-    /** Was "Zum Mudita senden" zählt: geänderte Songs plus geänderte Gigs. */
+    /** Was „Abgleichen“ zum Mudita schickt: geänderte Songs plus geänderte Gigs. */
     fun offen(): Int = geaendert.size + gigsGeaendert.size
 
     /** Inhalt für `eingang.json`: alle hier geänderten, noch nicht angekommenen Songs und Gigs. */

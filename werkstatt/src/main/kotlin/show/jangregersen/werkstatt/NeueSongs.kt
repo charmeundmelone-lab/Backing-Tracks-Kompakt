@@ -60,6 +60,23 @@ object NeueSongs {
         }
     }
 
+    /**
+     * 11.12. (ein Knopf „Abgleichen“): was mit den Musikdateien zu tun ist. [kopieren] = fehlt auf
+     * dem Mudita oder ist dort anders. [neu] = Titel, die TrikTrak noch nicht als Song kennt, auch
+     * wenn die Datei schon dort liegt (so am 11.12. nach dem Testmodus). [fassungen] = bekannte
+     * Songs mit neu exportierter Datei.
+     */
+    data class Plan(val kopieren: List<String>, val neu: List<String>, val fassungen: List<String>) {
+        /** TrikTrak muss den Musikordner neu lesen. */
+        val einlesen: Boolean get() = kopieren.isNotEmpty() || neu.isNotEmpty()
+    }
+
+    fun plan(dateien: List<Datei>) = Plan(
+        kopieren = dateien.filter { it.stand == Stand.NEU || it.stand == Stand.ANDERS }.map { it.name },
+        neu = dateien.filter { it.titel == null }.map { it.name.substringBeforeLast('.') },
+        fassungen = dateien.mapNotNull { d -> d.titel?.takeIf { d.stand == Stand.ANDERS } }
+    )
+
     /** Ausgabe von `stat -c '%s|%n'` im Mudita-Ordner → Dateiname → Größe. */
     fun statLesen(ausgabe: String): Map<String, Long> = ausgabe.lines().mapNotNull { z ->
         val i = z.indexOf('|')

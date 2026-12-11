@@ -149,25 +149,11 @@ private fun api(was: String, frage: Map<String, String>, k: JSONObject): JSONObj
             val angekommen = Geraet.senden(inhalt.toString(), Geraet.GANZ_AB)
             if (angekommen) arbeit.vomGeraet(Geraet.bestandLesen())
             liste().put("gesendet", if (angekommen) "Der Mudita ist wiederhergestellt. Falls Musikdateien nicht mehr gefunden werden, zeigt TrikTrak das beim Song an."
-                else "Gesendet. Die Sicherung liegt auf dem Mudita bereit und wird übernommen, sobald du TrikTrak öffnest (nicht während ein Song läuft). Danach hier einmal „Vom Mudita holen“.")
+                else "Gesendet. Die Sicherung liegt auf dem Mudita bereit und wird übernommen, sobald du TrikTrak öffnest (nicht während ein Song läuft). Danach hier einmal „Abgleichen“.")
         }
-        "holen" -> { arbeit.vomGeraet(Geraet.bestandLesen(), Geraet.wartetNoch() == true); liste().also { l -> konfliktMeldung()?.let { l.put("gesendet", it) } } }
-        "senden" -> sendenAlles(neuSuchen = false)
-        // B12: neue oder neu exportierte Songs. Ohne Inhalt = Vergleich, mit "dateien" = kopieren und senden.
-        "neuesongs" -> {
-            if (k.has("dateien")) {
-                val namen = k.getJSONArray("dateien").let { a -> (0 until a.length()).map { a.getString(it) } }
-                if (namen.isEmpty()) throw Fehler("Bitte mindestens einen Song ankreuzen.")
-                val ordner = NeueSongs.muditaOrdner(arbeit.bestand)
-                if (Geraet.wartetNoch() == true) throw Fehler("Auf dem Mudita liegt noch eine Sendung, die TrikTrak nicht übernommen hat. Bitte erst TrikTrak öffnen, dann noch einmal.")
-                for (n in namen) {
-                    val f = File(NeueSongs.laptopOrdner, n)
-                    if (!f.isFile || !NeueSongs.istAudio(n)) throw Fehler("„$n“ gibt es im Laptop-Ordner nicht.")
-                    Geraet.musikKopieren(f, ordner)
-                }
-                sendenAlles(neuSuchen = true).put("neueSongs", neueSongs())
-            } else neueSongs()
-        }
+        // 11.12.: ein Knopf statt "Vom Mudita holen", "Zum Mudita senden" und der Seite "Neue Songs".
+        "status" -> status()
+        "abgleichen" -> abgleichen()
         // B11: Gigs und Setlisten am Laptop.
         "gigplan" -> gigplan()
         "gig" -> { gigTun(k); gigplan() }
@@ -251,42 +237,80 @@ private fun songdaten(): JSONObject = liste().put("daten", JSONArray(arbeit.best
     JSONObject().put("id", s.id).put("titel", s.titel).put("tonart", s.tonart).put("kapo", s.kapo).put("bpm", s.bpm).put("tempo", s.tempo).put("geaendert", s.id in arbeit.geaendert)
 }))
 
-/**
- * "Zum Mudita senden": geänderte Songs und Gigs, bei [neuSuchen] dazu der Auftrag, den
- * Musikordner neu zu lesen (B12). B11: Erst frisch holen. Gigs, die inzwischen am Mudita
- * geändert wurden, bleiben dort (Regel "Mudita schützen") und gehen gar nicht erst mit.
- */
-private fun sendenAlles(neuSuchen: Boolean): JSONObject {
-    if (arbeit.offen() == 0 && !neuSuchen) throw Fehler("Es gibt nichts zu senden: Am Laptop ist nichts geändert, was der Mudita nicht schon hat.")
-    arbeit.vomGeraet(Geraet.bestandLesen(), Geraet.wartetNoch() == true)
-    val konflikt = konfliktMeldung()
-    if (arbeit.offen() == 0 && !neuSuchen) return liste().put("gesendet", konflikt ?: "Der Mudita hat schon alles.")
-    val n = arbeit.geaendert.size
-    val g = arbeit.gigsGeaendert.size
-    val inhalt = JSONObject(arbeit.zumSenden()).apply { if (neuSuchen) put("neuSuchen", true) }.toString()
-    val angekommen = Geraet.senden(inhalt, if (g > 0 || neuSuchen) Geraet.GIGS_AB else Geraet.EINGANG_AB)
-    arbeit.gigsGesendet(angekommen)
-    // Angekommen: frisch holen, dabei fallen die übernommenen Songs aus "geändert" heraus.
-    if (angekommen) arbeit.vomGeraet(Geraet.bestandLesen())
-    val was = listOfNotNull(
-        n.takeIf { it > 0 }?.let { "$it ${if (it == 1) "Song" else "Songs"}" },
-        g.takeIf { it > 0 }?.let { "$it ${if (it == 1) "Gig" else "Gigs"}" },
-        if (neuSuchen) "die neuen Musikdateien" else null
-    ).joinToString(" und ")
-    return liste().put("gesendet", listOfNotNull(konflikt,
-        if (angekommen) "TrikTrak auf dem Mudita hat $was übernommen. Deine Zeiten vom Einmessen sind geblieben, wo der Text gleich blieb."
-        else "Gesendet. Die Änderungen liegen auf dem Mudita bereit und kommen in TrikTrak an, sobald du die App öffnest (nicht während ein Song läuft oder du einmisst). Danach hier einmal „Vom Mudita holen“.").joinToString(" "))
+/** B12: Jans fertige Songs am Laptop gegen den Mudita-Ordner und die Songs in TrikTrak. */
+private fun musikVergleich(): List<NeueSongs.Datei> {
+    val laptop = NeueSongs.laptopOrdner.listFiles()?.filter { it.isFile }?.map { it.name to it.length() } ?: emptyList()
+    val mudita = runCatching { Geraet.musikDateien(NeueSongs.muditaOrdner(arbeit.bestand)) }.getOrNull()
+    return NeueSongs.vergleichen(laptop, arbeit.bestand, mudita)
 }
 
-/** B12: Laptop-Ordner gegen Mudita-Ordner. */
-private fun neueSongs(): JSONObject {
-    val laptop = NeueSongs.laptopOrdner.listFiles()?.filter { it.isFile }?.map { it.name to it.length() } ?: emptyList()
+/** 11.12.: Der Kasten oben (ein Satz). Fragt die Seite alle paar Sekunden ab. */
+private fun status(): JSONObject {
+    val s = Geraet.seriennummer()
+    val z = s?.let { runCatching { Geraet.zustand(it) }.getOrNull() }
+    val st = Abgleichstand(s != null, z?.testmodus == true, z?.wartet == true, arbeit.geaendert.size, arbeit.gigsGeaendert.size,
+        NeueSongs.plan(musikVergleich()), arbeit.geholtAm)
+    return JSONObject().put("art", st.art).put("satz", st.satz()).put("kann", st.kann).put("offen", arbeit.offen())
+}
+
+/**
+ * 11.12.: Der eine Knopf „Abgleichen“. Holt frisch (was Jan am Mudita eingestellt hat, bleibt),
+ * kopiert neue und neu exportierte Musikdateien, schickt die Änderungen von hier, holt TrikTrak
+ * nach vorn, falls es die Sendung nicht von selbst übernimmt, und holt danach den neuen Stand.
+ */
+private fun abgleichen(): JSONObject {
+    val s = Geraet.seriennummer() ?: throw Fehler("Kein Mudita gefunden. Bitte per USB-Kabel anschließen und entsperren.")
+    val z = Geraet.zustand(s)
+    if (z.testmodus) throw Fehler(Abgleichstand.TESTMODUS)
+    if (z.wartet) {
+        Geraet.trikTrakOeffnen()
+        if (!Geraet.wartenBisUebernommen(20)) throw Fehler("Auf dem Mudita wartet noch eine ältere Sendung, und TrikTrak übernimmt sie gerade nicht. $HAENGT")
+    }
+    arbeit.vomGeraet(Geraet.bestandLesen())
+    val plan = NeueSongs.plan(musikVergleich())
+    if (arbeit.offen() == 0 && !plan.einlesen)
+        return liste().put("gesendet", listOfNotNull(konfliktMeldung(), "Alles gleich: Der Mudita hat schon alles, und hier ist sein neuester Stand.").joinToString(" "))
     val ordner = NeueSongs.muditaOrdner(arbeit.bestand)
-    val mudita = runCatching { Geraet.musikDateien(ordner) }.getOrNull()
-    return liste().put("laptopOrdner", NeueSongs.laptopOrdner.path).put("muditaOrdner", ordner).put("verglichen", mudita != null)
-        .put("dateien", JSONArray(NeueSongs.vergleichen(laptop, arbeit.bestand, mudita).map { d ->
-            JSONObject().put("name", d.name).put("groesse", d.groesse).put("stand", d.stand.name).put("titel", d.titel ?: JSONObject.NULL)
-        }))
+    for (n in plan.kopieren) Geraet.musikKopieren(File(NeueSongs.laptopOrdner, n), ordner)
+    return sendenAlles(neuSuchen = plan.einlesen, neueSongs = plan.neu.size)
+}
+
+private const val HAENGT = "Ist der Mudita entsperrt? Läuft gerade ein Song oder ist eine Bearbeiten-Seite offen? Dann kurz zurück zur Liste und noch einmal „Abgleichen“."
+
+/**
+ * Geänderte Songs und Gigs senden, bei [neuSuchen] dazu der Auftrag, den Musikordner neu zu lesen
+ * (B12). B11: Erst frisch holen. Gigs, die inzwischen am Mudita geändert wurden, bleiben dort
+ * (Regel "Mudita schützen") und gehen gar nicht erst mit. [neueSongs] = so viele Songs kommen
+ * beim Neu-Einlesen dazu (darauf wartet die Werkstatt beim Holen danach).
+ */
+private fun sendenAlles(neuSuchen: Boolean, neueSongs: Int = 0): JSONObject {
+    arbeit.vomGeraet(Geraet.bestandLesen(), Geraet.wartetNoch() == true)
+    val konflikt = konfliktMeldung()
+    if (arbeit.offen() == 0 && !neuSuchen) return liste().put("gesendet", konflikt ?: "Alles gleich: Der Mudita hat schon alles.")
+    val n = arbeit.geaendert.size
+    val g = arbeit.gigsGeaendert.size
+    val vorher = arbeit.bestand.songs.map { it.id }.toSet()
+    val inhalt = JSONObject(arbeit.zumSenden()).apply { if (neuSuchen) put("neuSuchen", true) }.toString()
+    var angekommen = Geraet.senden(inhalt, if (g > 0 || neuSuchen) Geraet.GIGS_AB else Geraet.EINGANG_AB)
+    // 11.12.: Übernimmt TrikTrak nicht von selbst (App zu oder im Hintergrund), holt die Werkstatt es nach vorn.
+    if (!angekommen) { Geraet.trikTrakOeffnen(); angekommen = Geraet.wartenBisUebernommen(20) }
+    arbeit.gigsGesendet(angekommen)
+    // Angekommen: frisch holen, dabei fallen die übernommenen Songs aus "geändert" heraus.
+    if (angekommen) arbeit.vomGeraet(if (neueSongs > 0) Geraet.bestandMitSongs(vorher.size + neueSongs) else Geraet.bestandLesen())
+    if (!angekommen) return liste().put("gesendet", listOfNotNull(konflikt,
+        "Gesendet, aber TrikTrak hat es noch nicht übernommen. Es liegt auf dem Mudita bereit. $HAENGT").joinToString(" "))
+    val dazu = arbeit.bestand.songs.filter { it.id !in vorher }.map { it.titel }
+    val was = listOfNotNull(
+        n.takeIf { it > 0 }?.let { if (it == 1) "1 geänderter Song" else "$it geänderte Songs" },
+        g.takeIf { it > 0 }?.let { if (it == 1) "1 geänderter Gig" else "$it geänderte Gigs" },
+        dazu.takeIf { it.isNotEmpty() }?.let { "neu in TrikTrak: ${it.joinToString(", ")}" },
+        if (neuSuchen && dazu.isEmpty()) "die Musikdateien neu gelesen" else null
+    ).joinToString(" · ")
+    return liste().put("gesendet", listOfNotNull(konflikt,
+        "Abgeglichen. TrikTrak hat alles übernommen: $was.",
+        if (n > 0) "Deine Zeiten vom Einmessen sind geblieben, wo der Text gleich blieb." else null,
+        if (dazu.size < neueSongs) "Noch nicht alle neuen Songs sind zu sehen. In ein paar Sekunden noch einmal „Abgleichen“." else null
+    ).joinToString(" "))
 }
 
 private fun konfliktMeldung(): String? = arbeit.gigKonflikte.takeIf { it.isNotEmpty() }?.let {

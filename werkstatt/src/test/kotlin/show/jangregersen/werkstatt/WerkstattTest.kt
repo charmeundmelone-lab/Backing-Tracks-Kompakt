@@ -430,6 +430,63 @@ class WerkstattTest {
         assertEquals(NeueSongs.Stand.NEU, ohne["Neu.wav"]!!.stand)
     }
 
+    // ── 11.12.: ein Knopf „Abgleichen“ ──────────────────────────────────────────
+    @Test fun abgleichPlanFindetAuchDateienDieTrikTrakNieEingelesenHat() {
+        val b = Bestand(listOf(Song(1, "Perfect", pfad = pfadPerfect)))
+        val laptop = listOf("Perfect K1.wav" to 100L, "Neu.wav" to 50L, "Schon drauf.wav" to 7L)
+        // "Schon drauf.wav" liegt mit gleicher Größe auf dem Mudita, TrikTrak hat aber keinen Song dazu (11.12.).
+        val p = NeueSongs.plan(NeueSongs.vergleichen(laptop, b, mapOf("Perfect K1.wav" to 120L, "Schon drauf.wav" to 7L)))
+        assertEquals(listOf("Neu.wav", "Perfect K1.wav"), p.kopieren)
+        assertEquals(listOf("Neu", "Schon drauf"), p.neu)
+        assertEquals(listOf("Perfect"), p.fassungen)
+        assertTrue(p.einlesen)
+        // Alles gleich und bekannt: nichts zu tun.
+        val gleich = NeueSongs.plan(NeueSongs.vergleichen(listOf("Perfect K1.wav" to 100L), b, mapOf("Perfect K1.wav" to 100L)))
+        assertEquals(NeueSongs.Plan(emptyList(), emptyList(), emptyList()), gleich)
+        assertTrue(!gleich.einlesen)
+    }
+
+    private val nichts = NeueSongs.Plan(emptyList(), emptyList(), emptyList())
+    private fun stand(mudita: Boolean = true, testmodus: Boolean = false, wartet: Boolean = false, songs: Int = 0, gigs: Int = 0,
+                      plan: NeueSongs.Plan = nichts, geholtAm: Long = 0) = Abgleichstand(mudita, testmodus, wartet, songs, gigs, plan, geholtAm)
+
+    @Test fun abgleichKastenSagtInEinemSatzWasAnsteht() {
+        val neu = NeueSongs.Plan(listOf("Karma Police.wav"), listOf("Karma Police", "Take Me to Church"), listOf("Bitter Sweet Symphony"))
+        val s = stand(songs = 1, gigs = 2, plan = neu)
+        assertEquals("offen", s.art)
+        assertEquals("Bereit zum Abgleichen: 2 neue Songs: Karma Police, Take Me to Church, neue Fassung von Bitter Sweet Symphony, " +
+            "1 geänderter Song, 2 geänderte Gigs.", s.satz())
+        // Mehr als drei Titel werden abgekürzt.
+        val viele = stand(plan = NeueSongs.Plan(emptyList(), listOf("A", "B", "C", "D"), emptyList())).satz()
+        assertEquals("Bereit zum Abgleichen: 4 neue Songs: A, B, C ….", viele)
+        assertEquals("offen", stand(wartet = true).art)
+    }
+
+    @Test fun abgleichKastenWarntBeiTestmodusUndOhneMudita() {
+        val t = stand(testmodus = true, songs = 3)
+        assertEquals("warnung", t.art)
+        assertEquals(Abgleichstand.TESTMODUS, t.satz())
+        assertTrue(!t.kann)
+        val aus = stand(mudita = false, testmodus = true, songs = 1)
+        assertEquals("aus", aus.art)
+        assertTrue(!aus.kann)
+        assertEquals("Mudita nicht angeschlossen. Bereit liegen: 1 geänderter Song. Kabel dran und entsperren, dann „Abgleichen“.", aus.satz())
+        assertEquals("Mudita nicht angeschlossen. Kabel dran und entsperren, dann „Abgleichen“.", stand(mudita = false).satz())
+    }
+
+    @Test fun abgleichKastenAllesGleichMitUhrzeit() {
+        val zone = java.time.ZoneId.systemDefault()
+        val jetzt = java.time.LocalDateTime.of(2026, 12, 11, 15, 0).atZone(zone).toInstant().toEpochMilli()
+        val heute = java.time.LocalDateTime.of(2026, 12, 11, 14, 45).atZone(zone).toInstant().toEpochMilli()
+        val gestern = java.time.LocalDateTime.of(2026, 12, 10, 9, 30).atZone(zone).toInstant().toEpochMilli()
+        val s = stand(geholtAm = heute)
+        assertEquals("gut", s.art)
+        assertTrue(s.kann)
+        assertEquals("Alles gleich mit dem Mudita (abgeglichen heute 14:45).", s.satz(jetzt))
+        assertEquals("10.12. 09:30", Abgleichstand.wann(gestern, jetzt))
+        assertEquals("Alles gleich mit dem Mudita.", stand().satz(jetzt))
+    }
+
     @Test fun shellTextHaeltApostrophUndLeerzeichen() {
         assertEquals("'/sdcard/Music/Can'\\''t judge a book K0.wav'", Geraet.shText("/sdcard/Music/Can't judge a book K0.wav"))
     }
