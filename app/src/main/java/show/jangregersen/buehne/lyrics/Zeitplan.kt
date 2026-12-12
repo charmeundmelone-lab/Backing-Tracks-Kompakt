@@ -136,8 +136,12 @@ object Ablauf {
 object Zeitplan {
     /** So viel früher springt die Seite um, damit der neue Teil schon da ist. */
     const val SEITE_VORLAUF_MS = 1500L
-    /** So viel früher springt die Zeilen-Marke, damit das Auge vorne ist. */
-    const val ZEILE_VORLAUF_MS = 300L
+    /**
+     * So viel früher springt die Zeilen-Marke, damit das Auge vorne ist. 12.12.: 300 → 600 ms (Jan:
+     * "manchmal eine Winzigkeit zu spät"). Gemessen an Common People: Jan tippt beim Einmessen im
+     * Mittel 0,31 s nach dem Gesangseinsatz, mit 300 ms kam die Marke also erst mit der Stimme.
+     */
+    const val ZEILE_VORLAUF_MS = 600L
 
     fun zeitenLesen(s: String): List<Long> = if (s.isBlank()) emptyList() else s.split(',').map { it.trim().toLongOrNull() ?: -1L }
     fun zeitenSchreiben(z: List<Long>): String = z.joinToString(",")
