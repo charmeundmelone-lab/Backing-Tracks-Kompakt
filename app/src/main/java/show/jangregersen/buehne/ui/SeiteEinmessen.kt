@@ -101,7 +101,8 @@ fun EinmessenSeite(navi: Navi, songId: Long, abMs: Long = 0, vonVorn: Boolean = 
                 }
                 T(song.titel, titelStil(24.sp, Weiss), zeilen = 1)
             }
-            WeisserKnopfImBand("Fertig") { fertig() }
+            // Während der Frage am Songende kein „Fertig“: es wäre dasselbe wie „Behalten“.
+            if (!restFrage) WeisserKnopfImBand("Fertig") { fertig() }
         }
         if (restFrage) {
             RestFrage(Einmessung.uebrig(ablauf).map { Ablauf.name(abschnitte, ablauf[it]) }, Modifier.weight(1f),
@@ -135,14 +136,14 @@ fun EinmessenSeite(navi: Navi, songId: Long, abMs: Long = 0, vonVorn: Boolean = 
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextKnopf("Nochmal", Modifier.weight(0.9f), hoehe = 56.dp, groesse = 16.sp, aktiv = k != null) {
+                TextKnopf("Nochmal", Modifier.weight(0.85f), hoehe = 56.dp, groesse = 16.sp, aktiv = k != null) {
                     val (neu, sprung) = Einmessung.nochmal(abschnitte, ablauf) ?: return@TextKnopf
                     App.buehne.springen(sprung - App.buehne.positionJetzt())
                     setzen(neu)
                 }
                 // Mitte: der nächste ANDERE Teil kommt schon jetzt. Ein Tipp: der geplante fliegt raus, der hier ist gemessen.
                 val alt = Einmessung.alternativen(abschnitte, ablauf).firstOrNull()
-                Knopf(Modifier.weight(1.3f), Art.UMRISS, 56.dp, aktiv = alt != null, onClick = {
+                Knopf(Modifier.weight(1.15f), Art.UMRISS, 56.dp, aktiv = alt != null, onClick = {
                     val a = alt ?: return@Knopf
                     val raus = (((Einmessung.letzter(ablauf) ?: -1) + 1) until a).map { Ablauf.name(abschnitte, ablauf[it]) }
                     val neu = Einmessung.kommtJetzt(abschnitte, ablauf, a, App.buehne.positionJetzt())
@@ -151,11 +152,11 @@ fun EinmessenSeite(navi: Navi, songId: Long, abMs: Long = 0, vonVorn: Boolean = 
                     if (raus.isNotEmpty()) App.buehne.hinweis("„${raus.joinToString(" · ")}“ kam nicht und ist raus.")
                 }) { f ->
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        T(alt?.let { Ablauf.name(abschnitte, ablauf[it]) } ?: "Kein Teil mehr", titelStil(19.sp, f), zeilen = 1, mitte = true)
+                        T(alt?.let { Einmessung.aufschrift(abschnitte, ablauf, it) } ?: "–", titelStil(18.sp, f), zeilen = 1, mitte = true)
                         T("kommt jetzt", textStil(13.sp, f, FontWeight.Bold), zeilen = 1, mitte = true)
                     }
                 }
-                TextKnopf("Anderer Teil", Modifier.weight(1.1f), hoehe = 56.dp, groesse = 16.sp) { wahlAb = App.buehne.positionJetzt() }
+                TextKnopf("Anderer Teil", Modifier.weight(1.15f), hoehe = 56.dp, groesse = 16.sp) { wahlAb = App.buehne.positionJetzt() }
             }
         }
     }

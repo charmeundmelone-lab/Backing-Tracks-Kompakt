@@ -98,14 +98,26 @@ object Einmessung {
     /**
      * Die Teile, die statt des geplanten schon jetzt kommen könnten (Index im Ablauf): die [n]
      * nächsten nach dem, der gerade dran ist, jeder Abschnitt nur einmal. Steht der nächste Teil
-     * an seinem Anfang, zählt sein eigener Abschnitt nicht („Refrain kommt jetzt“ statt „Refrain
-     * beginnt“ wäre dasselbe). Für den Knopf „… kommt jetzt“.
+     * an seinem Anfang, zählt sein eigener Abschnitt nicht (derselbe Text wäre dasselbe wie der
+     * große Knopf). Für den Knopf „… kommt jetzt“, Aufschrift: [aufschrift].
      */
     fun alternativen(abschnitte: List<Abschnitt>, ablauf: List<Teil>, n: Int = 1): List<Int> {
         val (z, zi) = ziel(abschnitte, ablauf) ?: return emptyList()
         val gesehen = mutableSetOf<Int>()
         if (zi == 0) gesehen += ablauf[z].abschnitt
         return (z + 1 until ablauf.size).filter { gesehen.add(ablauf[it].abschnitt) }.take(n)
+    }
+
+    /**
+     * Aufschrift für „… kommt jetzt“: der Name des Teils. Heißt er wie der geplante Teil, aber mit
+     * anderem Text (Good Riddance: vier Teile „Refrain“; Foto 12.12.: „Refrain beginnt“ neben
+     * „Refrain kommt jetzt“), steht stattdessen seine erste Zeile in Anführungszeichen.
+     */
+    fun aufschrift(abschnitte: List<Abschnitt>, ablauf: List<Teil>, a: Int): String {
+        val name = Ablauf.name(abschnitte, ablauf[a])
+        val (z, _) = ziel(abschnitte, ablauf) ?: return name
+        if (ablauf[a].abschnitt == ablauf[z].abschnitt || name != Ablauf.name(abschnitte, ablauf[z])) return name
+        return Zeitplan.zeilen(abschnitte, ablauf[a]).firstOrNull()?.let { "„${it.trim()}“" } ?: name
     }
 
     /**

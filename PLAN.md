@@ -1046,8 +1046,13 @@ einen Klick reagieren“.
   fliegen raus, der genannte Teil ist ab jetzt gemessen (`Einmessung.alternativen`, `kommtJetzt`). Läuft der Song bis
   zum Ende und geplante Teile kamen nie, fragt die Seite einmal „Weglassen“ (Favorit) / „Behalten“
   (`uebrig`, `ohneUebrige`). „Fertig“ fragt nicht (dann geht es später weiter). 3 neue Tests, 100 + 35 grün.
-- [ ] P3 Fassung 22 installieren (nur mit Jans Ja) und kurz prüfen: Stopp ein Tipp (Testsong), Einmessen-Seite Foto,
-  „kommt jetzt“ an einem Testsong, Daten vorher/nachher gleich.
+- [x] P3 Fassung 22 installiert (Jans Ja, 12.12. ~02:05) und geprüft, im Testmodus: Stopp ein Tipp in der Leiste
+  (Am I Wrong) und auf der Bühne (Good Riddance, zurück zur Setliste), Musik jeweils aus. Einmessen There She Goes:
+  „Refrain kommt jetzt“ warf „Instrumental · Instrumental“ raus, am Songende kam die Frage, „Weglassen“ kürzte den
+  Ablauf. Dabei gefunden und behoben: „Anderer Teil“ war abgeschnitten (Breiten), „Fertig“ stand während der Frage
+  doppelt (jetzt weg), gleichnamige Teile (Good Riddance: viermal „Refrain“) → Knopf zeigt dann die erste Zeile
+  (`Einmessung.aufschrift`), mehrere Schilder ohne Gesang hintereinander stapelten sich über die Trennlinie → jetzt
+  nebeneinander (`TextHaelften`, Foto There She Goes 1:52). 101 + 35 Tests grün, Daten vorher = nachher.
 
 Plan danach (Reihenfolge = Nutzen am Ständer; jeweils erst Jans Ja):
 - [ ] P4 Fehlgriff-Schutz für Stopp (Favorit): Stopp liegt 8–10 dp neben Play und wirkt jetzt sofort. Statt

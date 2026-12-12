@@ -91,6 +91,18 @@ class EinmessungTest {
         assertEquals(l, Einmessung.kommtJetzt(ab, l, 3, 1_100))
     }
 
+    @Test fun gleicherNameAndererTextZeigtErsteZeile() {
+        // Zwei verschiedene Refrains im Text (andere Zeilen), geplant: Refrain · Refrain (der andere) · Strophe 1.
+        val ab2 = Abschnitte.zerlegen("[Refrain]\na\n\n[Strophe 1]\nb\n\n[Refrain]\nc")
+        val plan = listOf(Teil(0), Teil(2), Teil(1))
+        assertEquals(listOf(1, 2), Einmessung.alternativen(ab2, plan, 2))
+        assertEquals("„c“", Einmessung.aufschrift(ab2, plan, 1))         // nicht „Refrain kommt jetzt“ neben „Refrain beginnt“
+        assertEquals("Strophe 1", Einmessung.aufschrift(ab2, plan, 2))
+        // Derselbe Abschnitt nochmal (gleicher Text): dort bleibt der Name, mitten im Teil heißt das „fängt neu an“.
+        val wiederholt = listOf(Teil(0, 1_000, listOf(1_000L)), Teil(0), Teil(1))
+        assertEquals("Refrain", Einmessung.aufschrift(ab2, wiederholt, 1))
+    }
+
     @Test fun uebrigeTeileAmEnde() {
         val l = tippe(zuViel, 1_000, 3_000, 10_000, 12_000)
         assertEquals(listOf(2, 3), Einmessung.uebrig(l))

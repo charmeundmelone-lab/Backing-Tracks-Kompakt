@@ -364,7 +364,8 @@ private fun LyricsBereich(song: Song, dauerMs: Long) {
 }
 
 /** Schrift, Zeilenhöhen und Umbrüche der Bühne, einmal pro Song und Breite berechnet. */
-private class Satz(val zeilen: List<List<String>>, val hoehen: List<Int>, val bloecke: List<IntRange>)
+/** [neben]: Schilder, die in derselben Reihe rechts neben dem Schild dieser Reihe stehen (ihre eigene Reihe hat Höhe 0). */
+private class Satz(val zeilen: List<List<String>>, val hoehen: List<Int>, val bloecke: List<IntRange>, val neben: List<List<String>>)
 
 /**
  * Die zwei Hälften. [anker] = Lesezeile, [laeuft] = sie wird gerade gesungen (voller Keil und
@@ -394,8 +395,32 @@ fun TextHaelften(reihen: List<Lesefenster.Reihe>, anker: Int, laeuft: Boolean, m
                     Lesefenster.umbrechen(r.text, textBreitePx, einzugPx) { messer.measure(it, stil, softWrap = false).size.width }
                 }
             }
-            val hoehen = reihen.indices.map { i -> if (reihen[i].istText) zeilen[i].size * reihePx + (zeilePx - reihePx) else etikettPx }
-            Satz(zeilen, hoehen, Lesefenster.bloecke(reihen, hoehen, platz))
+            // 12.12. (Foto There She Goes): Teile ohne Gesang direkt hintereinander (z. B. zweimal
+            // Instrumental, dann Refrain) stapelten ihre Schilder; die Einheit wurde höher als eine
+            // Hälfte und lief über die Trennlinie. Jetzt stehen solche Schilder nebeneinander, solange
+            // sie in eine Reihe passen.
+            val pillStil = TextStyle(fontFamily = Halbschmal, fontWeight = FontWeight.Bold, fontSize = 15.sp, letterSpacing = 1.2.sp)
+            val randPx = with(dichte) { (26.dp + 8.dp).roundToPx() }
+            val reiheBreitePx = with(dichte) { (maxWidth - 6.dp).roundToPx() }
+            fun pillPx(n: String) = messer.measure(n.uppercase(), pillStil, softWrap = false).size.width + randPx
+            val neben = MutableList(reihen.size) { emptyList<String>() }
+            val versteckt = BooleanArray(reihen.size)
+            var i = 0
+            while (i < reihen.size) {
+                if (reihen[i].zeile != Lesefenster.ETIKETT) { i++; continue }
+                var breite = pillPx(reihen[i].name)
+                val dazu = mutableListOf<String>()
+                var j = i + 1
+                while (j < reihen.size && reihen[j].zeile == Lesefenster.ETIKETT) {
+                    val w = pillPx(reihen[j].name)
+                    if (breite + w > reiheBreitePx) break
+                    breite += w; dazu += reihen[j].name; versteckt[j] = true; j++
+                }
+                neben[i] = dazu
+                i = j
+            }
+            val hoehen = reihen.indices.map { k -> when { versteckt[k] -> 0; reihen[k].istText -> zeilen[k].size * reihePx + (zeilePx - reihePx); else -> etikettPx } }
+            Satz(zeilen, hoehen, Lesefenster.bloecke(reihen, hoehen, platz), neben)
         }
         val c = Lesefenster.blockVon(satz.bloecke, anker)
         val (oben, unten) = Lesefenster.haelften(c, satz.bloecke.size)
@@ -410,8 +435,8 @@ fun TextHaelften(reihen: List<Lesefenster.Reihe>, anker: Int, laeuft: Boolean, m
                     Column(Modifier.fillMaxWidth().height(platzDp)) {
                         if (b >= 0) for (i in satz.bloecke[b]) {
                             // Vorbei: alles vor der Lesezeile, und der vorige Block, wenn er am Songende stehen bleibt.
-                            TextReihe(reihen[i], satz.zeilen[i], with(dichte) { satz.hoehen[i].toDp() }, zeileDp, luftDp,
-                                vorbei = b < c || i < anker, lesezeile = marke && i == anker, laeuft = laeuft)
+                            if (satz.hoehen[i] > 0) TextReihe(reihen[i], satz.zeilen[i], with(dichte) { satz.hoehen[i].toDp() }, zeileDp, luftDp,
+                                vorbei = b < c || i < anker, lesezeile = marke && i == anker, laeuft = laeuft, neben = satz.neben[i])
                         }
                     }
                     // Trennlinie zwischen den Hälften: zwei Seiten, die man nacheinander liest.
@@ -429,10 +454,11 @@ fun TextHaelften(reihen: List<Lesefenster.Reihe>, anker: Int, laeuft: Boolean, m
 }
 
 @Composable
-private fun TextReihe(r: Lesefenster.Reihe, zeilen: List<String>, h: Dp, zeileDp: Dp, luftDp: Dp, vorbei: Boolean, lesezeile: Boolean, laeuft: Boolean) {
+private fun TextReihe(r: Lesefenster.Reihe, zeilen: List<String>, h: Dp, zeileDp: Dp, luftDp: Dp, vorbei: Boolean, lesezeile: Boolean, laeuft: Boolean, neben: List<String> = emptyList()) {
     when (r.zeile) {
-        Lesefenster.ETIKETT -> Box(Modifier.height(h).fillMaxWidth().padding(start = 6.dp, bottom = 3.dp), contentAlignment = Alignment.BottomStart) {
+        Lesefenster.ETIKETT -> Row(Modifier.height(h).fillMaxWidth().padding(start = 6.dp, bottom = 3.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AbschnittPille(r.name, hoehe = 26.dp, groesse = 15.sp)
+            for (n in neben) AbschnittPille(n, hoehe = 26.dp, groesse = 15.sp)
         }
         Lesefenster.ENDE -> Row(Modifier.height(h).fillMaxWidth().padding(start = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Etikett("Schluss")
