@@ -1,13 +1,13 @@
 package show.jangregersen.buehne.lyrics
 
 /**
- * Feste Lesezeile auf der Bühne (Jans Wahl 4.12.: Teleprompter-Prinzip).
+ * Text auf der Bühne. Der ganze Text in Jans Ablauf ist eine Kette von Reihen: vor jedem Teil ein
+ * Etikett, dann seine Zeilen, am Ende "Schluss". Die Lesezeile ist die Zeile, die er gerade singt
+ * (oder die als Nächstes kommt).
  *
- * Der ganze Text in Jans Ablauf ist eine Kette von Reihen: vor jedem Teil ein Etikett, dann seine
- * Zeilen, am Ende "Schluss". Die Zeile, die er gerade singt (die Lesezeile), steht immer an
- * derselben Stelle im oberen Teil, darüber das schon Gesungene als Kontext, darunter alles, was
- * kommt, auch über Abschnitte hinweg. So sieht er bei schnellen und langsamen Songs immer mehrere
- * Zeilen voraus und muss nie auf ein Umblättern warten.
+ * 4.12.: feste Lesezeile (Teleprompter), der Text rückte bei jeder Zeile hoch. 12.12. (Jan: „man
+ * kommt beim Lesen durcheinander“): Der Text steht still in zwei Hälften, nur die Marke wandert,
+ * siehe [bloecke] und [haelften].
  */
 object Lesefenster {
     /** [Reihe.zeile] einer Etiketten-Reihe (Name des Teils). */
@@ -70,42 +70,101 @@ object Lesefenster {
         return if (posMs > s[i] + typisch * 3 / 2) (k + 1) to -1 else z
     }
 
-    /** Gezeigt werden die Reihen [von] bis vor [bis]; Reihe [von] beginnt [obenPx] unter dem oberen Rand. */
-    data class Ausschnitt(val von: Int, val bis: Int, val obenPx: Int)
+    // ── Zwei Hälften (12.12., Jan: „man kommt beim Lesen durcheinander“) ──────────────────────
+    //
+    // Der Text steht still, nur die Marke wandert. Der Bildschirm hat zwei feste Hälften wie zwei
+    // Buchseiten. Wer unten angekommen ist, liest oben weiter: Sobald die Marke in die untere Hälfte
+    // wechselt, kommt oben schon das, was danach folgt (und umgekehrt). Neu gezeichnet wird also
+    // immer nur die Hälfte, auf die Jan gerade NICHT schaut, und nie bei jeder Zeile der ganze Text.
+    // Das gilt bei schnellen und langsamen Songs gleich.
 
     /**
-     * Welche Reihen passen, wenn die Lesezeile [anker] bei [ankerY] beginnt. Nur ganze Reihen,
-     * nichts halb abgeschnitten. Steht oben noch nicht genug Text (Songanfang), rückt die
-     * Lesezeile nach oben, statt Platz zu verschenken: Der Text steht dann still, bis die Lesezeile
-     * ihre feste Stelle erreicht hat.
+     * Teilt die Reihen in Blöcke, die je in eine Hälfte ([platz] px) passen. Ein Etikett (und eine
+     * Folge von Etiketten, z. B. „Instrumental“ vor „Refrain“) steht nie allein am Ende eines
+     * Blocks, sondern immer zusammen mit der Zeile, die danach kommt.
      */
-    fun ausschnitt(hoehen: List<Int>, anker: Int, ankerY: Int, hoehe: Int): Ausschnitt {
-        if (hoehen.isEmpty()) return Ausschnitt(0, 0, 0)
-        val a = anker.coerceIn(0, hoehen.lastIndex)
-        val darueber = hoehen.take(a).sum()
-        val y0 = minOf(ankerY, darueber).coerceAtLeast(0)
-        var von = a
-        var y = y0
-        while (von > 0 && y - hoehen[von - 1] >= 0) { von--; y -= hoehen[von] }
-        var bis = a
-        var unten = y0
-        while (bis < hoehen.size && unten + hoehen[bis] <= hoehe) { unten += hoehen[bis]; bis++ }
-        if (bis == a) bis = a + 1 // Die Lesezeile steht immer da, auch wenn sie allein zu hoch ist.
-        return Ausschnitt(von, bis, y)
+    fun bloecke(reihen: List<Reihe>, hoehen: List<Int>, platz: Int): List<IntRange> {
+        if (reihen.isEmpty()) return emptyList()
+        // Einheiten: Etiketten kleben an der nächsten Textzeile.
+        val einheiten = mutableListOf<IntRange>()
+        var i = 0
+        while (i < reihen.size) {
+            var j = i
+            while (j < reihen.lastIndex && !reihen[j].istText) j++
+            einheiten += i..j
+            i = j + 1
+        }
+        val out = mutableListOf<IntRange>()
+        var von = 0
+        var belegt = 0
+        for (e in einheiten) {
+            val h = e.sumOf { hoehen[it] }
+            if (belegt > 0 && belegt + h > platz) { out += von until e.first; von = e.first; belegt = 0 }
+            belegt += h
+        }
+        out += von until reihen.size
+        return out
+    }
+
+    /** Index des Blocks, in dem Reihe [reihe] steht. */
+    fun blockVon(bloecke: List<IntRange>, reihe: Int): Int =
+        bloecke.indexOfFirst { reihe in it }.let { if (it >= 0) it else if (reihe < 0) 0 else bloecke.lastIndex }.coerceAtLeast(0)
+
+    /**
+     * Was in den Hälften steht, wenn Block [c] läuft: (oben, unten), -1 = leer. Block c bleibt in
+     * seiner Hälfte (gerade = oben, ungerade = unten), die andere zeigt, was danach kommt. Gibt es
+     * nichts mehr (Songende), bleibt dort der vorige Block stehen, statt neu zu zeichnen.
+     */
+    fun haelften(c: Int, anzahl: Int): Pair<Int, Int> {
+        val andere = if (c + 1 < anzahl) c + 1 else if (c > 0) c - 1 else -1
+        return if (c % 2 == 0) c to andere else andere to c
     }
 
     /**
-     * Blättern von Hand (Tipp links/rechts, Lautstärketasten): um so viele Reihen, wie unter der
-     * Lesezeile zu sehen sind. Die bisher unterste Reihe wird zur Lesezeile, das Gelesene bleibt
-     * darüber als Kontext. Etiketten sind nie Lesezeile: vorwärts geht es zur Zeile darunter,
-     * rückwärts zur Zeile davor (ganz oben zur ersten Zeile).
+     * Blättern von Hand (Tipp links/rechts, Lautstärketasten): einen Block vor oder zurück, wie
+     * eine halbe Seite. Lesezeile wird die erste Textzeile dieses Blocks.
      */
-    fun blaettern(reihen: List<Reihe>, aus: Ausschnitt, anker: Int, vor: Boolean): Int {
-        if (reihen.isEmpty()) return 0
-        val schritt = (aus.bis - 1 - anker).coerceAtLeast(1)
-        var neu = (if (vor) anker + schritt else anker - schritt).coerceIn(0, reihen.lastIndex)
-        if (!vor) while (neu > 0 && reihen[neu].zeile == ETIKETT) neu--
-        while (neu < reihen.lastIndex && reihen[neu].zeile == ETIKETT) neu++
-        return neu
+    fun blaetternBlock(reihen: List<Reihe>, bloecke: List<IntRange>, anker: Int, vor: Boolean): Int {
+        if (bloecke.isEmpty()) return 0
+        val c = blockVon(bloecke, anker)
+        val ziel = (if (vor) c + 1 else c - 1).coerceIn(0, bloecke.lastIndex)
+        val b = bloecke[ziel]
+        return b.firstOrNull { reihen[it].istText } ?: b.first
+    }
+
+    /**
+     * Bildschirmzeilen für eine Textzeile, die nicht in [max] passt. Bei zwei Zeilen wird dort
+     * getrennt, wo beide Hälften am gleichmäßigsten werden; nach einem Komma oder Punkt wird
+     * lieber getrennt (Sinnabschnitt). Folgezeilen sind um [einzug] eingerückt. Passt es nicht in
+     * zwei, wird der Reihe nach aufgefüllt. [breite] misst einen Text in px.
+     */
+    fun umbrechen(text: String, max: Int, einzug: Int, breite: (String) -> Int): List<String> {
+        val t = text.trim()
+        if (t.isEmpty() || breite(t) <= max) return listOf(t)
+        val woerter = t.split(Regex("\\s+"))
+        if (woerter.size < 2) return listOf(t)
+        val rest = max - einzug
+        var beste: Pair<Int, Double>? = null
+        for (i in 1 until woerter.size) {
+            val links = woerter.subList(0, i).joinToString(" ")
+            val rechts = woerter.subList(i, woerter.size).joinToString(" ")
+            val bl = breite(links)
+            val br = breite(rechts)
+            if (bl > max || br > rest) continue
+            var wert = maxOf(bl, br + einzug).toDouble()
+            if (links.last() in ",;:.!?)–-") wert -= max * 0.2
+            if (beste == null || wert < beste.second) beste = i to wert
+        }
+        beste?.let { (i, _) -> return listOf(woerter.subList(0, i).joinToString(" "), woerter.subList(i, woerter.size).joinToString(" ")) }
+        // Zu lang für zwei Zeilen: auffüllen.
+        val out = mutableListOf<String>()
+        var zeile = ""
+        for (w in woerter) {
+            val probe = if (zeile.isEmpty()) w else "$zeile $w"
+            val grenze = if (out.isEmpty()) max else rest
+            if (zeile.isNotEmpty() && breite(probe) > grenze) { out += zeile; zeile = w } else zeile = probe
+        }
+        if (zeile.isNotEmpty()) out += zeile
+        return out
     }
 }

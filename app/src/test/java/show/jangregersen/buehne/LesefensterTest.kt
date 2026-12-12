@@ -5,7 +5,6 @@ import org.junit.Test
 import show.jangregersen.buehne.lyrics.Ablauf
 import show.jangregersen.buehne.lyrics.Abschnitte
 import show.jangregersen.buehne.lyrics.Lesefenster
-import show.jangregersen.buehne.lyrics.Lesefenster.Ausschnitt
 import show.jangregersen.buehne.lyrics.Teil
 
 /** Feste Lesezeile (4.12.). Erfundene Texte, nur zum Prüfen der Logik. */
@@ -46,34 +45,66 @@ class LesefensterTest {
         assertEquals(2 to 1, Lesefenster.zeileMitPausen(l, st, 25_000))  // letzte Zeile im Song: bleibt
     }
 
-    @Test fun ausschnittMitFesterLesezeile() {
-        val h = List(10) { 50 }
-        // Mitten im Song: 2 Reihen Kontext über der Lesezeile, darunter so viele ganze wie passen.
-        assertEquals(Ausschnitt(3, 9, 0), Lesefenster.ausschnitt(h, 5, 100, 320))
-        // Songanfang: kein Platz verschenkt, Lesezeile rückt nach oben.
-        assertEquals(Ausschnitt(0, 6, 0), Lesefenster.ausschnitt(h, 1, 100, 320))
-        // Gegen Ende: unten bleibt frei, Lesezeile steht weiter an ihrer Stelle.
-        assertEquals(Ausschnitt(7, 10, 0), Lesefenster.ausschnitt(h, 9, 100, 320))
+    // Reihen: 0 Etikett Strophe, 1 a, 2 b, 3 Etikett Instrumental, 4 Etikett Refrain, 5 c, 6 d, 7 Schluss
+    @Test fun bloeckePassenInEineHaelfte() {
+        val h = listOf(40, 50, 50, 40, 40, 50, 50, 40)
+        // Platz 150: [Strophe a b] = 140 · [Instr. Refrain c] = 130 · [d Schluss] = 90
+        assertEquals(listOf(0..2, 3..5, 6..7), Lesefenster.bloecke(r, h, 150))
     }
 
-    @Test fun ausschnittNurGanzeReihen() {
-        val h = listOf(30, 80, 50, 50, 50)
-        // Über der Lesezeile (Reihe 2) ist 100 px Platz, Reihe 1 (80) passt, Reihe 0 nicht mehr dazu.
-        assertEquals(Ausschnitt(1, 4, 20), Lesefenster.ausschnitt(h, 2, 100, 220))
+    @Test fun etikettNieAllein() {
+        val h = listOf(40, 50, 50, 40, 40, 50, 50, 40)
+        // Platz 220: nach "b" (140) passten die Etiketten noch (220), "c" aber nicht mehr:
+        // Etiketten wandern mit "c" in den nächsten Block.
+        assertEquals(listOf(0..2, 3..7), Lesefenster.bloecke(r, h, 220))
     }
 
-    @Test fun zuHoheLesezeileStehtTrotzdem() {
-        assertEquals(Ausschnitt(0, 1, 0), Lesefenster.ausschnitt(listOf(500, 50), 0, 100, 300))
+    @Test fun zuHoheEinheitBekommtEigenenBlock() {
+        val h = listOf(40, 300, 50, 40, 40, 50, 50, 40)
+        assertEquals(0, Lesefenster.bloecke(r, h, 150).first().first)
+        assertEquals(listOf(0..1, 2..2, 3..5, 6..7), Lesefenster.bloecke(r, h, 150))
     }
 
-    @Test fun blaetternVonHand() {
-        val aus = Ausschnitt(0, 5, 0) // zeigt Reihen 0..4, Lesezeile 1
-        // Landet auf dem Etikett "Refrain" (4): weiter zur Zeile "c".
-        assertEquals(5, Lesefenster.blaettern(r, aus, 1, vor = true))
-        // Landet auf "Instrumental" (3), danach gleich "Refrain" (4): über beide hinweg.
-        assertEquals(5, Lesefenster.blaettern(r, Ausschnitt(0, 4, 0), 1, vor = true))
-        // Rückwärts auf ein Etikett: zur Zeile davor.
-        assertEquals(2, Lesefenster.blaettern(r, Ausschnitt(3, 8, 0), 5, vor = false))
-        assertEquals(r.lastIndex, Lesefenster.blaettern(r, Ausschnitt(4, 8, 0), 6, vor = true))
+    @Test fun haelftenWechselnAbwechselnd() {
+        assertEquals(0 to 1, Lesefenster.haelften(0, 4))   // läuft oben, unten kommt Block 1
+        assertEquals(2 to 1, Lesefenster.haelften(1, 4))   // läuft unten: oben schon Block 2
+        assertEquals(2 to 3, Lesefenster.haelften(2, 4))   // läuft oben: unten Block 3
+        assertEquals(2 to 3, Lesefenster.haelften(3, 4))   // letzter Block unten: oben bleibt 2 stehen
+        assertEquals(0 to -1, Lesefenster.haelften(0, 1))  // kurzer Text: unten leer
+    }
+
+    @Test fun blaetternVonHandUmEinenBlock() {
+        val b = listOf(0..2, 3..5, 6..7)
+        assertEquals(5, Lesefenster.blaetternBlock(r, b, 1, vor = true))   // erste Zeile in Block 1 ist "c"
+        assertEquals(6, Lesefenster.blaetternBlock(r, b, 5, vor = true))
+        assertEquals(1, Lesefenster.blaetternBlock(r, b, 5, vor = false))
+        assertEquals(6, Lesefenster.blaetternBlock(r, b, 6, vor = true))   // am Ende bleibt es
+        assertEquals(2, Lesefenster.blockVon(b, 7))
+    }
+
+    /** Messen per Zeichenzahl: 1 Zeichen = 10 px. */
+    private val zeichen = { s: String -> s.length * 10 }
+
+    @Test fun kurzeZeileBleibtGanz() {
+        assertEquals(listOf("Like you"), Lesefenster.umbrechen("Like you", 230, 20, zeichen))
+    }
+
+    @Test fun langeZeileGleichmaessigGeteilt() {
+        // Nicht "I took her to a" / "supermarket", sondern zwei ähnlich lange Hälften.
+        assertEquals(listOf("I took her to", "a supermarket"), Lesefenster.umbrechen("I took her to a supermarket", 230, 20, zeichen))
+    }
+
+    @Test fun gleichmaessigAuchMitAnfuehrungszeichen() {
+        assertEquals(listOf("I said, \"I'll, I'll", "see what I can do\""), Lesefenster.umbrechen("I said, \"I'll, I'll see what I can do\"", 230, 20, zeichen))
+    }
+
+    @Test fun nachDemKommaGetrennt() {
+        // Gleichmäßiger wäre "Ich sag dir, das" / "wird ein Fest", nach dem Komma liest es sich besser.
+        assertEquals(listOf("Ich sag dir,", "das wird ein Fest"), Lesefenster.umbrechen("Ich sag dir, das wird ein Fest", 230, 20, zeichen))
+    }
+
+    @Test fun sehrLangeZeileDreiteilig() {
+        val z = Lesefenster.umbrechen("eins zwei drei vier fuenf sechs sieben acht neun zehn elf", 160, 20, zeichen)
+        assertEquals(listOf("eins zwei drei", "vier fuenf", "sechs sieben", "acht neun zehn", "elf"), z)
     }
 }
