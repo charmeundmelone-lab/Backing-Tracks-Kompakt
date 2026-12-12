@@ -63,6 +63,42 @@ class EinmessungTest {
         assertNull(Einmessung.nochmal(ab, standard))
     }
 
+    // Text: Strophe 1 (a b) · Refrain (c d) · Strophe 2 (e f); Ablauf mit einem Refrain zu viel:
+    // Strophe 1 · Refrain · Refrain · Strophe 2
+    private val zuViel = listOf(Teil(0), Teil(1), Teil(1), Teil(2))
+
+    @Test fun kommtJetztWirftDenUeberzaehligenTeilRaus() {
+        // Strophe 1 getippt, als Nächstes geplant: Refrain (Index 1). Die Aufnahme bringt stattdessen gleich Strophe 2.
+        val l = tippe(zuViel, 1_000, 3_000, 10_000, 12_000)   // Strophe 1 + erster Refrain
+        assertEquals(2 to 0, Einmessung.ziel(ab, l))
+        assertEquals(listOf(3), Einmessung.alternativen(ab, l))
+        val neu = Einmessung.kommtJetzt(ab, l, 3, 20_000)
+        assertEquals(listOf(Teil(0, 1_000, listOf(1_000L, 3_000L)), Teil(1, 10_000, listOf(10_000L, 12_000L)), Teil(2, 20_000, listOf(20_000L))), neu)
+        assertEquals(2 to 1, Einmessung.ziel(ab, neu))
+    }
+
+    @Test fun kommtJetztMittenImTeil() {
+        // Erst Zeile a getippt, dann beginnt schon der Refrain (b wird nicht gesungen): Refrain kommt jetzt.
+        val l = tippe(zuViel, 1_000)
+        assertEquals(listOf(1), Einmessung.alternativen(ab, l))
+        assertEquals(listOf(1, 3), Einmessung.alternativen(ab, l, 2))   // der zweite Refrain zählt nicht doppelt
+        val neu = Einmessung.kommtJetzt(ab, l, 1, 5_000)
+        assertEquals(Teil(1, 5_000, listOf(5_000L)), neu[1])
+        assertEquals(4, neu.size)   // nichts weggefallen: der Refrain war ohnehin der nächste
+        // Zwei Teile übersprungen: Refrain und Refrain fallen weg.
+        assertEquals(listOf(Teil(0, 1_000, listOf(1_000L)), Teil(2, 5_000, listOf(5_000L))), Einmessung.kommtJetzt(ab, l, 3, 5_000))
+        // Doppeltipp direkt nach dem letzten Tipp ändert nichts.
+        assertEquals(l, Einmessung.kommtJetzt(ab, l, 3, 1_100))
+    }
+
+    @Test fun uebrigeTeileAmEnde() {
+        val l = tippe(zuViel, 1_000, 3_000, 10_000, 12_000)
+        assertEquals(listOf(2, 3), Einmessung.uebrig(l))
+        assertEquals(l.take(2), Einmessung.ohneUebrige(l))
+        assertEquals(emptyList<Int>(), Einmessung.uebrig(zuViel))   // noch nichts gemessen: keine Frage
+        assertEquals(zuViel, Einmessung.ohneUebrige(zuViel))
+    }
+
     @Test fun zurueckspringenLoeschtNurSpaeteres() {
         val l = tippe(standard, 1_000, 3_000, 10_000, 12_000)
         assertEquals(listOf(Teil(0, 1_000, listOf(1_000L, 3_000L)), Teil(1, 10_000, listOf(10_000L)), Teil(2)), Einmessung.zurueck(l, 11_000))

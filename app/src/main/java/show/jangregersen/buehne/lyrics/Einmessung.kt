@@ -93,6 +93,49 @@ object Einmessung {
         return l
     }
 
+    // ── Überzählige Teile (12.12., Jan: „ein Teil zu viel … muss schnell raus, ohne neu einzumessen“) ──
+
+    /**
+     * Die Teile, die statt des geplanten schon jetzt kommen könnten (Index im Ablauf): die [n]
+     * nächsten nach dem, der gerade dran ist, jeder Abschnitt nur einmal. Steht der nächste Teil
+     * an seinem Anfang, zählt sein eigener Abschnitt nicht („Refrain kommt jetzt“ statt „Refrain
+     * beginnt“ wäre dasselbe). Für den Knopf „… kommt jetzt“.
+     */
+    fun alternativen(abschnitte: List<Abschnitt>, ablauf: List<Teil>, n: Int = 1): List<Int> {
+        val (z, zi) = ziel(abschnitte, ablauf) ?: return emptyList()
+        val gesehen = mutableSetOf<Int>()
+        if (zi == 0) gesehen += ablauf[z].abschnitt
+        return (z + 1 until ablauf.size).filter { gesehen.add(ablauf[it].abschnitt) }.take(n)
+    }
+
+    /**
+     * „Kommt jetzt“: Teil [k] (Index im Ablauf) beginnt bei [ms]. Die geplanten Teile davor, die
+     * noch nicht begonnen haben, kommen in dieser Aufnahme nicht vor und fallen aus dem Ablauf.
+     * Alles schon Getippte bleibt. Ein Tipp: überzähliger Teil raus und der richtige gemessen.
+     */
+    fun kommtJetzt(abschnitte: List<Abschnitt>, ablauf: List<Teil>, k: Int, ms: Long): List<Teil> {
+        val start = (letzter(ablauf) ?: -1) + 1
+        if (k < start || k >= ablauf.size) return ablauf
+        val davor = letzterTipp(abschnitte, ablauf)
+        if (davor != null && ms - davor in 0 until DOPPELTIPP_MS) return ablauf
+        val l = ablauf.filterIndexed { i, _ -> i < start || i >= k }.toMutableList()
+        val t = l[start]
+        l[start] = Teil(t.abschnitt, ms, if (Zeitplan.zeilen(abschnitte, t).isNotEmpty()) listOf(ms) else emptyList())
+        return l
+    }
+
+    /** Geplante Teile, die nie begonnen haben (alles nach dem letzten eingemessenen). Leer, wenn noch nichts gemessen ist. */
+    fun uebrig(ablauf: List<Teil>): List<Int> {
+        val k = letzter(ablauf) ?: return emptyList()
+        return (k + 1 until ablauf.size).toList()
+    }
+
+    /** Die übrigen Teile weglassen (kamen in der Aufnahme nicht vor). */
+    fun ohneUebrige(ablauf: List<Teil>): List<Teil> {
+        val k = letzter(ablauf) ?: return ablauf
+        return ablauf.take(k + 1)
+    }
+
     /** "Weiter einmessen": ab hier weiterspielen (kurz vor dem letzten Tipp). Gelöscht wird nichts. */
     fun weiterAb(abschnitte: List<Abschnitt>, ablauf: List<Teil>): Long =
         ((letzterTipp(abschnitte, ablauf) ?: 0L) - ANLAUF_MS).coerceAtLeast(0)

@@ -189,16 +189,12 @@ ablauf() {
   pruefe text-automatisch 5 "Test Eins" "Liste" "Angehalten" "Stopp"
   tippe "Stopp"
   pruefe stopp-anfang 5 "Archiv" "Jetzt dran" "Test Eins" "Bereit" "Abspielen"
-  # 2b (27.11.) Stopp, während der Song läuft: erster Tipp macht den Knopf scharf („Nochmal tippen“).
-  # Danach anhalten (Pause nimmt „scharf“ zurück) und ein Tipp Stopp: angehalten vor der Hälfte =
-  # zurück an den Anfang. Koordinaten vorher holen (geraet.sh wo), damit alles vor der Hälfte des
-  # 8-s-Testsongs passiert (sonst gälte er als beendet, siehe 2d).
+  # 2b (12.12., Jan: Stopp auf EINEN Tipp) Stopp, während der Song läuft, vor der Hälfte: ein Tipp
+  # blendet aus und stellt an den Anfang. Koordinate vorher holen (geraet.sh wo), damit es vor der
+  # Hälfte des 8-s-Testsongs passiert (sonst gälte er als beendet, siehe 2d).
   tippe "Abspielen"
   vorne || abbruch "TrikTrak ist nicht vorne."
-  ko_stopp=$($G wo "Stopp"); ko_pause=$($G wo "Pause")
-  [ -n "$ko_stopp" ] && adbs shell input tap $ko_stopp
-  pruefe stopp-scharf 1 "Nochmal tippen zum Stoppen"
-  [ -n "$ko_pause" ] && adbs shell input tap $ko_pause
+  ko_stopp=$($G wo "Stopp")
   [ -n "$ko_stopp" ] && adbs shell input tap $ko_stopp
   pruefe stopp-angehalten 6 "Archiv" "Jetzt dran" "Test Eins" "Bereit" "Abspielen"
   # 2c (27.11.) DANACH-Schild: Song angespielt (pausiert), anderen Song antippen = Schild, nichts rückt.

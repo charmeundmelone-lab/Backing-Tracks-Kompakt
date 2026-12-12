@@ -38,9 +38,12 @@ import show.jangregersen.buehne.lyrics.Zeitplan
  * die, die als Nächstes getippt wird, getippte sind grau. Jan tippt den großen Knopf in dem
  * Moment, in dem er die Zeile zu singen beginnt.
  *
- * Darunter nur drei Knöpfe: „Nochmal“ (kurz vor den letzten Tipp zurück und neu tippen),
- * „Anderer Teil“ (Jan singt etwas anderes als geplant) und „Auslassen“ (geplanter Teil kommt
- * nicht). Ist der Song zu Ende oder Jan tippt „Fertig“, geht es zurück zum Lyrics-Reiter.
+ * Darunter drei Knöpfe: „Nochmal“ (kurz vor den letzten Tipp zurück und neu tippen), in der Mitte
+ * „<Teil> kommt jetzt“ (12.12.: der geplante Teil kommt in der Aufnahme nicht, ein Tipp wirft ihn
+ * raus und misst den nächsten anderen Teil ein; ersetzt „Auslassen“) und „Anderer Teil“ (alles
+ * andere, aus der Liste). Läuft der Song bis zum Ende und es stehen noch geplante Teile offen,
+ * fragt die Seite einmal: „Diese Teile kamen nicht. Weglassen?“. „Fertig“ geht ohne Frage zurück
+ * (dann wird später weiter eingemessen).
  * [vonVorn]: vorher alle Zeiten löschen (erst, wenn der Song wirklich läuft).
  */
 @Composable
@@ -58,6 +61,11 @@ fun EinmessenSeite(navi: Navi, songId: Long, abMs: Long = 0, vonVorn: Boolean = 
     var warLaeuft by remember { mutableStateOf(false) }
     var weg by remember { mutableStateOf(false) }
     fun fertig() { if (weg) return; weg = true; App.buehne.probeEnde(); navi.zurueck() }
+    // Song lief bis zum Ende, aber geplante Teile kamen nie: einmal fragen (12.12.).
+    var restFrage by remember { mutableStateOf(false) }
+    // Letzte Spielstelle merken, ohne die Seite im 200-ms-Takt neu zu zeichnen (am Ende springt sie auf 0).
+    val letztePos = remember { longArrayOf(0) }
+    LaunchedEffect(Unit) { App.buehne.position.collect { if (it > 0) letztePos[0] = it } }
     Lautstaerketasten { }
 
     // Jede eigene Änderung macht den Ablauf "echt" (vorläufig = aus dem Original übernommen).
@@ -68,8 +76,13 @@ fun EinmessenSeite(navi: Navi, songId: Long, abMs: Long = 0, vonVorn: Boolean = 
         if (!App.buehne.probe(songId, abMs)) { navi.zurueck(); return@LaunchedEffect }
         if (vonVorn) setzen(Ablauf.abHierOhneZeit(ablauf, 0))
     }
-    // Song zu Ende (oder anderswo gestoppt): zurück.
-    LaunchedEffect(laeuft) { if (laeuft) warLaeuft = true else if (warLaeuft) fertig() }
+    // Song zu Ende (oder anderswo gestoppt): zurück. Am echten Ende mit offenen Teilen erst fragen.
+    LaunchedEffect(laeuft) {
+        if (laeuft) { warLaeuft = true; return@LaunchedEffect }
+        if (!warLaeuft) return@LaunchedEffect
+        val amEnde = dauer > 0 && letztePos[0] >= dauer - 3_000
+        if (amEnde && Einmessung.uebrig(ablauf).isNotEmpty()) restFrage = true else fertig()
+    }
     DisposableEffect(Unit) { onDispose { App.buehne.probeEnde() } }
 
     val k = Einmessung.letzter(ablauf)
@@ -89,6 +102,11 @@ fun EinmessenSeite(navi: Navi, songId: Long, abMs: Long = 0, vonVorn: Boolean = 
                 T(song.titel, titelStil(24.sp, Weiss), zeilen = 1)
             }
             WeisserKnopfImBand("Fertig") { fertig() }
+        }
+        if (restFrage) {
+            RestFrage(Einmessung.uebrig(ablauf).map { Ablauf.name(abschnitte, ablauf[it]) }, Modifier.weight(1f),
+                weglassen = { setzen(Einmessung.ohneUebrige(ablauf)); fertig() }, behalten = { fertig() })
+            return@Column
         }
         val ab = wahlAb
         if (ab != null) {
@@ -117,19 +135,48 @@ fun EinmessenSeite(navi: Navi, songId: Long, abMs: Long = 0, vonVorn: Boolean = 
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextKnopf("Nochmal", Modifier.weight(0.9f), hoehe = 50.dp, groesse = 16.sp, aktiv = k != null) {
+                TextKnopf("Nochmal", Modifier.weight(0.9f), hoehe = 56.dp, groesse = 16.sp, aktiv = k != null) {
                     val (neu, sprung) = Einmessung.nochmal(abschnitte, ablauf) ?: return@TextKnopf
                     App.buehne.springen(sprung - App.buehne.positionJetzt())
                     setzen(neu)
                 }
-                TextKnopf("Anderer Teil", Modifier.weight(1.15f), hoehe = 50.dp, groesse = 16.sp) { wahlAb = App.buehne.positionJetzt() }
-                TextKnopf("Auslassen", Modifier.weight(1.1f), hoehe = 50.dp, groesse = 16.sp, aktiv = Einmessung.kannAuslassen(abschnitte, ablauf)) {
-                    val zi = ziel?.first ?: return@TextKnopf
-                    setzen(Einmessung.auslassen(abschnitte, ablauf))
-                    App.buehne.hinweis("„${Ablauf.name(abschnitte, ablauf[zi])}“ ausgelassen. Zurück geht es mit „Anderer Teil“.")
+                // Mitte: der nächste ANDERE Teil kommt schon jetzt. Ein Tipp: der geplante fliegt raus, der hier ist gemessen.
+                val alt = Einmessung.alternativen(abschnitte, ablauf).firstOrNull()
+                Knopf(Modifier.weight(1.3f), Art.UMRISS, 56.dp, aktiv = alt != null, onClick = {
+                    val a = alt ?: return@Knopf
+                    val raus = (((Einmessung.letzter(ablauf) ?: -1) + 1) until a).map { Ablauf.name(abschnitte, ablauf[it]) }
+                    val neu = Einmessung.kommtJetzt(abschnitte, ablauf, a, App.buehne.positionJetzt())
+                    if (neu == ablauf) return@Knopf
+                    setzen(neu)
+                    if (raus.isNotEmpty()) App.buehne.hinweis("„${raus.joinToString(" · ")}“ kam nicht und ist raus.")
+                }) { f ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        T(alt?.let { Ablauf.name(abschnitte, ablauf[it]) } ?: "Kein Teil mehr", titelStil(19.sp, f), zeilen = 1, mitte = true)
+                        T("kommt jetzt", textStil(13.sp, f, FontWeight.Bold), zeilen = 1, mitte = true)
+                    }
                 }
+                TextKnopf("Anderer Teil", Modifier.weight(1.1f), hoehe = 56.dp, groesse = 16.sp) { wahlAb = App.buehne.positionJetzt() }
             }
         }
+    }
+}
+
+/** Song zu Ende, geplante Teile kamen nicht: weglassen (Favorit) oder behalten. */
+@Composable
+private fun ColumnScope.RestFrage(namen: List<String>, modifier: Modifier, weglassen: () -> Unit, behalten: () -> Unit) {
+    Column(modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        T("Der Song ist zu Ende.", titelStil(30.sp))
+        T(if (namen.size == 1) "Dieser Teil kam nicht vor:" else "Diese Teile kamen nicht vor:", textStil(20.sp, gewicht = FontWeight.Bold))
+        T(namen.joinToString(" · "), titelStil(26.sp), zeilen = 3)
+    }
+    Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Knopf(Modifier.fillMaxWidth(), Art.VOLL, 76.dp, 16.dp, onClick = weglassen) { f ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                T("Weglassen", titelStil(28.sp, f), zeilen = 1, mitte = true)
+                T("der Text bleibt, nur der Ablauf wird kürzer", textStil(14.sp, f, FontWeight.Bold), zeilen = 1, mitte = true)
+            }
+        }
+        TextKnopf("Behalten, später weiter einmessen", Modifier.fillMaxWidth(), hoehe = 56.dp, groesse = 17.sp, onClick = behalten)
     }
 }
 

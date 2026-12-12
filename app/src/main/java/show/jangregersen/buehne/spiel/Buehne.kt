@@ -361,10 +361,9 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
 
     /**
      * Stopp-Knopf (27.11., Jan: „Stopp sicherer machen“). Er liegt direkt neben Play; ein Fehlgriff
-     * schnitt bisher den Song ab, und Play begann ihn von vorn. Jetzt gilt: Läuft ein Song, macht der
-     * erste Tipp den Knopf „scharf“ (Aufschrift „Nochmal tippen“, [STOPP_SCHARF_MS] lang), erst der
-     * zweite hält an. Dann blendet der Song aus ([AUSBLENDEN_MS]) statt hart abzubrechen und steht
-     * wieder am Anfang. Angehalten, in der Pause zwischen zwei Songs und beim Probehören reicht ein
+     * schnitt bisher den Song ab, und Play begann ihn von vorn. 27.11. bis 11.12. wollte Stopp zwei
+     * Tipps; seit 12.12. (Jan: „soll auf einen Klick reagieren“) reicht wieder einer. Der Song blendet
+     * aus ([AUSBLENDEN_MS]) statt hart abzubrechen und steht wieder am Anfang. Angehalten, in der Pause zwischen zwei Songs und beim Probehören reicht ein
      * Tipp (dort bricht nichts Hörbares ab). true = hat angehalten.
      */
     fun stoppTipp(): Boolean {
@@ -375,12 +374,8 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         // und der nächste Song liegt bereit. Vorher (Fehlstart) kurz ausblenden, zurück an den Anfang.
         val beendet = z.setId != null && z.songId != null && engine.dauerMs > 0 && engine.positionMs * 2 >= engine.dauerMs
         if (!z.spielt) { if (beendet && angespielt()) songBeendet() else stopp(); return true }
+        // 12.12. (Jan): Stopp reagiert auf EINEN Tipp. Der zweite Tipp („Nochmal tippen“, seit 27.11.) ist weg.
         scharfJob?.cancel()
-        if (!z.stoppScharf) {
-            _zustand.update { it.copy(stoppScharf = true) }
-            scharfJob = haupt.launch { delay(STOPP_SCHARF_MS); _zustand.update { it.copy(stoppScharf = false) } }
-            return false
-        }
         val songId = z.songId
         // spielt = false sofort: Läuft der Song während des Ausblendens zu Ende, zählt das nicht als Songende.
         _zustand.update { it.copy(stoppScharf = false, spielt = false) }

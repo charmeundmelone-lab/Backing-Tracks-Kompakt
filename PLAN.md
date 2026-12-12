@@ -1033,3 +1033,34 @@ bei jeder Zeile hoch (E-Ink zeichnet alle ~2 s den ganzen Textbereich neu).
   Fotos: Common People, Bed of Roses (GIFs in `.geraet/`), Seven Nation Army von Hand blättern, Einmessen Country
   Roads (ohne Tipps) und „Weiter einmessen“ Common People. Daten unverändert (außer Jans eigener Änderung 01:30).
 - [ ] O5 Jan probiert live mit Ton (schnell + langsam) und misst einen Song neu ein. Rückweg `.geraet/fassung20-2026-12-12.apk`.
+
+## Arbeitsliste P – Fassung 22 und Plan „perfekt bedienbar am Mikroständer“ (12.12.)
+
+Jans Auftrag: „perfekte Bedienbarkeit, Ablesbarkeit … das ist ein Mikroständer, die Sachen müssen wirklich schnell
+gehen“. Einmessen: überzählige Teile „müssen schnell raus, ohne neu einzumessen … idiotensicher“. Stopp „soll auf
+einen Klick reagieren“.
+
+- [x] P1 Stopp mit EINEM Tipp (Leiste und Bühne). `Buehne.stoppTipp` ohne „scharf“-Stufe, Knöpfe ohne „Nochmal
+  tippen“, testlauf-Schritt 2b angepasst. Vor der Hälfte: ausblenden, an den Anfang; nach der Hälfte: beendet.
+- [x] P2 Einmessen: mittlerer Knopf „<Teil> kommt jetzt“ (ersetzt „Auslassen“). Ein Tipp: die geplanten Teile davor
+  fliegen raus, der genannte Teil ist ab jetzt gemessen (`Einmessung.alternativen`, `kommtJetzt`). Läuft der Song bis
+  zum Ende und geplante Teile kamen nie, fragt die Seite einmal „Weglassen“ (Favorit) / „Behalten“
+  (`uebrig`, `ohneUebrige`). „Fertig“ fragt nicht (dann geht es später weiter). 3 neue Tests, 100 + 35 grün.
+- [ ] P3 Fassung 22 installieren (nur mit Jans Ja) und kurz prüfen: Stopp ein Tipp (Testsong), Einmessen-Seite Foto,
+  „kommt jetzt“ an einem Testsong, Daten vorher/nachher gleich.
+
+Plan danach (Reihenfolge = Nutzen am Ständer; jeweils erst Jans Ja):
+- [ ] P4 Fehlgriff-Schutz für Stopp (Favorit): Stopp liegt 8–10 dp neben Play und wirkt jetzt sofort. Statt
+  Rückfrage ein Rückweg: nach Stopp vor der Hälfte 5 s lang ein großer Knopf „Weiterspielen ab 1:23“.
+- [ ] P5 Fußpedal (sobald das AirTurn DUO 500 da ist, Tasten vorher per adb testbar): links Play/Pause, rechts auf
+  der Bühne blättern (Songs ohne Zeiten) und beim Einmessen „Zeile beginnt“. Damit misst Jan mit dem Fuß ein und
+  spielt dabei Gitarre.
+- [ ] P6 Text-Zeitpunkt pro Song nachstellen ohne Neu-Einmessen: im Lyrics-Reiter „Text kommt früher / später“ in
+  0,25-s-Schritten (heute fest 0,3 s Vorlauf, `Zeitplan.ZEILE_VORLAUF_MS`).
+- [ ] P7 Nach Jans Live-Probe (O5) die Textanzeige nachschärfen: Zeilen pro Hälfte, Grau der gelesenen Zeilen,
+  Etiketten Refrain/Strophe kleiner oder weg, Vorlauf. Nur auf Rückmeldung, nichts auf Verdacht.
+- [ ] P8 Einmessen, Aufnahme hat einen Teil MEHR als der Text (z. B. Refrain doppelt): in „Anderer Teil“ steht der
+  eben gesungene Teil ganz oben, damit es auch dort ein Tipp bleibt.
+- [ ] P9 Live-Knöpfe am Ständer messen statt schätzen: 54 dp ≈ 8,6 mm Höhe. Ziel für Play/Stopp ≥ 10 mm und mehr
+  Abstand zwischen beiden, ohne Textzeilen zu verlieren (Foto-Prüfung).
+- [ ] P10 testlauf: Schritte für „kommt jetzt“ und die Rest-Frage (Testsong mit Platzhaltertext).
