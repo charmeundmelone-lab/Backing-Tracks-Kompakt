@@ -1069,3 +1069,10 @@ Plan danach (Reihenfolge = Nutzen am Ständer; jeweils erst Jans Ja):
 - [ ] P9 Live-Knöpfe am Ständer messen statt schätzen: 54 dp ≈ 8,6 mm Höhe. Ziel für Play/Stopp ≥ 10 mm und mehr
   Abstand zwischen beiden, ohne Textzeilen zu verlieren (Foto-Prüfung).
 - [ ] P10 testlauf: Schritte für „kommt jetzt“ und die Rest-Frage (Testsong mit Platzhaltertext).
+- [x] P11 (12.12. ~02:45, Jan live mit Common People: „nach Play läuft der Text nicht sofort mit“, Klick „Falsche
+  Stelle“). Nachgestellt im Testmodus (Fotoserie `.geraet/start/`): Nach Play stand der Bildschirm ~2,7 s still (Zeit
+  blieb auf 4:02), die Textseite kam erst bei 3:59, weil `TextHaelften` alle Umbrüche mit dem TextMeasurer maß
+  (~1000 Messungen). Jetzt Android-Paint mit derselben Schriftdatei, jede Zeile einmal (3 dp Reserve). Installiert,
+  NICHT am Gerät nachgemessen (Jan testet selbst live). Die Marke stand im Nachstellen ab Start richtig auf Zeile 1
+  („Falsche Stelle“ nicht nachgestellt; Verdacht: Tipps während des Stillstands landeten danach als Blättern im Text).
+- [ ] P12 Protokoll: Stopp nach der Hälfte schreibt „gestoppt nach 0:00“ (Position erst nach dem Ausblenden gelesen).

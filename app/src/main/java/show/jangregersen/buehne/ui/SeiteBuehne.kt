@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import show.jangregersen.buehne.lyrics.Abschnitte
 import show.jangregersen.buehne.lyrics.Lesefenster
+import show.jangregersen.buehne.R
 
 /** Ein Song auf der Bühne zum Ausprobieren (ohne Set): Lyrics, Blättern und Zeilen-Keil prüfen. */
 @Composable
@@ -363,8 +364,10 @@ private fun LyricsBereich(song: Song, dauerMs: Long) {
     TextHaelften(reihen, anker, laeuft, marke = mitZeiten && vonHand == null, Modifier.fillMaxSize(), blaettern = { neu -> hand = neu to autoAnker })
 }
 
-/** Schrift, Zeilenhöhen und Umbrüche der Bühne, einmal pro Song und Breite berechnet. */
-/** [neben]: Schilder, die in derselben Reihe rechts neben dem Schild dieser Reihe stehen (ihre eigene Reihe hat Höhe 0). */
+/**
+ * Schrift, Zeilenhöhen und Umbrüche der Bühne, einmal pro Song und Breite berechnet.
+ * [neben]: Schilder, die in derselben Reihe rechts neben dem Schild dieser Reihe stehen (ihre eigene Reihe hat Höhe 0).
+ */
 private class Satz(val zeilen: List<List<String>>, val hoehen: List<Int>, val bloecke: List<IntRange>, val neben: List<List<String>>)
 
 /**
@@ -377,6 +380,7 @@ private class Satz(val zeilen: List<List<String>>, val hoehen: List<Int>, val bl
 fun TextHaelften(reihen: List<Lesefenster.Reihe>, anker: Int, laeuft: Boolean, marke: Boolean, modifier: Modifier, blaettern: ((Int) -> Unit)? = null) {
     val messer = rememberTextMeasurer()
     val dichte = LocalDensity.current
+    val kontext = androidx.compose.ui.platform.LocalContext.current
     BoxWithConstraints(modifier.padding(start = 8.dp, end = 10.dp, top = 3.dp, bottom = 2.dp)) {
         val textBreitePx = with(dichte) { (maxWidth - RINNE).roundToPx() }
         val trennPx = with(dichte) { TRENN_HOEHE.roundToPx() }
@@ -388,11 +392,27 @@ fun TextHaelften(reihen: List<Lesefenster.Reihe>, anker: Int, laeuft: Boolean, m
         val satz = remember(reihen, textBreitePx, platz) {
             val etikettPx = with(dichte) { ETIKETT_HOEHE.roundToPx() }
             val einzugPx = with(dichte) { EINZUG.roundToPx() }
+            // 12.12. (Jan: „nach Play läuft der Text nicht sofort mit“): Mit dem TextMeasurer brauchte
+            // der Mudita für die Umbrüche eines langen Songs ~3 s (Common People: Bildschirm stand
+            // nach Play still, die Textseite kam erst bei 3:59). Jetzt misst Android-Paint mit
+            // derselben Schriftdatei, jede Textzeile nur einmal; 3 dp Reserve gegen Rundung.
+            val schrift = with(dichte) { BUEHNE_SP.sp.toPx() }
+            val stifte = listOf(R.font.barlow_cond_semibold, R.font.barlow_cond_bold).map { res ->
+                android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    typeface = androidx.core.content.res.ResourcesCompat.getFont(kontext, res)
+                    textSize = schrift
+                }
+            }
+            val reserve = with(dichte) { 3.dp.roundToPx() }
+            val fertig = HashMap<Pair<String, Boolean>, List<String>>()
             val zeilen = reihen.map { r ->
                 if (!r.istText) emptyList()
                 else {
-                    val stil = lyricsStil(BUEHNE_SP, Abschnitte.art(r.name) == Abschnitte.Art.REFRAIN)
-                    Lesefenster.umbrechen(r.text, textBreitePx, einzugPx) { messer.measure(it, stil, softWrap = false).size.width }
+                    val fett = Abschnitte.art(r.name) == Abschnitte.Art.REFRAIN
+                    val stift = stifte[if (fett) 1 else 0]
+                    fertig.getOrPut(r.text to fett) {
+                        Lesefenster.umbrechen(r.text, textBreitePx - reserve, einzugPx) { kotlin.math.ceil(stift.measureText(it)).toInt() }
+                    }
                 }
             }
             // 12.12. (Foto There She Goes): Teile ohne Gesang direkt hintereinander (z. B. zweimal
