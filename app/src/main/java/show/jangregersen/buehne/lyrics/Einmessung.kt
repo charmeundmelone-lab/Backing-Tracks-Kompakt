@@ -51,6 +51,20 @@ object Einmessung {
         return ablauf.toMutableList().also { it[k] = if (g.size > 1) ablauf[k].copy(zeilenMs = g.dropLast(1)) else Teil(ablauf[k].abschnitt) }
     }
 
+    /** "Nochmal" springt so weit vor den letzten Tipp zurück. */
+    const val NOCHMAL_MS = 4_000L
+
+    /**
+     * "Nochmal" (12.12., ersetzt „Letzter Tipp weg“ und „10 s zurück“): Der Song springt kurz vor
+     * den letzten Tipp, dieser Tipp und alles danach gilt nicht mehr, Jan tippt die Stelle neu.
+     * Ergebnis: neuer Ablauf und die Stelle, an die der Song springt. null = noch nichts getippt.
+     */
+    fun nochmal(abschnitte: List<Abschnitt>, ablauf: List<Teil>): Pair<List<Teil>, Long>? {
+        val t = letzterTipp(abschnitte, ablauf) ?: return null
+        val ab = (t - NOCHMAL_MS).coerceAtLeast(0)
+        return zurueck(ablauf, ab) to ab
+    }
+
     /** Nach dem Zurückspringen auf [jetztMs]: Alles, was später getippt wurde, gilt nicht mehr. */
     fun zurueck(ablauf: List<Teil>, jetztMs: Long): List<Teil> =
         ablauf.map { t -> if (t.startMs > jetztMs) Teil(t.abschnitt) else t.copy(zeilenMs = t.zeilenMs.filter { it <= jetztMs }) }

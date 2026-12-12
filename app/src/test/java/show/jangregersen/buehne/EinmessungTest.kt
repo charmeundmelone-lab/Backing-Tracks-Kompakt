@@ -48,6 +48,21 @@ class EinmessungTest {
         assertEquals(standard, Einmessung.tippWeg(ab, standard))
     }
 
+    @Test fun nochmalSpringtVorDenLetztenTipp() {
+        // Getippt bei 1 s, 3 s, 10 s, 12 s: "Nochmal" springt auf 8 s, der Tipp bei 12 s und bei 10 s gilt nicht mehr.
+        val l = tippe(standard, 1_000, 3_000, 10_000, 12_000)
+        val (neu, sprung) = Einmessung.nochmal(ab, l)!!
+        assertEquals(8_000L, sprung)
+        assertEquals(listOf(Teil(0, 1_000, listOf(1_000L, 3_000L)), Teil(1), Teil(2)), neu)
+        assertEquals(1 to 0, Einmessung.ziel(ab, neu))
+        // Schnelles Lied: zwei Tipps innerhalb von 4 s fallen beide weg, der Song spielt sie ja nochmal.
+        val schnell = tippe(standard, 1_000, 6_000, 7_500)
+        assertEquals(listOf(Teil(0, 1_000, listOf(1_000L)), Teil(1), Teil(2)), Einmessung.nochmal(ab, schnell)!!.first)
+        // Am Songanfang: nicht vor 0.
+        assertEquals(0L, Einmessung.nochmal(ab, tippe(standard, 1_500))!!.second)
+        assertNull(Einmessung.nochmal(ab, standard))
+    }
+
     @Test fun zurueckspringenLoeschtNurSpaeteres() {
         val l = tippe(standard, 1_000, 3_000, 10_000, 12_000)
         assertEquals(listOf(Teil(0, 1_000, listOf(1_000L, 3_000L)), Teil(1, 10_000, listOf(10_000L)), Teil(2)), Einmessung.zurueck(l, 11_000))

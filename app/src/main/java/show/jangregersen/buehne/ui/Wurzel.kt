@@ -40,7 +40,7 @@ sealed class Seite {
     data class SongKarte(val setId: Long, val songId: Long) : Seite()
     /** [setId]: aus einem Set geöffnet, dann blättern die Pfeile in der Setliste, sonst im Archiv A–Z. */
     data class Editor(val songId: Long, val reiter: Int = 0, val setId: Long? = null) : Seite()
-    data class Einmessen(val songId: Long) : Seite()
+    data class Einmessen(val songId: Long, val abMs: Long = 0, val vonVorn: Boolean = false) : Seite()
     data class Mixer(val songId: Long) : Seite()
     data class TexteHolen(val ids: List<Long>, val einzeln: Boolean = false) : Seite()
     data class Pruefen(val songId: Long) : Seite()
@@ -125,7 +125,7 @@ fun Wurzel(navi: Navi, beenden: () -> Unit) {
             is Seite.SongKarte -> SongKarteSeite(navi, s.setId, s.songId)
             is Seite.SetBearbeiten -> SetBearbeitenSeite(navi, s.setId)
             is Seite.Editor -> EditorSeite(navi, s.songId, s.reiter, s.setId)
-            is Seite.Einmessen -> EinmessenSeite(navi, s.songId)
+            is Seite.Einmessen -> EinmessenSeite(navi, s.songId, s.abMs, s.vonVorn)
             is Seite.Mixer -> MixerSeite(navi, s.songId)
             is Seite.TexteHolen -> TexteHolenSeite(navi, s.ids, s.einzeln)
             is Seite.Pruefen -> PruefenSeite(navi, s.songId)

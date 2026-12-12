@@ -63,6 +63,9 @@ import show.jangregersen.buehne.daten.ausSetNehmen
 import show.jangregersen.buehne.daten.ohneSong
 import show.jangregersen.buehne.daten.songAendern
 import show.jangregersen.buehne.lyrics.Abschnitte
+import show.jangregersen.buehne.lyrics.Ablauf
+import show.jangregersen.buehne.lyrics.Einmessung
+import show.jangregersen.buehne.lyrics.Zeitplan
 import java.io.File
 import java.text.Normalizer
 
@@ -317,22 +320,59 @@ private fun KleinStufen(wert: String, minus: () -> Unit, plus: () -> Unit) {
 private fun LyricsReiter(navi: Navi, song: Song) {
     // Seit 13.11. (Jans Entscheidung): Text und Teile entstehen nur in der Werkstatt am Laptop.
     // Hier: ansehen, einmessen, auf der Bühne testen.
+    // 12.12. (Jan: „unübersichtlich, doppelte, dreifache Funktionen“): Das hier ist die einzige
+    // Schaltzentrale. Vorher gab es dieselben Knöpfe noch einmal auf einer Einmessen-Startseite
+    // („Teile ansehen“ = „Teile & Ablauf ansehen“, „Auf der Bühne testen“ = „… prüfen“).
     val abschnitte = remember(song.lyrics) { Abschnitte.zerlegen(song.lyrics) }
-    val ablauf = remember(song.marken, abschnitte) { show.jangregersen.buehne.lyrics.Ablauf.von(song.marken, abschnitte) }
-    val eingemessen = ablauf.count { it.eingemessen }
+    val ablauf = remember(song.marken, abschnitte) { Ablauf.von(song.marken, abschnitte) }
+    val setLaeuft = App.buehne.zustand.collectAsState().value.let { (it.spielt || it.pause != null) && !it.probe }
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        T(if (abschnitte.isEmpty()) "Noch kein Text." else "${ablauf.size} Teile · " + (if (eingemessen == 0) "noch nicht eingemessen" else "$eingemessen eingemessen") + if (song.markenVorlaeufig && eingemessen > 0) " (vorläufig)" else "", textStil(15.sp))
-        if (abschnitte.isEmpty()) Column(Modifier.fillMaxWidth().border(2.5.dp, Schwarz, RoundedCornerShape(12.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Etikett("Text kommt vom Laptop")
-            T("In der TrikTrak Werkstatt den Song wählen, „Text aus dem Internet“ holen, dann „Zum Mudita senden“.", textStil(18.sp))
+        if (abschnitte.isEmpty()) {
+            T("Noch kein Text.", titelStil(26.sp))
+            Column(Modifier.fillMaxWidth().border(2.5.dp, Schwarz, RoundedCornerShape(12.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Etikett("Text kommt vom Laptop")
+                T("In der TrikTrak Werkstatt den Song wählen, „Text aus dem Internet“ holen, dann „Abgleichen“.", textStil(18.sp))
+            }
+            return@Column
+        }
+        val zeilenGesamt = ablauf.sumOf { Zeitplan.zeilen(abschnitte, it).size }
+        val getippt = if (song.markenVorlaeufig) 0 else ablauf.sumOf { Einmessung.getippt(abschnitte, it).size.coerceAtMost(Zeitplan.zeilen(abschnitte, it).size) }
+        val ziel = Einmessung.ziel(abschnitte, ablauf)
+        val mitZeiten = Ablauf.hatZeiten(ablauf)
+        val vorlaeufig = song.markenVorlaeufig && mitZeiten
+        // Ein Satz, wo der Song steht.
+        val (stand, erklaerung) = when {
+            !mitZeiten -> "Noch nicht eingemessen" to "Song läuft, du tippst bei jeder Zeile, sobald du sie singst."
+            vorlaeufig -> "Zeiten aus dem Original" to "Noch nicht geprüft. Sieh es dir auf der Bühne an. Singst du es anders: neu einmessen."
+            ziel == null -> "Fertig eingemessen" to "$zeilenGesamt Zeilen in ${ablauf.size} Teilen."
+            else -> "Halb eingemessen" to "$getippt von $zeilenGesamt Zeilen. Weiter geht es bei „${Ablauf.name(abschnitte, ablauf[ziel.first])}“."
+        }
+        T(stand, titelStil(28.sp), zeilen = 1)
+        T(erklaerung, textStil(17.sp, gewicht = FontWeight.Medium), zeilen = 3)
+        Abstand(2.dp)
+        val einmessenText = if (!mitZeiten) "Einmessen" else "Weiter einmessen"
+        // Hauptknopf: was als Nächstes dran ist.
+        if (!mitZeiten || (ziel != null && !vorlaeufig)) {
+            TextKnopf(einmessenText, Modifier.fillMaxWidth(), Art.VOLL, 60.dp, 22.sp, symbol = Sym.PLAY, aktiv = !setLaeuft) {
+                navi.zu(Seite.Einmessen(song.id, if (mitZeiten) Einmessung.weiterAb(abschnitte, ablauf) else 0))
+            }
+            if (mitZeiten) TextKnopf("Auf der Bühne ansehen", Modifier.fillMaxWidth(), hoehe = 52.dp, groesse = 18.sp, symbol = Sym.PLAY, aktiv = !setLaeuft) { navi.zu(Seite.ProbeBuehne(song.id)) }
+        } else {
+            TextKnopf("Auf der Bühne ansehen", Modifier.fillMaxWidth(), Art.VOLL, 60.dp, 22.sp, symbol = Sym.PLAY, aktiv = !setLaeuft) { navi.zu(Seite.ProbeBuehne(song.id)) }
+            if (vorlaeufig) TextKnopf("Passt so", Modifier.fillMaxWidth(), hoehe = 52.dp, groesse = 18.sp, symbol = Sym.HAKEN) {
+                App.ablage.aendern { it.songAendern(song.id) { s -> s.copy(markenVorlaeufig = false) } }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextKnopf("Teile ansehen", Modifier.weight(1f), hoehe = 52.dp, groesse = 17.sp, aktiv = abschnitte.isNotEmpty()) { navi.zu(Seite.Pruefen(song.id)) }
-            TextKnopf("Einmessen", Modifier.weight(1f), Art.VOLL, 52.dp, 17.sp, aktiv = abschnitte.isNotEmpty()) { navi.zu(Seite.Einmessen(song.id)) }
+            TextKnopf("Ganzen Text lesen", Modifier.weight(1f), hoehe = 48.dp, groesse = 16.sp) { navi.zu(Seite.Pruefen(song.id)) }
+            if (mitZeiten) TextKnopf("Neu einmessen", Modifier.weight(1f), Art.GESTRICHELT, 48.dp, 16.sp, aktiv = !setLaeuft) {
+                navi.zu(Seite.Frage("Neu einmessen?", "Alle getippten Zeiten von „${song.titel}“ werden gelöscht. Der Song startet sofort, du tippst jede Zeile neu.", "Ja, von vorn") {
+                    navi.zurueck(); navi.zu(Seite.Einmessen(song.id, 0, vonVorn = true))
+                })
+            }
         }
-        val setLaeuft = App.buehne.zustand.collectAsState().value.let { (it.spielt || it.pause != null) && !it.probe }
-        TextKnopf("Auf der Bühne testen", Modifier.fillMaxWidth(), Art.GESTRICHELT, 48.dp, 16.sp, symbol = Sym.PLAY, aktiv = abschnitte.isNotEmpty() && !setLaeuft) { navi.zu(Seite.ProbeBuehne(song.id)) }
-        if (abschnitte.isNotEmpty()) T("Text und Teile änderst du in der Werkstatt am Laptop.", textStil(15.sp))
+        if (setLaeuft) T("Gerade läuft ein Song aus dem Set. Einmessen geht danach.", textStil(15.sp, gewicht = FontWeight.Bold))
+        else T("Text und Teile änderst du in der Werkstatt am Laptop.", textStil(15.sp))
     }
 }
 
