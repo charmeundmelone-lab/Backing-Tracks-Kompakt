@@ -1013,3 +1013,23 @@ danach (mit Claudes zwei Korrekturen, „Ja, so bauen“): ein Schalter pro Set,
   Commit 9950793), jetzt 3 Sets auf einer Seite (Foto f20-karten3). Noch offen: Fotos Schalter aus / graue
   Kästchen, Set bearbeiten, Song-Einstellungen mit Stopp (USB war weg, Testmodus noch auf dem Gerät!).
 - [ ] N7 Jan probiert: Schalter, Stopp, eine echte Pause mit Ton.
+
+## Arbeitsliste O – Fassung 21 (12.12., Jan: „man kommt beim Lesen durcheinander“, „Einmessen unübersichtlich, doppelte Funktionen“)
+
+Jans Auftrag: selbstständig, „ein für alle Mal“, bei gleicher Schriftgröße (34 sp); kurze Prüfungen am Gerät.
+Befund am Gerät (Common People): nur EINE kommende Zeile sichtbar, fast jede Zeile bricht um, der Text rückte
+bei jeder Zeile hoch (E-Ink zeichnet alle ~2 s den ganzen Textbereich neu).
+
+- [x] O1 `Lesefenster`: zwei feste Hälften statt Teleprompter (`bloecke`, `haelften`, `blaetternBlock`). Text steht
+  still, nur die Marke wandert; kommt die Marke in die andere Hälfte, wird die gerade gelesene ersetzt durch das, was
+  danach kommt. Etiketten kleben an ihrer nächsten Zeile. `umbrechen`: zweizeilig möglichst gleichmäßig, nach Komma
+  bevorzugt, Folgezeile eingerückt und enger (1,04 statt 1,12). 11 neue Tests.
+- [x] O2 Platz: Kopf bei Text 28/32 sp, „Danach“ einzeilig, Knöpfe 54 dp, Etikett 31 dp → 2–4 Zeilen pro Hälfte.
+- [x] O3 Einmessen: Einmessen-Startseite weg (wiederholte „Teile ansehen“/„Auf der Bühne prüfen“). Lyrics-Reiter =
+  einzige Schaltzentrale (ein Satz Stand, ein Hauptknopf, „Ganzen Text lesen“, „Neu einmessen“ mit Rückfrage).
+  Einmessen startet sofort, Text wie auf der Bühne, Tipp-Knopf, nur „Nochmal“ (`Einmessung.nochmal`: 4 s vor den
+  letzten Tipp, ersetzt „Letzter Tipp weg“ + „10 s zurück“), „Anderer Teil“, „Auslassen“; Songende/„Fertig“ → zurück.
+- [x] O4 Gerät: 97 App- + 35 Werkstatt-Tests grün, Fassung 21 installiert (Jan hatte den Mudita dafür übergeben).
+  Fotos: Common People, Bed of Roses (GIFs in `.geraet/`), Seven Nation Army von Hand blättern, Einmessen Country
+  Roads (ohne Tipps) und „Weiter einmessen“ Common People. Daten unverändert (außer Jans eigener Änderung 01:30).
+- [ ] O5 Jan probiert live mit Ton (schnell + langsam) und misst einen Song neu ein. Rückweg `.geraet/fassung20-2026-12-12.apk`.
