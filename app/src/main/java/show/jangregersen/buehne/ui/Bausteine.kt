@@ -367,13 +367,14 @@ fun Blaetterleiste(seite: Int, seiten: Int, zurueck: () -> Unit, vor: () -> Unit
 fun Abstand(h: Dp) = Spacer(Modifier.height(h))
 
 @Composable
-fun Segmente(optionen: List<String>, gewaehlt: Int, modifier: Modifier = Modifier, hoehe: Dp = 44.dp, groesse: TextUnit = 16.sp, onWahl: (Int) -> Unit) {
+fun Segmente(optionen: List<String>, gewaehlt: Int, modifier: Modifier = Modifier, hoehe: Dp = 44.dp, groesse: TextUnit = 16.sp, breitNachText: Boolean = false, onWahl: (Int) -> Unit) {
     val form = RoundedCornerShape(12.dp)
     Row(modifier.fillMaxWidth().height(hoehe).clip(form).border(2.5.dp, Schwarz, form)) {
         optionen.forEachIndexed { i, o ->
             val an = i == gewaehlt
             if (i > 0) Box(Modifier.width(2.dp).height(hoehe).background(Schwarz))
-            Box(Modifier.weight(1f).height(hoehe).background(if (an) Schwarz else Weiss).tipp { onWahl(i) }, contentAlignment = Alignment.Center) {
+            // Wörter („alle“, „ohne“) bekommen mehr Breite als einzelne Ziffern (18.12.: „o…“ im Kapo-Filter).
+            Box(Modifier.weight(if (breitNachText) maxOf(1f, o.length * 0.45f) else 1f).height(hoehe).background(if (an) Schwarz else Weiss).tipp { onWahl(i) }, contentAlignment = Alignment.Center) {
                 T(o, textStil(groesse, if (an) Weiss else Schwarz, FontWeight.Bold), zeilen = 1)
             }
         }

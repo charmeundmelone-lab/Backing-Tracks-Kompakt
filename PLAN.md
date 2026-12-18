@@ -556,8 +556,8 @@ Reste der Liste A und Kleines:
   grün, am 14.11. 01:51 installiert (Daten gleich).
 - [ ] Laut Protokoll steckte der Adapter am Gig nur 20:04–20:22 am Kompakt, ab 20:23 am Nothing
   Phone. Jan fragen, warum er gewechselt hat (er nannte "Bedienung zwischen den Songs").
-- [ ] "Perfect K1.wav": Band-Kanal (links) ist stumm (−108 dB), nur Click drauf. Auf Laptop und
-  Kompakt dieselbe Datei. Jan muss neu exportieren. War nicht im Gig-Set.
+- [x] "Perfect K1.wav": Band-Kanal (links) ist stumm (−108 dB), nur Click drauf. Geklärt 17.12.: Das
+  Studio-One-Projekt hatte nie Musik (Spuren leer). Jan: "So lassen", er spielt Perfect allein zum Click.
 - Jans Rückmeldung zur Bedienung (14.11., gesammelt, NOCH NICHTS UMBAUEN, erst Vorschläge mit Favorit):
   - Zurück-Taste landet falsch, alle drei Fälle erlebt: (a) Setliste → Song-Karte → "Jetzt
     bereitlegen" → Bühne, Zurück führt zur Song-Karte statt zur Setliste (`zurBuehne` legt die Bühne
@@ -1075,4 +1075,59 @@ Plan danach (Reihenfolge = Nutzen am Ständer; jeweils erst Jans Ja):
   (~1000 Messungen). Jetzt Android-Paint mit derselben Schriftdatei, jede Zeile einmal (3 dp Reserve). Installiert,
   NICHT am Gerät nachgemessen (Jan testet selbst live). Die Marke stand im Nachstellen ab Start richtig auf Zeile 1
   („Falsche Stelle“ nicht nachgestellt; Verdacht: Tipps während des Stillstands landeten danach als Blättern im Text).
-- [ ] P12 Protokoll: Stopp nach der Hälfte schreibt „gestoppt nach 0:00“ (Position erst nach dem Ausblenden gelesen).
+- [x] P12 Protokoll: Stopp nach der Hälfte schreibt „gestoppt nach 0:00“ (Position erst nach dem Ausblenden gelesen).
+  Erledigt 18.12. in Fassung 24: `Buehne.stoppPosMs` merkt die Stelle beim Stopp-Tipp.
+
+## Arbeitsliste Q – Fassung 24 „Premium“ (18.12.)
+
+Jans Auftrag: „schwer zu navigieren“, „spontanes Hinzufügen aus dem Archiv nicht gut gelöst“, „viele doppelte Songs in
+meinen Gigs“, „gespielte werden manchmal nicht aus dem Archiv rausgenommen“, „Optik des Archivs gefällt mir nicht, ich
+muss da schneller sein“. Dann: „mach aus dieser App ein Premium-Produkt, selbstständig … Songs ausschließlich aus dem
+Archiv heraus spielen … prüfe dich selbst“. Nachgereicht: In der Pause zwischen zwei Songs alles zeigen und „sehr
+einfach aus dem Automodus herauskommen“ (Ansage, anderer Song).
+
+Befunde in Jans Daten (Sicherung `.geraet/bestand-2026-12-18-vor-umbau.json`, Protokoll vom 17.12.): Im Gig „Janni“
+standen 9 Songs in 2–3 Sets (Common People und Bitter Sweet Symphony in allen drei), entstanden beim Neuaufbau am 14.12.
+Haken galten nur pro Set (Common People in Set 3 gespielt, in Set 2 offen, 11 min später nochmal gestartet). „Janni“
+lief an mehreren Tagen, die Haken blieben stehen. 6 Fehlstarts am 17.12., meist lief die Pause ab, während Jan suchte.
+Joker nie benutzt. Zwei verschiedene Archive (Reiter und eigene Seite) mit anderer Optik und anderem Tippen.
+
+- [x] Q1 Ein Song pro Gig. Beim Laden räumt `Ablage` doppelte auf (`einmalProGig`: erste Stelle bleibt, irgendwo
+  gespielt = gespielt), Sicherung `bestand-vor-aufraeumen-*.json` im App-Ordner, Hinweis beim Start. Rückfrage nur
+  noch, wenn der Song heute schon gespielt wurde (Gig-Haken oder Tagesbuch).
+  Erst „Umziehen“ gebaut (Song wanderte aus einem anderen Set her); Jan am selben Tag: „finde ich kompliziert“. Jetzt
+  sein Modell: **Nichts zieht zwischen Sets um.** Songs, die im Gig stehen, sind im Archiv grau. Ein Tipp im Archiv
+  macht den Song zum Spontan-Song: Er steht NICHT im Set, kommt aber als Nächstes (`SetListe.kommtNach`) und erscheint
+  in der Setliste für dieses eine Mal mit „+“ statt Nummer. Nach dem Spielen ist er weg und steht grau unter „Heute
+  gespielt“ (Haken im Tagesbuch; steht er in einem anderen Set, bekommt er dort den Haken, `Bestand.setMit`). Kein
+  Hinweis, kein Rückgängig-Band, kein Wischen im Archiv. „Songs dazu“: Tipp = dazu (Schild IM SET), nochmal tippen =
+  wieder raus (`ausSetNehmen`), kein Hinweis über der Liste, mehrere Songs hintereinander; Songs aus anderen Sets
+  grau, Tipp sagt nur „steht schon in „Set X““. Werkstatt: `Gig.songDazu`, Songs aus anderen Sets grau in der Auswahl.
+  Pausen-Zeile ohne Ton-Schild (am Foto war „startet von selbst“ abgeschnitten).
+- [x] Q2 Neuer Tag, neue Haken: `spiel/Tagesbuch.kt` merkt pro Gig den Spieltag (bis 6 Uhr zählt der Vortag). Wird
+  ein Gig an einem späteren Tag wieder gewählt (oder steht er beim Minutentakt offen), sind alle seine Songs offen.
+  Ohne Eintrag gilt das Protokoll (`letzterSpieltag`).
+- [x] Q3 Archiv neu (`ui/SeitenArchiv.kt`, eine Liste für Reiter und „Songs dazu“): offene Songs A–Z oben, „Heute
+  gespielt“ abgesetzt unten, Buchstabenfeld rechts (Tipp oder Finger gleiten lassen), ein Filter (Kapo + ein
+  Tempo-Knopf), Zeilen 58 dp mit Titel 24 sp und „Kapo · Tonart · Länge“, Schild rechts (JETZT/BEREIT/DANACH/Set-Name).
+  Nach dem ersten Foto: 21 Buchstaben in EINER Spalte waren 12 dp hoch (11 sp, überlappend). Gruppen wie „K–N“ hat
+  Jan abgelehnt („gebündelte Buchstabenfelder sind für mich Zeitfresser“): jetzt jeder Buchstabe ein eigenes Feld,
+  mindestens 30 dp hoch, in Spalten zu 27 dp, gelesen wie Text (A B C / D E F …). Kapo-Filter: „alle“/„ohne“ breiter
+  als die Ziffern (`Segmente(breitNachText)`), vorher „o…“.
+- [x] Q4 Joker-Reiter, Joker-Seite, „noch nicht dran“-Filter, Sprung-Seite und `Seite.Archiv(wunsch/joker)` entfernt,
+  in der Werkstatt der Joker-Kasten. Das Feld `Gig.joker` bleibt in den Daten (Verträglichkeit).
+- [x] Q5 Ohne Set spielen: Set-Klappe „Ohne Set spielen“ (läuft ein Song: danach). Tipp im Archiv legt bereit bzw.
+  danach bereit (DANACH), keine Automatik, Haken im Tagesbuch („Heute gespielt“). Reiter heißt „Ohne Set“, die Klappe
+  zeigt für den Rückweg die Sets des Gigs, aus dem Jan kam. Merkt sich „frei:<tag>“, App startet dann ohne Set.
+- [x] Q6 Pause: Öffnet Jan in der Pause das Archiv, wartet der Countdown („Pause wartet, bis du wählst“). Leiste in der
+  Pause: „Anderer Song“ (links, Archiv) · „Jetzt starten“ · „Anhalten“ (Automatik aus, nächster liegt bereit, Play
+  startet ihn). Zeile oben sagt „startet von selbst“.
+- [x] Q7 App startet immer auf dem Hauptbildschirm (ohne Set und Song gleich im Archiv); Gigs-Seite „Archiv“ führt
+  dorthin. Test-Gig im Testmodus mit 5 eigenen Songs (Set B hatte Songs aus Set A). Leeres Set: „Songs dazu“ führt
+  direkt zur Songauswahl (vorher über „Set bearbeiten“). Im Testmodus heißt die Aufräum-Sicherung
+  `test-bestand-vor-aufraeumen-*.json` (vorher sah sie aus wie eine Sicherung von Jans Daten).
+- [x] Q8 104 App- + 35 Werkstatt-Tests grün (5 neue). Installiert 18.12. ~15:09 (Jans Ja), erster Start: „Janni“
+  ohne Doppelte, Haken vom 17.12. offen, sonst Daten gleich. Rückweg `.geraet/fassung23-2026-12-18.apk`.
+- [ ] Q9 `sh werkzeug/testlauf.sh neu` (kurzer Ablauf nur für Fassung 24) am Gerät, Fotos ansehen.
+- [ ] Q10 Jan probiert live. Offen: Werkstatt `installDist` (wenn Jans Werkstatt zu ist); der alte `ablauf` kennt
+  noch Joker und die 8-s-Testsongs (neu schreiben oder kürzen).

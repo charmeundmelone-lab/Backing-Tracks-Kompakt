@@ -30,8 +30,8 @@ import show.jangregersen.buehne.App
 
 sealed class Seite {
     data object Gigs : Seite()
-    /** [zielSetId]: Songs für dieses Set wählen. [wunsch]: live, Antippen = kommt als Nächstes. [jokerGigId]: Joker dieses Gigs festlegen (27.11.). */
-    data class Archiv(val zielSetId: Long? = null, val wunsch: Boolean = false, val jokerGigId: Long? = null) : Seite()
+    /** Songs für dieses Set wählen. Das Archiv zum Spielen ist der Reiter „Archiv“ der Hauptseite (18.12.). */
+    data class Archiv(val zielSetId: Long) : Seite()
     /** Set vorbereiten: Reihenfolge, Songs dazu, Einstellungen je Song (getrennt von der Bühne, 15.11.). */
     data class SetBearbeiten(val setId: Long) : Seite()
     data class GigSets(val gigId: Long) : Seite()
@@ -80,6 +80,8 @@ class Navi {
     fun zurBuehne() = wegSetzen(wegZurSetliste() + Seite.Buehne)
     fun zurSetliste() = wegSetzen(wegZurSetliste())
     fun zumGig(gigId: Long) = wegSetzen(listOf(Seite.Gigs, Seite.GigSets(gigId)))
+    /** 18.12.: ein Archiv für alles, der Reiter „Archiv“ auf der Hauptseite. */
+    fun zumArchiv() { HauptZustand.reiter = REITER_ARCHIV; zurSetliste() }
 
     private fun wegZurSetliste(): List<Seite> {
         val gig = App.ablage.jetzt.gigVonSet(App.buehne.zustand.value.setId)
@@ -118,7 +120,7 @@ fun Wurzel(navi: Navi, beenden: () -> Unit) {
     Box(Modifier.fillMaxSize().background(Weiss)) {
         when (val s = navi.oben) {
             Seite.Gigs -> GigsSeite(navi)
-            is Seite.Archiv -> ArchivSeite(navi, s.zielSetId, s.wunsch, s.jokerGigId)
+            is Seite.Archiv -> ArchivSeite(navi, s.zielSetId)
             is Seite.GigSets -> GigSetsSeite(navi, s.gigId)
             Seite.Setliste -> HauptSeite(navi)
             Seite.Buehne -> BuehneSeite(navi)

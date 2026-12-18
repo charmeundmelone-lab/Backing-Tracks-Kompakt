@@ -49,7 +49,8 @@ import show.jangregersen.buehne.daten.weiterNach
 import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.daten.pauseDanach
 import show.jangregersen.buehne.daten.ersterOffener
-import show.jangregersen.buehne.daten.naechster
+import show.jangregersen.buehne.daten.kommtNach
+import show.jangregersen.buehne.spiel.OHNE_SET
 import show.jangregersen.buehne.daten.wasKommt
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -100,10 +101,18 @@ fun BuehneSeite(navi: Navi, zurueckAmEnde: Boolean = true) {
     }
 
     val platz = set?.eintraege?.indexOfFirst { it.songId == song.id }?.let { if (it >= 0) "${it + 1} / ${set.eintraege.size}" else null }
-    val naechsterEintrag = set?.let { s -> s.naechster(song.id, z.danachIn(s.id)) }
+    // 18.12.: auch ein Spontan-Song (im Archiv angetippt, steht nicht im Set).
+    val naechsterId = set?.let { s -> s.kommtNach(song.id, z.danachIn(s.id)) }
     // Gewähltes Folge-Set (B: Set-Wechsel nur nach dem laufenden Song): "Danach" zeigt dessen ersten Song.
     val folgeSet = b.set(z.setDanach)
-    val naechster = if (folgeSet != null) b.song(folgeSet.ersterOffener()?.songId) else b.song(naechsterEintrag?.songId)
+    // 18.12.: ohne Set kommt nur, was im Archiv angetippt ist.
+    val ohneSet = z.setId == null && !z.probe
+    val naechster = when {
+        ohneSet -> b.song(z.danachIn(null))
+        z.setDanach == OHNE_SET -> b.song(z.danach?.takeIf { it.setId == null }?.songId)
+        folgeSet != null -> b.song(folgeSet.kommtNach(null, z.danachIn(folgeSet.id)))
+        else -> b.song(naechsterId)
+    }
     // 5.12.: Schalter am Set, ein Song auf „Stopp“ hält trotzdem an.
     val weiterHier = folgeSet == null && set?.weiterNach(song) == true
     val pos by App.buehne.position.collectAsState()
@@ -127,7 +136,11 @@ fun BuehneSeite(navi: Navi, zurueckAmEnde: Boolean = true) {
         }
         // Im Foto-Test (Testblick) auch bei der Probe, damit der Text so viel Platz hat wie live.
         val testblick by Testblick.position.collectAsState()
-        if (!z.probe || testblick != null) DanachBlock(naechster, song, weiterHier, naechster == null, folgeSet?.name, z.rueckgaengig != null, einzeilig = song.lyrics.isNotBlank())
+        if (!z.probe || testblick != null) DanachBlock(
+            naechster, song, weiterHier && !ohneSet, naechster == null && !ohneSet && z.setDanach != OHNE_SET,
+            if (z.setDanach == OHNE_SET) "Ohne Set" else folgeSet?.name, z.rueckgaengig != null, einzeilig = song.lyrics.isNotBlank(),
+            leer = if (ohneSet || z.setDanach == OHNE_SET) "im Archiv wählen" else "–"
+        )
         // Drei Knöpfe, immer an derselben Stelle (15.11.): Liste · Play/Pause · Beenden bzw. Überspringen.
         val knopfH = if (song.lyrics.isNotBlank()) 54.dp else 62.dp // 12.12.: bei Text etwas flacher, mehr Platz für die Zeilen
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = if (song.lyrics.isNotBlank()) 10.dp else 14.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -271,14 +284,14 @@ fun SetEndeHinweis(text: String) {
 }
 
 @Composable
-private fun DanachBlock(naechster: Song?, aktuell: Song, weiter: Boolean, setEnde: Boolean, folgeSet: String? = null, rueckgaengig: Boolean = false, einzeilig: Boolean = false) {
+private fun DanachBlock(naechster: Song?, aktuell: Song, weiter: Boolean, setEnde: Boolean, folgeSet: String? = null, rueckgaengig: Boolean = false, einzeilig: Boolean = false, leer: String = "–") {
     // Immer sichtbar, immer an derselben Stelle. Der nächste Titel bekommt die volle Breite und
     // bricht lieber um, als abgeschnitten zu werden (Jan: "wirklich gut lesbar").
     Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = if (einzeilig) 2.dp else 6.dp)) {
         Linie(dicke = 2.5.dp)
         // Feste Höhe: Ob rechts der Pausen-Hinweis oder "Rückgängig" steht, nichts verschiebt sich.
         // 12.12.: Bei Songs mit Text steht der nächste Titel mit in dieser einen Reihe (mehr Platz für den Text).
-        val titelDanach = naechster?.titel ?: if (setEnde) "Set zu Ende" else "–"
+        val titelDanach = naechster?.titel ?: if (setEnde) "Set zu Ende" else leer
         Row(Modifier.fillMaxWidth().padding(top = 5.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (einzeilig) {
                 Etikett(if (folgeSet != null) "Danach · $folgeSet" else "Danach")

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +54,8 @@ fun <T> SeitenListe(
     seitenPunkte: Boolean = false,
     fuss: @Composable (seite: Int, seiten: Int, proSeite: Int, zurueck: () -> Unit, vor: () -> Unit) -> Unit = { s, n, _, z, v -> Blaetterleiste(s, n, z, v) },
     leer: @Composable () -> Unit = {},
+    /** Bekommt die gerade sichtbaren Einträge (18.12., für die Buchstabenleiste im Archiv). */
+    bereich: MutableState<IntRange>? = null,
     zeile: @Composable (index: Int, eintrag: T) -> Unit
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -76,6 +80,10 @@ fun <T> SeitenListe(
         val start = anker.coerceIn(0, (eintraege.size - 1).coerceAtLeast(0))
         val seite = if (start + pro >= eintraege.size) seiten - 1 else ((start + schritt - 1) / schritt).coerceAtMost(seiten - 1)
         SeitenGedaechtnis.seiten[schluessel] = start
+        if (bereich != null) {
+            val sicht = start until minOf(eintraege.size, start + pro)
+            SideEffect { if (bereich.value != sicht) bereich.value = sicht }
+        }
         val zurueck = { if (start > 0) anker = (start - schritt).coerceAtLeast(0) }
         val vor = { if (start + pro < eintraege.size) anker = start + schritt }
         Lautstaerketasten { v -> if (v) vor() else zurueck() }

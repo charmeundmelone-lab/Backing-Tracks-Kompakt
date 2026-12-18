@@ -499,13 +499,12 @@ function gigKasten(g) {
         el("h3", {}, g.name, el("span", { class: "klein" }, "  ·  " + tagLang(g.datum) + (g.geaendert ? "  ·  hier geändert, noch nicht gesendet" : ""))),
         el("div", { class: "reihe", style: "align-items:center;margin-top:6px" },
           el("button", { class: "knopf klein", onclick: () => { const n = prompt("Neuer Name:", g.name); if (n && n.trim()) gigTun({ tun: "aendern", gig: g.id, name: n.trim() }); } }, "Umbenennen"),
-          el("button", { class: "knopf klein", title: "Neuer Gig mit allen Sets, Songs und Jokern, alles wieder ungespielt", onclick: () => gigKopieren(g) }, "Gig kopieren"),
+          el("button", { class: "knopf klein", title: "Neuer Gig mit allen Sets und Songs, alles wieder ungespielt", onclick: () => gigKopieren(g) }, "Gig kopieren"),
           el("label", { class: "klein" }, "Datum: ", datum),
           el("label", { class: "klein" }, auto, " Nach einem Set automatisch ins nächste"))),
       el("button", { class: "knopf klein strich", onclick: () => { if (confirm(`Gig „${g.name}“ mit allen Sets löschen?\nDie Songs bleiben im Archiv. Auf dem Mudita verschwindet er erst nach „Abgleichen“.`)) gigTun({ tun: "loeschen", gig: g.id }); } }, "Gig löschen")),
     ...g.sets.map((s, i) => setKasten(g, s, i)),
-    el("button", { class: "knopf", style: "margin-top:12px", onclick: () => gigTun({ tun: "setNeu", gig: g.id }) }, "+ Set hinzufügen"),
-    jokerKasten(g));
+    el("button", { class: "knopf", style: "margin-top:12px", onclick: () => gigTun({ tun: "setNeu", gig: g.id }) }, "+ Set hinzufügen"));
 }
 
 // Datum aus „TT.MM.JJJJ“ (leer = ohne Datum). null = falsch eingegeben.
@@ -529,30 +528,18 @@ async function gigKopieren(g) {
   if (neu) { Z.gig = neu.id; zeigeGigs(); }
 }
 
-// 27.11.: Joker – Songs, die an diesem Abend vielleicht gewünscht werden. Live am Mudita im
-// Reiter „Joker“: ein Tipp, und der Song kommt als Nächstes.
-function jokerKasten(g) {
-  const drin = new Set(g.joker.map((x) => x.id));
-  const wahl = el("select", {}, el("option", { value: "" }, "Joker hinzufügen …"),
-    ...Z.plan.alleSongs.filter((x) => !drin.has(x.id)).map((x) => el("option", { value: String(x.id) }, x.titel)));
-  wahl.addEventListener("change", () => { if (wahl.value) gigTun({ tun: "jokerHinzu", gig: g.id, song: Number(wahl.value) }); });
-  const zeilen = g.joker.map((x, k) => el("li", {},
-    el("span", { class: "nr" }, String(k + 1)),
-    el("span", { class: "weit" }, x.titel, x.imSet ? el("span", { class: "klein" }, "  · steht schon in einem Set") : null),
-    el("span", { class: "klein" }, zeit(x.dauerMs)),
-    el("button", { class: "knopf klein strich", title: "Kein Joker mehr (bleibt im Archiv)", onclick: () => gigTun({ tun: "jokerWeg", gig: g.id, song: x.id }) }, "Weg")));
-  return el("div", { class: "set", style: "margin-top:18px" },
-    el("div", { class: "setkopf reihe", style: "align-items:center" },
-      el("b", {}, "Joker"), el("span", { class: "klein" }, `${g.joker.length === 1 ? "1 Song" : g.joker.length + " Songs"} · live im Reiter „Joker“, ein Tipp = als Nächstes`)),
-    g.joker.length ? el("ol", { class: "setliste" }, ...zeilen) : el("p", { class: "klein" }, "Noch keine Joker. Das sind Songs, die heute vielleicht gewünscht werden."),
-    el("div", { class: "reihe", style: "margin-top:6px" }, wahl));
-}
 
 function setKasten(g, s, i) {
   const dauer = s.songs.reduce((n, x) => n + x.dauerMs, 0);
   const drin = new Set(s.songs.map((x) => x.id));
+  // 18.12.: Ein Song steht pro Gig nur einmal, und nichts zieht um (Jan: „das mit dem Umziehen finde ich
+  // kompliziert“). Songs aus anderen Sets stehen grau in der Auswahl.
+  const woAnders = new Map();
+  g.sets.forEach((t) => { if (t.id !== s.id) t.songs.forEach((x) => woAnders.set(x.id, t.name)); });
   const wahl = el("select", {}, el("option", { value: "" }, "Song hinzufügen …"),
-    ...Z.plan.alleSongs.filter((x) => !drin.has(x.id)).map((x) => el("option", { value: String(x.id) }, x.titel)));
+    ...Z.plan.alleSongs.filter((x) => !drin.has(x.id)).map((x) => woAnders.has(x.id)
+      ? el("option", { value: String(x.id), disabled: true }, `${x.titel}  (steht in „${woAnders.get(x.id)}“)`)
+      : el("option", { value: String(x.id) }, x.titel)));
   wahl.addEventListener("change", () => { if (wahl.value) gigTun({ tun: "songHinzu", gig: g.id, set: s.id, song: Number(wahl.value) }); });
   // 5.12.: Ein Schalter pro Set (wie auf der Set-Karte am Mudita) statt „danach weiter“ pro Song.
   // Die Pause jedes Songs (auch „Stopp“) stellt Jan am Mudita ein.

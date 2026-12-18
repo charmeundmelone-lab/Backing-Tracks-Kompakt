@@ -52,6 +52,8 @@ Ablauf-Code.
 
 ## Übergabe an die nächste Session (geschrieben 2026-11-15, ca. 00:55; Nachträge D, E, F unten drüber)
 
+**Stand 18.12. ~15:30: Fassung 24 „Premium“ INSTALLIERT (Arbeitsliste Q in PLAN.md, Jans Ja „du darfst auf dem Mudita testen“).** Jan: schwer zu navigieren, Archiv langsam, doppelte Songs in Gigs, gespielte nicht raus. Jetzt: ein Song pro Gig (Doppelte werden beim Laden zusammengelegt, Sicherung `bestand-vor-aufraeumen-*.json` im App-Ordner; NICHTS zieht zwischen Sets um, Jans Modell: Songs im Gig sind im Archiv grau, ein Tipp im Archiv = Spontan-Song, steht nicht im Set, kommt einmal als Nächstes, in der Setliste mit „+“, danach grau unter „Heute gespielt“; „Songs dazu“: Tipp = dazu, nochmal = raus, kein Hinweis), neuer Spieltag = Haken des Gigs weg (`spiel/Tagesbuch.kt`, bis 6 Uhr zählt der Vortag), Archiv neu (offen A–Z oben, „Heute gespielt“ unten, Buchstabenfeld rechts: jeder Buchstabe ein eigenes Feld in Spalten, Jan will KEINE Gruppen wie „K–N“), Joker komplett weg, „Ohne Set spielen“ über die Set-Klappe, Pause: Archiv offen = Pause wartet, Leiste „Anderer Song · Jetzt starten · Anhalten“. Kurztest am Gerät: `sh werkzeug/testlauf.sh neu` (der alte `ablauf` kennt noch Joker und 8-s-Songs). Rückweg `.geraet/fassung23-2026-12-18.apk`, Daten vor dem Umbau `.geraet/bestand-2026-12-18-vor-umbau.json`. Lehre: Testskripte nie als Kopie aus dem Scratch-Ordner starten (sie finden das Repo über ihren eigenen Pfad). Offen: Jan probiert live.
+
 **Stand 12.12. ~13:35: Fassung 23 (versionCode 23): Zeilen-Marke springt 600 statt 300 ms vor der Zeile (`Zeitplan.ZEILE_VORLAUF_MS`).** Jan nach dem Live-Test von Common People: „passt. manchmal eine Winzigkeit zu spät“; gewählt „Überall 0,3 s früher“. Messung: Jan tippt beim Einmessen im Mittel 0,31 s nach dem Gesangseinsatz. Am selben Tag: Common-People-Text per Whisper gegen das Original gekürzt und ab dem Refrain berechnet eingemessen (nicht im Repo, Skripte in `D:\SongBauer\skripte`, siehe Gedächtnis `project_text_abgleich`), über die Werkstatt gesendet; Werkstatt `installDist` gemacht (vorher Stand 27.11.). Rückweg `.geraet/fassung22b-2026-12-12.apk`.
 
 **Stand 12.12. ~02:50: Fassung 22b INSTALLIERT (P11).** Jan testete Common People live: Nach Play stand der Bildschirm ~2,7 s still, die Textseite kam erst bei 3:59 (Umbrüche mit dem TextMeasurer). Jetzt Android-Paint in `TextHaelften`; nicht nachgemessen, Jan testet selbst live. Seine „Falsche Stelle“ (Marke am Anfang woanders) ließ sich nicht nachstellen: erst nach seinem Live-Test weitersuchen. Common People steht in Set 1 von „Janni“ jetzt als gespielt (Jan stoppte nach der Hälfte). APK `.geraet/fassung22b-2026-12-12.apk`.
@@ -179,8 +181,8 @@ in Set 1 und 2 nichts. Jan hat "Englishman in New York" an den Anfang von Set 1 
    (z. B. Liste "gelöscht" im Bestand), damit "Neue Songs" ohne Parken geht.
 3. B7: Jan probiert die Werkstatt selbst (Songdaten, Gigs, Neue Songs, Teile benennen,
    Text ab hier ↓). Zuschauen, wo er hängt; erst Vorschläge mit Favorit, dann bauen.
-4. "Perfect K1.wav": Band-Kanal links stumm (−108 dB), Jan muss neu exportieren; dann über
-   "Neue Songs" (mit Parken, siehe C6) kopieren.
+4. Erledigt 17.12.: "Perfect" hat links keine Musik, weil das Studio-One-Projekt (28.08.) nie welche hatte
+   (Spuren Gitarre/Bass/Drums leer, nur Cues + Click). Jan: "So lassen", er spielt Perfect allein zum Click.
 5. Offen, nicht dringend: "Timer anhalten" am Gerät ansehen (B20); OK-Fenster bei "Ton freigeben" (B24);
    Testsongs "Test Eins/Zwei/Drei" (nur mit Jans OK löschen); tote Seiten
    TexteHolen/TeileUndAblauf.

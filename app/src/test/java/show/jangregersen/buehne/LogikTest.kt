@@ -26,10 +26,21 @@ import show.jangregersen.buehne.daten.schieben
 import show.jangregersen.buehne.daten.verschieben
 import show.jangregersen.buehne.daten.eintragAendern
 import show.jangregersen.buehne.daten.einplanen
-import show.jangregersen.buehne.daten.jokerUmschalten
-import show.jangregersen.buehne.daten.jokerSongs
 import show.jangregersen.buehne.daten.kopie
-import show.jangregersen.buehne.daten.nochNichtDran
+import show.jangregersen.buehne.daten.gigAendern
+import show.jangregersen.buehne.daten.anderesSet
+import show.jangregersen.buehne.daten.setMit
+import show.jangregersen.buehne.daten.kommtNach
+import show.jangregersen.buehne.daten.hat
+import show.jangregersen.buehne.daten.ausSetNehmen
+import show.jangregersen.buehne.daten.einmalProGig
+import show.jangregersen.buehne.daten.doppelteZahl
+import show.jangregersen.buehne.daten.songsHinzufuegen
+import show.jangregersen.buehne.daten.songDazu
+import show.jangregersen.buehne.daten.hakenWeg
+import show.jangregersen.buehne.daten.spielTag
+import show.jangregersen.buehne.daten.letzterSpieltag
+import show.jangregersen.buehne.daten.archivListe
 import show.jangregersen.buehne.daten.ansEnde
 import show.jangregersen.buehne.daten.wasKommt
 import show.jangregersen.buehne.daten.testlauf
@@ -95,14 +106,14 @@ class LogikTest {
         assertEquals(4L, bestand().set(100)!!.anfang(4)!!.songId)
     }
 
-    /** Antippen sortiert nichts mehr um: Wunschsong kommt ans Ende, gespielter wird wieder offen. */
+    /** Antippen sortiert nichts um; ein Spontan-Song (18.12.) ändert das Set nicht; gespielter wird wieder offen. */
     @Test fun einplanenOhneUmsortieren() {
         var b = bestand().copy(songs = bestand().songs + Song(9, "Wunsch", pfad = "p9"))
         assertEquals(ids(b), ids(b.einplanen(100, 4)))
         b = b.einplanen(100, 9)
-        assertEquals(listOf(1L, 2L, 3L, 4L, 5L, 9L), ids(b))
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), ids(b))
         b = b.eintragAendern(100, 2) { it.copy(gespielt = true) }.einplanen(100, 2)
-        assertEquals(listOf(1L, 2L, 3L, 4L, 5L, 9L), ids(b))
+        assertEquals(listOf(1L, 2L, 3L, 4L, 5L), ids(b))
         assertEquals(false, b.set(100)!!.eintraege.first { it.songId == 2L }.gespielt)
     }
 
@@ -164,10 +175,132 @@ class LogikTest {
         val b = Bestand(songs, listOf(Gig(50, "Gig", 0, listOf(set1, set2))), 200)
         assertEquals(setOf(1L, 2L, 3L, 4L), b.schonImGig(101).keys)
         assertEquals("wurde heute schon gespielt (Set 1)", b.wiederholungsFrage(101, 1))
-        assertEquals("steht schon in Set 1", b.wiederholungsFrage(101, 2))
+        // 18.12.: offen in einem anderen Set = keine Frage (er kommt einmal spontan, nichts zieht um).
+        assertNull(b.wiederholungsFrage(101, 2))
+        assertEquals("Set 1", b.anderesSet(101, 2))
+        assertNull(b.anderesSet(101, 3))
+        // Spontan gespielt (Tagesbuch) zählt auch als „heute gespielt“.
+        assertEquals("wurde heute schon gespielt", b.wiederholungsFrage(101, 6, setOf(6L)))
         assertNull(b.wiederholungsFrage(101, 3)) // offen im selben Set: nur nach vorn holen
         assertNull(b.wiederholungsFrage(101, 6)) // noch nirgends
         assertEquals("wurde heute schon gespielt (Set 1)", b.wiederholungsFrage(100, 1))
+    }
+
+    // ── 18.12.: ein Song pro Gig, neuer Tag, Archiv, frei spielen ──────────────
+
+    private fun zweiSets(): Bestand {
+        val songs = (1L..6L).map { Song(it, "S$it", pfad = "p$it") }
+        val set1 = SetListe(100, "Set 1", listOf(Eintrag(1, gespielt = true), Eintrag(2), Eintrag(3)))
+        val set2 = SetListe(101, "Set 2", listOf(Eintrag(4), Eintrag(5)))
+        return Bestand(songs, listOf(Gig(50, "Gig", 0, listOf(set1, set2))), 200)
+    }
+
+    private fun idsIn(b: Bestand, setId: Long) = b.set(setId)!!.eintraege.map { it.songId }
+
+    /** Jans Fund 18.12.: „Common People“ stand in allen drei Sets von „Janni“. Aufräumen: erste Stelle bleibt. */
+    @Test fun einmalProGig() {
+        val songs = (1L..4L).map { Song(it, "S$it", pfad = "p$it") }
+        val set1 = SetListe(100, "Set 1", listOf(Eintrag(1), Eintrag(2)))
+        val set2 = SetListe(101, "Set 2", listOf(Eintrag(3), Eintrag(1, gespielt = true), Eintrag(2)))
+        val set3 = SetListe(102, "Set 3", listOf(Eintrag(1), Eintrag(4)))
+        val andererGig = Gig(60, "Anderer", 0, listOf(SetListe(103, "A", listOf(Eintrag(1)))))
+        val b = Bestand(songs, listOf(Gig(50, "Gig", 0, listOf(set1, set2, set3)), andererGig), 200)
+        assertEquals(3, b.doppelteZahl())
+        val n = b.einmalProGig()
+        assertEquals(listOf(1L, 2L), idsIn(n, 100))
+        assertEquals(listOf(3L), idsIn(n, 101))
+        assertEquals(listOf(4L), idsIn(n, 102))
+        // Irgendwo gespielt = gespielt.
+        assertEquals(true, n.set(100)!!.eintraege.first { it.songId == 1L }.gespielt)
+        // Andere Gigs bleiben, auch mit demselben Song.
+        assertEquals(listOf(1L), idsIn(n, 103))
+        assertEquals(0, n.doppelteZahl())
+        // Ohne Doppelte: derselbe Bestand (nichts wird geschrieben).
+        assertEquals(true, n.einmalProGig() === n)
+    }
+
+    /**
+     * Jan 18.12.: „Das mit dem ins Set umziehen finde ich kompliziert.“ Nichts zieht um. Ein Song aus
+     * dem Archiv kommt spontan einmal dran, das Set bleibt, wie Jan es gebaut hat.
+     */
+    @Test fun spontanOhneUmziehen() {
+        val b = zweiSets()
+        // Einplanen und Ans-Ende ändern keine Sets, wenn der Song nicht drin steht.
+        assertEquals(b, b.einplanen(101, 2))
+        assertEquals(b, b.ansEnde(101, 3))
+        // Spontan-Song 6 als Nächstes nach 4: Er kommt, danach geht es oben weiter (5).
+        val set2 = b.set(101)!!
+        assertEquals(6L, set2.kommtNach(4, 6))
+        assertEquals(4L, set2.kommtNach(6, null)) // Spontan-Song vor dem Set: danach beginnt es oben
+        assertEquals(5L, b.eintragAendern(101, 4) { it.copy(gespielt = true) }.set(101)!!.kommtNach(6, null))
+        assertEquals(4L, set2.kommtNach(null, null))
+        // Ein Song aus Set 1 spontan in Set 2: kommt auch (er bekommt dann in Set 1 den Haken).
+        assertEquals(2L, set2.kommtNach(4, 2))
+        assertEquals(100L, b.setMit(101, 2))
+        assertEquals(101L, b.setMit(101, 4))
+        assertNull(b.setMit(101, 6))
+        // Gespielter Song im Set mit Schild: übersprungen; das Schild am aktuellen Song zählt nicht.
+        assertEquals(4L, b.eintragAendern(101, 5) { it.copy(gespielt = true) }.set(101)!!.kommtNach(null, 5))
+        assertEquals(5L, set2.kommtNach(4, 4))
+        assertEquals(false, set2.hat(6)); assertEquals(true, set2.hat(4))
+        // Bühne „Was kommt“: Spontan-Song an seiner Stelle, obwohl er nicht im Set steht.
+        assertEquals(listOf(4L, 6L, 5L), set2.wasKommt(4, 6).map { it.songId })
+        assertEquals(listOf(6L, 4L, 5L), set2.wasKommt(6, null).map { it.songId })
+        // „Songs dazu“: was schon im Gig steht, kommt nicht noch einmal und zieht nicht um.
+        val c = b.songsHinzufuegen(101, listOf(2, 6, 2, 6))
+        assertEquals(listOf(1L, 2L, 3L), idsIn(c, 100))
+        assertEquals(listOf(4L, 5L, 6L), idsIn(c, 101))
+        assertEquals(listOf(4L, 5L), idsIn(c.ausSetNehmen(101, 6), 101))
+        // Werkstatt: dieselbe Regel auf dem Gig.
+        val g = b.gig(50)!!
+        assertEquals(g, g.songDazu(101, 3))
+        assertEquals(listOf(4L, 5L, 6L), g.songDazu(101, 6).sets[1].eintraege.map { it.songId })
+        assertEquals(g, g.songDazu(999, 6))
+    }
+
+    /** Neuer Tag, neue Haken: alle Songs des Gigs wieder offen, andere Gigs bleiben. */
+    @Test fun hakenWeg() {
+        val b = zweiSets().eintragAendern(101, 5) { it.copy(gespielt = true) }
+        val n = b.hakenWeg(50)
+        assertEquals(false, n.gig(50)!!.sets.any { s -> s.eintraege.any { it.gespielt } })
+        assertEquals(idsIn(b, 100), idsIn(n, 100))
+        assertEquals(idsIn(b, 101), idsIn(n, 101))
+    }
+
+    /** Spieltag: bis 6 Uhr morgens zählt noch der Abend davor. */
+    @Test fun spielTagUndProtokoll() {
+        val abend = java.time.LocalDateTime.of(2026, 12, 17, 21, 38)
+        val nachts = java.time.LocalDateTime.of(2026, 12, 18, 1, 15)
+        val morgens = java.time.LocalDateTime.of(2026, 12, 18, 6, 0)
+        assertEquals(spielTag(abend), spielTag(nachts))
+        assertEquals(spielTag(abend) + 1, spielTag(morgens))
+        val protokoll = listOf(
+            "2026-12-14 20:01:02 | Janni | Set 1 | Song A | zu Ende",
+            "2026-12-17 21:38:58 | Janni | Set 3 | Song B | gestoppt nach 3:10",
+            "2026-12-18 00:40:00 | El Circo | Set 1 | Song C | zu Ende",
+            "kaputte Zeile"
+        )
+        assertEquals(spielTag(abend), letzterSpieltag(protokoll, "Janni"))
+        assertEquals(spielTag(abend), letzterSpieltag(protokoll, "El Circo")) // 0:40 Uhr = noch der 17.
+        assertNull(letzterSpieltag(protokoll, "Unbekannt"))
+        assertNull(letzterSpieltag(emptyList(), "Janni"))
+    }
+
+    /** Archiv live: offene Songs A–Z, darunter „Heute gespielt“; mit Set zählt der Gig, ohne Set das Tagesbuch. */
+    @Test fun archivListe() {
+        val songs = listOf(Song(1, "Zombie", pfad = "a"), Song(2, "Ätsch", pfad = "b"), Song(3, "bed of roses", pfad = "c"), Song(4, "Africa", pfad = "d", kapo = 2))
+        val set = SetListe(100, "Set 1", listOf(Eintrag(1, gespielt = true), Eintrag(3)))
+        val b = Bestand(songs, listOf(Gig(50, "Gig", 0, listOf(set))), 200)
+        val (offen, gespielt) = b.archivListe(100, setOf(2L))
+        // 18.12.: Mit Set zählen Gig-Haken UND spontan gespielte Songs (Tagesbuch) als „heute gespielt“.
+        assertEquals(listOf("Africa", "bed of roses"), offen.map { it.titel })
+        assertEquals(listOf("Ätsch", "Zombie"), gespielt.map { it.titel })
+        // Ohne Set: frei gespielte Songs von heute.
+        val (offenFrei, gespieltFrei) = b.archivListe(null, setOf(2L))
+        assertEquals(listOf("Africa", "bed of roses", "Zombie"), offenFrei.map { it.titel })
+        assertEquals(listOf("Ätsch"), gespieltFrei.map { it.titel })
+        // Filter (z. B. Kapo 2).
+        assertEquals(listOf("Africa"), b.archivListe(null, emptySet()) { it.kapo == 2 }.first.map { it.titel })
     }
 
     /** Jans eine Regel (15.11.): Antippen = kommt als Nächstes dran. */
@@ -179,26 +312,14 @@ class LogikTest {
         b = b.eintragAendern(100, 1) { it.copy(gespielt = true) }.ansEnde(100, 1)
         assertEquals(listOf(2L, 4L, 5L, 3L, 1L), ids(b))
         assertEquals(false, b.set(100)!!.eintraege.last().gespielt)
-        b = b.copy(songs = b.songs + Song(9, "Wunsch", pfad = "p9")).ansEnde(100, 9)
-        assertEquals(9L, ids(b).last())
+        // 18.12.: Songs außerhalb des Sets werden nicht mehr angehängt (im Archiv wird nicht gewischt).
+        val c = b.copy(songs = b.songs + Song(9, "Wunsch", pfad = "p9"))
+        assertEquals(ids(c), ids(c.ansEnde(100, 9)))
     }
 
-    /** 27.11.: Joker dazu und wieder weg, in der Reihenfolge des Festlegens. */
-    @Test fun jokerUmschalten() {
-        var b = bestand()
-        b = b.jokerUmschalten(50, 4).jokerUmschalten(50, 2)
-        assertEquals(listOf(4L, 2L), b.gig(50)!!.joker)
-        assertEquals(listOf("S4", "S2"), b.jokerSongs(50).map { it.titel })
-        b = b.jokerUmschalten(50, 4)
-        assertEquals(listOf(2L), b.gig(50)!!.joker)
-        // Ein gelöschter Song taucht nicht als Joker auf.
-        assertEquals(emptyList<String>(), b.copy(songs = b.songs.filterNot { it.id == 2L }).jokerSongs(50).map { it.titel })
-        assertEquals(emptyList<Song>(), b.jokerSongs(null))
-    }
-
-    /** 27.11.: Gig kopieren – Sets, Songs, Automatik-Schalter, Joker; neue Nummern; alles ungespielt. */
+    /** 27.11.: Gig kopieren – Sets, Songs, Automatik-Schalter, alte Joker; neue Nummern; alles ungespielt. */
     @Test fun gigKopieren() {
-        val vorlage = bestand().eintragAendern(100, 1) { it.copy(gespielt = true) }.automatikUmschalten(100).jokerUmschalten(50, 3).gig(50)!!
+        val vorlage = bestand().eintragAendern(100, 1) { it.copy(gespielt = true) }.automatikUmschalten(100).let { b -> b.gigAendern(50) { it.copy(joker = listOf(3L)) } }.gig(50)!!
         var n = 300L
         val k = vorlage.kopie(299, "Kopie", 12345) { n++ }
         assertEquals(299L, k.id); assertEquals("Kopie", k.name); assertEquals(12345L, k.datum)
@@ -211,21 +332,12 @@ class LogikTest {
         assertEquals(true, vorlage.sets[0].eintraege[0].gespielt)
     }
 
-    /** 27.11.: Filter „noch nicht dran“ – weg ist, was im Gig gespielt oder eingeplant ist. */
-    @Test fun nochNichtDran() {
-        val b = bestand().copy(songs = bestand().songs + Song(8, "Frei", pfad = "p8") + Song(9, "Auch frei", pfad = "p9"))
-            .eintragAendern(100, 1) { it.copy(gespielt = true) }
-        assertEquals(listOf(8L, 9L), b.nochNichtDran(100, b.songs).map { it.id })
-        // Ohne Gig: nichts ausgeblendet.
-        assertEquals(b.songs.size, b.nochNichtDran(null, b.songs).size)
-    }
-
     @Test fun wunschsongUebernimmtAutomatikDesSets() {
-        // Seit 5.12. gilt der Schalter des Sets für jeden Song, auch für einen Wunschsong.
+        // Seit 5.12. gilt der Schalter des Sets für jeden Song, auch für einen Spontan-Song (steht nicht im Set).
         val wunsch = Song(9, "Wunsch", pfad = "p9")
-        val b = bestand().copy(songs = bestand().songs + wunsch).einplanen(100, 9)
+        val b = bestand().copy(songs = bestand().songs + wunsch)
         assertEquals(true, b.set(100)!!.weiterNach(wunsch))
-        val c = bestand().automatikUmschalten(100).copy(songs = bestand().songs + wunsch).einplanen(100, 9)
+        val c = bestand().automatikUmschalten(100).copy(songs = bestand().songs + wunsch)
         assertEquals(false, c.set(100)!!.weiterNach(wunsch))
     }
 
@@ -237,16 +349,18 @@ class LogikTest {
 
     @Test fun testlaufSpielwiese() {
         val songs = listOf(Song(1, "Lang", pfad = "a", dauerMs = 200_000), Song(2, "Test Eins", pfad = "b", dauerMs = 8000, ansageVorher = "x"),
-            Song(3, "Test Zwei", pfad = "c", dauerMs = 8000), Song(4, "Test Drei", pfad = "d", dauerMs = 8000))
+            Song(3, "Test Zwei", pfad = "c", dauerMs = 8000), Song(4, "Test Drei", pfad = "d", dauerMs = 8000), Song(5, "Kurz", pfad = "e", dauerMs = 90_000))
         val b = Bestand(songs, listOf(Gig(50, "Echter Gig", 0, listOf(SetListe(60, "S", listOf(Eintrag(1)))))), 100).testlauf(20000)
         assertEquals(listOf("Testlauf"), b.gigs.map { it.name })
         assertEquals(20000L, b.gigs[0].datum)
         assertEquals(listOf(2L, 3L, 4L), b.gigs[0].sets[0].eintraege.map { it.songId })
-        assertEquals(listOf(4L, 2L), b.gigs[0].sets[1].eintraege.map { it.songId })
-        assertEquals(4, b.songs.size)
+        // 18.12.: Set B mit eigenen Songs (ein Song pro Gig), die nächstkürzeren.
+        assertEquals(listOf(5L, 1L), b.gigs[0].sets[1].eintraege.map { it.songId })
+        assertEquals(0, b.doppelteZahl())
+        assertEquals(5, b.songs.size)
         assertEquals("", b.song(2)!!.ansageVorher)
         assertEquals(20, b.song(3)!!.pauseSek)
-        assertEquals(0, b.song(1)!!.pauseSek)
+        assertEquals(20, b.song(1)!!.pauseSek)
     }
 
     @Test fun wasKommtBeginntBeimLaufendenSong() {

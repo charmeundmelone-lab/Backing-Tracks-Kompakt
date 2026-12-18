@@ -30,7 +30,22 @@ class Ablage(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var speicherJob: Job? = null
 
-    private val _stand = MutableStateFlow(laden())
+    /** Doppelte Songs in Gigs, die beim Laden aufgeräumt wurden (18.12., ein Song pro Gig). */
+    val aufgeraeumt: Int
+    private val _stand: MutableStateFlow<Bestand>
+
+    init {
+        val roh = laden()
+        aufgeraeumt = roh.doppelteZahl()
+        val sauber = roh.einmalProGig()
+        _stand = MutableStateFlow(sauber)
+        if (sauber != roh) {
+            // Den alten Stand als Datei behalten, dann den aufgeräumten speichern.
+            // Im Testmodus heißt die Sicherung „test-bestand-vor-aufraeumen-…“ (nicht mit Jans Daten verwechseln).
+            runCatching { File(datei.parentFile, "${datei.nameWithoutExtension}-vor-aufraeumen-${System.currentTimeMillis()}.json").writeText(alsJson(roh).toString()) }
+            schreiben(sauber)
+        }
+    }
     val stand: StateFlow<Bestand> = _stand.asStateFlow()
 
     val jetzt: Bestand get() = _stand.value
@@ -76,7 +91,7 @@ class Ablage(private val context: Context) {
             // Wiederherstellen aus einer Laptop-Sicherung: Der ganze Bestand wird ersetzt. Der Stand
             // davor bleibt als Datei liegen, falls das ein Irrtum war.
             val alt = _stand.value
-            val neu = BestandJson.ausJson(o.getJSONObject("bestand")).let { it.copy(naechsteId = maxOf(it.naechsteId, alt.naechsteId)) }
+            val neu = BestandJson.ausJson(o.getJSONObject("bestand")).let { it.copy(naechsteId = maxOf(it.naechsteId, alt.naechsteId)) }.einmalProGig()
             runCatching { File(datei.parentFile, "bestand-vor-wiederherstellung-${System.currentTimeMillis()}.json").writeText(alsJson(alt).toString()) }
             speicherJob?.cancel(); _stand.value = neu; schreiben(neu)
             f.delete()
@@ -86,7 +101,8 @@ class Ablage(private val context: Context) {
         // B11: Gigs vom Laptop, der Mudita wird geschützt (GigAbgleich).
         val gigs = runCatching { BestandJson.eingangGigsAus(o) }.getOrDefault(emptyList())
         val g = GigAbgleich.uebernehmen(mitSongs, gigs)
-        val neu = g.bestand
+        // Ein Song pro Gig (18.12.): auch was vom Laptop kommt.
+        val neu = g.bestand.einmalProGig()
         if (neu != _stand.value) { speicherJob?.cancel(); _stand.value = neu; schreiben(neu) }
         f.delete()
         // B12: Der Laptop hat neue oder neu exportierte Songs in den Musikordner kopiert.

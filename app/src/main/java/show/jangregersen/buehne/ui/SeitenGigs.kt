@@ -110,7 +110,7 @@ fun GigsSeite(navi: Navi) {
     val gigs = b.gigs.sortedWith(compareBy({ if (it.datum <= 0) Long.MAX_VALUE else it.datum }, { it.name.lowercase() }))
     val naechster = gigs.firstOrNull { it.datum >= heute }?.id
     Rahmen(navi, "TrikTrak", "Gigs") {
-        Segmente(listOf("Gigs", "Archiv"), 0, Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) { if (it == 1) navi.ersetzen(Seite.Archiv()) }
+        Segmente(listOf("Gigs", "Archiv"), 0, Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) { if (it == 1) navi.zumArchiv() }
         RuheErlauben()
         SeitenListe(
             eintraege = gigs, zeilenHoehe = 88.dp, modifier = Modifier.weight(1f), schluessel = "gigs", oben = 10.dp,
@@ -187,7 +187,7 @@ private fun neuerGig(navi: Navi) {
  */
 private fun gigKopieren(navi: Navi, vorlageId: Long) {
     val vorlage = App.ablage.jetzt.gig(vorlageId) ?: return
-    navi.zu(Seite.Eingabe("Gig kopieren", vorlage.name, hinweis = "Name für die Kopie. Alle Sets, Songs und Joker kommen mit, alles wieder ungespielt.") { name ->
+    navi.zu(Seite.Eingabe("Gig kopieren", vorlage.name, hinweis = "Name für die Kopie. Alle Sets und Songs kommen mit, alles wieder ungespielt.") { name ->
         if (name.isBlank()) return@Eingabe
         val neuerName = name.trim()
         navi.ersetzen(Seite.Eingabe("Datum für „$neuerName“", "", zahl = true, hinweis = "TT.MM.JJJJ, leer lassen = ohne Datum") { text ->
@@ -222,8 +222,8 @@ fun GigSetsSeite(navi: Navi, gigId: Long) {
             Menue(listOf(
                 "Umbenennen" to { menue = false; navi.zu(Seite.Eingabe("Gig umbenennen", gig.name) { n -> if (n.isNotBlank()) App.ablage.aendern { it.gigAendern(gigId) { g -> g.copy(name = n.trim()) } }; navi.zurueck() }) },
                 "Datum ändern" to { menue = false; navi.zu(Seite.Eingabe("Datum", datumText(gig.datum), zahl = true, hinweis = "TT.MM.JJJJ, leer = ohne Datum") { t -> val d = datumLesen(t); if (d != null) App.ablage.aendern { it.gigAendern(gigId) { g -> g.copy(datum = d) } }; navi.zurueck() }) },
-                // 27.11. (Jans Wunsch aus dem StageTraxx-Vergleich): Joker und Kopie.
-                (if (gig.joker.isEmpty()) "Joker festlegen" else "Joker bearbeiten (${gig.joker.size})") to { menue = false; navi.zu(Seite.Archiv(jokerGigId = gigId)) },
+                // 27.11. (Jans Wunsch aus dem StageTraxx-Vergleich): Kopie. Joker sind seit 18.12. weg
+                // (nie benutzt, das Archiv mit Buchstabenleiste ist schnell genug).
                 "Gig kopieren" to { menue = false; gigKopieren(navi, gigId) },
                 "Gig löschen" to { menue = false; navi.zu(Seite.Frage("Gig löschen?", "„${gig.name}“ mit allen Sets wird gelöscht. Die Songs bleiben im Archiv.", "Löschen") { App.ablage.aendern { it.ohneGig(gigId) }; navi.zurueck(); navi.zurueck() }) }
             )) { menue = false }

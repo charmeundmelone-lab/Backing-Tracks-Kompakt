@@ -16,6 +16,8 @@ import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import show.jangregersen.buehne.ui.HauptZustand
+import show.jangregersen.buehne.ui.REITER_ARCHIV
 import show.jangregersen.buehne.ui.Navi
 import show.jangregersen.buehne.ui.Seite
 import show.jangregersen.buehne.ui.Tasten
@@ -30,8 +32,12 @@ class MainActivity : ComponentActivity() {
             val showAn by App.buehne.showLaeuft.collectAsState()
             // Am Gig-Tag (oder wenn gerade etwas läuft) gleich auf dem Hauptbildschirm öffnen, erstes Set bereit.
             // Seit 21.11. auch sonst, wenn ein Set gemerkt ist (Buehne merkt sich das letzte).
+            // 18.12. (eine Hauptansicht): immer auf dem Hauptbildschirm. Ohne Set und ohne Song gleich im Archiv.
             LaunchedEffect(Unit) {
-                if (App.buehne.gigHeute() || App.ablage.jetzt.set(App.buehne.zustand.value.setId) != null) navi.zurSetliste()
+                App.buehne.gigHeute()
+                val jetzt = App.buehne.zustand.value
+                if (App.ablage.jetzt.set(jetzt.setId) == null && jetzt.songId == null) HauptZustand.reiter = REITER_ARCHIV
+                navi.zurSetliste()
             }
             // Post vom Laptop (Werkstatt "Zum Mudita senden"): alle 2 s nachsehen, aber nur, wenn die
             // App zu sehen ist, nichts spielt und Jan gerade nicht an einem Text oder Song arbeitet.

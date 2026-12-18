@@ -348,7 +348,105 @@ ablauf() {
   bericht
 }
 
+# ── Fassung 24 (18.12.): kurzer Ablauf nur für das Neue ─────────────────────────
+# Test-Gig „Testlauf“: Set A = Am I Wrong (2:26, ohne Text), Good Riddance, That's All Right;
+# Set B = There She Goes, Mad World (die fünf kürzesten Songs, ein Song pro Gig). Pause 20 s.
+# archivsuche "Titel": im Buchstabenfeld den Anfangsbuchstaben antippen (verträgt auch Marken wie
+# „K–N“), dann blättern, bis der Titel zu sehen ist. Fehlt er nach 4 Seiten: FEHLT.
+nurtext() { texte | sed 's/ \[[0-9,]*\]\[[0-9,]*\]$//'; }   # texte ohne die Koordinaten hinten
+archivsuche() {
+  c=$(printf '%s' "$1" | cut -c1)
+  m=$(nurtext | awk -v c="$c" '/^[A-Z](–[A-Z])?$/ { a = substr($0, 1, 1); z = substr($0, length($0), 1); if (a <= c && c <= z) { print; exit } }')
+  [ -n "$m" ] && tippe "$m"
+  for _ in 1 2 3 4; do
+    nurtext | grep -qxF -- "$1" && return 0
+    tippe "Nächste Seite" || break
+  done
+  nurtext | grep -qxF -- "$1" && return 0
+  echo "FEHLT Archiv: „$1“ nicht gefunden"; FEHLER=$((FEHLER + 1)); BERICHT="$BERICHT|FEHLT Archiv $1"; return 1
+}
+
+neu() {
+  echo "== Fassung 24: Archiv, ein Song pro Gig, ohne Set, Pause"
+  timeout 10 "$ADB" $D wait-for-device 2>/dev/null || { echo "GERAET NICHT ERREICHBAR"; exit 2; }
+  if spielt; then echo "ABBRUCH: TrikTrak spielt gerade einen Song. Finger weg."; exit 3; fi
+  rm -rf "$O"; mkdir -p "$O"
+  sichern "$O/vorher.json"
+  [ -s "$O/vorher.json" ] || { echo "ABBRUCH: bestand.json nicht lesbar"; exit 3; }
+  runas rm -f files/test-bestand.json files/protokoll-test.txt files/letztes-set-test.txt files/tagesbuch-test.txt
+  runas touch files/testmodus files/test-leise
+  adbs shell am force-stop $PKG
+  adbs shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+  # 1 Start: Hauptbildschirm mit zwei Reitern, kein Joker mehr
+  pruefe start 10 "Set A" "Archiv" "Am I Wrong" "Abspielen"
+  vorne || abbruch "TrikTrak kam nicht nach vorne (Bildschirm gesperrt?)."
+  if nurtext | grep -qxF "Joker"; then echo "FEHLT Joker-Reiter ist noch da"; FEHLER=$((FEHLER + 1)); fi
+  # 2 Archiv: ein Filter, Buchstabenleiste, Seitenzahl
+  tippe "Archiv"
+  pruefe archiv 5 "Tipp = kommt als Nächstes" "Kapo" "Buchstabenleiste"
+  # 3 Spontan-Song (18.12., Jans Modell): Mad World steht in Set B und ist im Archiv grau. Tipp legt
+  # ihn in Set A bereit, ohne Hinweis und ohne Umziehen; die Setliste zeigt ihn einmal mit „+“.
+  archivsuche "Mad World" && tippe "Mad World"
+  pruefe spontan 5 "BEREIT" "Mad World"
+  tippe "Set A"
+  pruefe spontan-set 5 "+" "Mad World" "Am I Wrong"
+  tippe "Am I Wrong"
+  pruefe spontan-weg 5 "Am I Wrong“ liegt bereit"
+  if nurtext | grep -qxF "Mad World"; then echo "FEHLT Mad World steht noch in Set A"; FEHLER=$((FEHLER + 1)); BERICHT="$BERICHT|FEHLT spontan-weg Mad World"; fi
+  # 3b „Songs dazu“ (Set bearbeiten → Songs): Tipp = dazu (Schild IM SET), nochmal = wieder raus,
+  # kein Hinweis über der Liste. Ein Song aus Set B bleibt, wo er ist.
+  tippe "Set A"
+  tippe "Set bearbeiten"
+  warte 5 "Songs" >/dev/null && tippe "Songs"
+  pruefe songs-dazu 5 "Songs dazu für" "Set A · 3 Songs" "nochmal tippen = wieder raus"
+  archivsuche "Wonderwall" && tippe "Wonderwall"
+  pruefe dazu-tipp 5 "IM SET" "Set A · 4 Songs"
+  tippe "Wonderwall"
+  pruefe dazu-raus 5 "Set A · 3 Songs"
+  archivsuche "Mad World" && tippe "Mad World"
+  pruefe dazu-anderes 5 "steht schon in „Set B“" "Set A · 3 Songs"
+  tippe "Fertig"
+  warte 5 "Fertig" >/dev/null && tippe "Fertig"
+  pruefe dazu-zurueck 5 "Set A" "Archiv" "Am I Wrong"
+  if nurtext | grep -qxF "Wonderwall"; then echo "FEHLT Wonderwall steht noch in Set A"; FEHLER=$((FEHLER + 1)); BERICHT="$BERICHT|FEHLT dazu-raus Wonderwall"; fi
+  # 4 Ohne Set: Set-Klappe → „Ohne Set spielen“ → Archiv; Tipp legt bereit; Reiter heißt „Ohne Set“
+  # (Der Reiter „Set A“ ist nach Schritt 3b schon vorne: ein Tipp öffnet die Klappe.)
+  tippe "Set A"
+  pruefe set-klappe 5 "Ohne Set spielen" "Set B" "Alle Gigs"
+  tippe "Ohne Set spielen"
+  pruefe ohne-set 5 "Archiv · Tipp legt den Song bereit"
+  archivsuche "Mad World" && tippe "Mad World"
+  pruefe frei-bereit 5 "BEREIT" "Mad World"
+  tippe "Ohne Set"
+  pruefe frei-reiter 5 "Ohne Set · liegt bereit" "Mad World" "Zum Archiv"
+  # 5 Frei spielen und anhalten (Mad World hat Text: die Bühne geht auf)
+  tippe "Abspielen"
+  ping -n 4 127.0.0.1 >/dev/null 2>&1 || sleep 3
+  tippe "Stopp"
+  warte 4 "Zur Setliste" >/dev/null && tippe "Zur Setliste"
+  pruefe frei-stopp 6 "Mad World" "Bereit"
+  # 6 Zurück ins Set: die Klappe zeigt die Sets des Gigs, aus dem Jan kam (Reiter ist schon vorne: ein Tipp)
+  tippe "Ohne Set"
+  pruefe klappe-frei 5 "Sets · Testlauf" "Set A" "Set B"
+  tippe "Set A"
+  pruefe zurueck-set 5 "Set A" "Am I Wrong" "Bereit"
+  # 7 Pause zwischen zwei Songs: Am I Wrong (2:26) zu Ende spielen lassen, dann die Pause (20 s)
+  tippe "Abspielen"
+  pruefe pause 200 "startet von selbst" "Anderer Song" "Jetzt starten" "Anhalten"
+  tippe "Anderer Song"
+  pruefe pause-wartet 5 "Pause wartet, bis du wählst" "Buchstabenleiste"
+  ping -n 26 127.0.0.1 >/dev/null 2>&1 || sleep 25
+  pruefe pause-haelt 3 "Pause wartet, bis du wählst"
+  tippe "Set A"
+  tippe "Anhalten"
+  pruefe angehalten 5 "Angehalten." "Good Riddance“ liegt bereit"
+  aufraeumen
+  runas rm -f files/tagesbuch-test.txt
+  bericht
+}
+
 case "${1:-}" in
+  neu) neu ;;
   bauen) bauen ;;
   installieren) installieren ;;
   wartend) wartend ;;

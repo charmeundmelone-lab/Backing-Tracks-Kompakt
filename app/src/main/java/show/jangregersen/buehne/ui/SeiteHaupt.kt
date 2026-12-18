@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -62,13 +63,13 @@ import show.jangregersen.buehne.daten.Eintrag
 import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.daten.dauerMs
 import show.jangregersen.buehne.daten.ersterOffener
-import show.jangregersen.buehne.daten.naechster
+import show.jangregersen.buehne.daten.kommtNach
+import show.jangregersen.buehne.daten.hat
 import show.jangregersen.buehne.daten.schonImGig
 import show.jangregersen.buehne.daten.wasKommt
 import show.jangregersen.buehne.daten.wiederholungsFrage
-import show.jangregersen.buehne.daten.jokerSongs
-import show.jangregersen.buehne.daten.nochNichtDran
-import java.text.Normalizer
+import show.jangregersen.buehne.daten.archivListe
+import show.jangregersen.buehne.spiel.OHNE_SET
 import kotlin.math.abs
 
 // ── Hauptbildschirm (15.11. abends, Jans Wunsch: Bedienung wie die alte App) ──
@@ -79,10 +80,8 @@ import kotlin.math.abs
 // Antippen wählt einen Song aus (21.11.), lang drücken öffnet seine Einstellungen; Play gibt es nur unten.
 // Der Entwurf dazu liegt in entwuerfe/wie-alt/.
 
-private const val REITER_SET = 0
-private const val REITER_ARCHIV = 1
-/** 27.11.: Joker des Gigs (Wünsche, die vielleicht kommen), ein Tipp = als Nächstes. */
-private const val REITER_JOKER = 2
+const val REITER_SET = 0
+const val REITER_ARCHIV = 1
 
 /** Gewählter Reiter, solange die App läuft (die Seite selbst verschwindet, wenn eine andere oben liegt). */
 object HauptZustand {
@@ -94,10 +93,6 @@ object HauptZustand {
      * dahin zeigt der Reiter „Set“ dieses Folge-Set als Vorschau (true) statt des laufenden.
      */
     var folgeZeigen by androidx.compose.runtime.mutableStateOf(false)
-    /** Kapo-Filter im Archiv: -1 = alle, 0 = ohne, sonst der Bund. */
-    var kapo by androidx.compose.runtime.mutableIntStateOf(-1)
-    /** Filter „noch nicht dran“ im Archiv (27.11.): nur Songs, die im Gig weder gespielt noch eingeplant sind. */
-    var nochNicht by androidx.compose.runtime.mutableStateOf(false)
 }
 
 /** Ungefähre Höhe der Player-Leiste: Hinweise erscheinen knapp darüber. */
@@ -136,28 +131,37 @@ fun HauptSeite(navi: Navi) {
     // Zurück schließt zuerst die Set-Klappe bzw. führt vom Archiv zurück zum Set.
     BackHandler(enabled = klappe || reiter != REITER_SET) { if (klappe) klappe = false else reiter = REITER_SET }
 
+    // 18.12. (gegen Fehlstarts): Öffnet Jan in einer Pause das Archiv, wartet der Countdown, bis er
+    // wählt oder zum Set zurückgeht. War das Archiv schon offen, als die Pause begann, läuft die
+    // Automatik normal weiter (sonst bliebe sie nach einem Wunsch aus dem Archiv einfach stehen).
+    val archivOffen = reiter == REITER_ARCHIV
+    LaunchedEffect(archivOffen) { App.buehne.pauseHalten(archivOffen && App.buehne.zustand.value.pause != null) }
+    DisposableEffect(Unit) { onDispose { App.buehne.pauseHalten(false) } }
+    // „Ohne Set spielen“ ist gewählt und beginnt nach diesem Song: das Archiv wählt schon frei.
+    val archivSet = if (z.setDanach == OHNE_SET) null else set?.id
+
     Column(Modifier.fillMaxSize()) {
-        val jokerGig = b.gigVonSet(set?.id)
+        // 18.12.: ohne Set (frei aus dem Archiv) heißt der Reiter „Ohne Set“.
+        val ohneSet = set == null && z.songId != null && !z.probe
+        val freiZahl = App.buehne.tagesbuch.frei.collectAsState().value.size
         val ober = when {
-            reiter == REITER_ARCHIV && set != null -> "Wischen plant in „${set.name}“ ein"
-            reiter == REITER_ARCHIV -> "Archiv · ${b.songs.size} Songs"
-            reiter == REITER_JOKER && jokerGig != null -> "Joker · ${jokerGig.name} · Tipp = als Nächstes"
-            reiter == REITER_JOKER -> "Joker"
+            reiter == REITER_ARCHIV && set != null && archivSet != null -> "Tipp = kommt als Nächstes"
+            reiter == REITER_ARCHIV && z.setDanach == OHNE_SET -> "Ohne Set · Tipp = danach bereit"
+            reiter == REITER_ARCHIV -> "Archiv · Tipp legt den Song bereit"
             set != null && gig != null -> "${gig.name} · ${set.eintraege.count { it.gespielt }} von ${set.eintraege.size} gespielt · noch ${minuten(set.dauerMs(b, nurOffene = true))}"
             set != null -> "${set.eintraege.size} Songs"
+            ohneSet || freiZahl > 0 -> "Ohne Set · heute $freiZahl gespielt"
             else -> "Kein Set gewählt"
         }
         HauptKopf(
-            ober, set?.name ?: "Set", reiter, klappe,
+            ober, set?.name ?: if (ohneSet) "Ohne Set" else "Set", reiter, klappe,
             onSet = { if (reiter != REITER_SET) { reiter = REITER_SET; klappe = false } else klappe = !klappe },
-            onJoker = { reiter = REITER_JOKER; klappe = false },
             onArchiv = { reiter = REITER_ARCHIV; klappe = false }
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
-                reiter == REITER_ARCHIV -> ArchivBereich(navi, set?.id)
-                reiter == REITER_JOKER -> JokerBereich(navi, set?.id)
-                set == null -> KeinSet(navi)
+                reiter == REITER_ARCHIV -> ArchivBereich(navi, archivSet)
+                set == null -> KeinSet(navi) { reiter = REITER_ARCHIV }
                 else -> SetBereich(navi, set.id)
             }
             if (klappe && reiter == REITER_SET) SetKlappe(navi) { klappe = false }
@@ -170,20 +174,20 @@ fun HauptSeite(navi: Navi) {
 // ── Kopf mit zwei Reitern ────────────────────────────────────────────────────
 
 @Composable
-private fun HauptKopf(ober: String, setName: String, reiter: Int, klappe: Boolean, onSet: () -> Unit, onJoker: () -> Unit, onArchiv: () -> Unit) {
+private fun HauptKopf(ober: String, setName: String, reiter: Int, klappe: Boolean, onSet: () -> Unit, onArchiv: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().background(Schwarz).padding(start = 10.dp, end = 10.dp, top = 5.dp, bottom = 7.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Etikett(ober, Modifier.padding(start = 4.dp), Weiss)
-        // 27.11.: drei Reiter, immer an derselben Stelle: Set · Joker · Archiv.
-        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            Reiter(Modifier.weight(1.35f), reiter == REITER_SET, onSet) { f ->
-                T(setName, titelStil(25.sp, f), Modifier.weight(1f, fill = false), zeilen = 1)
+        // 18.12.: zwei Reiter, immer an derselben Stelle: Set · Archiv (der Joker-Reiter ist weg,
+        // das Archiv ist jetzt schnell genug).
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Reiter(Modifier.weight(1.4f), reiter == REITER_SET, onSet) { f ->
+                T(setName, titelStil(26.sp, f), Modifier.weight(1f, fill = false), zeilen = 1)
                 Symbol(if (klappe) Sym.HOCH else Sym.RUNTER, f, 16.dp)
             }
-            Reiter(Modifier.weight(1f), reiter == REITER_JOKER, onJoker) { f -> T("Joker", titelStil(25.sp, f), zeilen = 1) }
-            Reiter(Modifier.weight(1f), reiter == REITER_ARCHIV, onArchiv) { f -> T("Archiv", titelStil(25.sp, f), zeilen = 1) }
+            Reiter(Modifier.weight(1f), reiter == REITER_ARCHIV, onArchiv) { f -> T("Archiv", titelStil(26.sp, f), zeilen = 1) }
         }
     }
 }
@@ -210,18 +214,35 @@ private fun SetBereich(navi: Navi, setId: Long) {
         Column(Modifier.padding(18.dp)) {
             T("Dieses Set ist noch leer.", titelStil(26.sp))
             Abstand(12.dp)
-            TextKnopf("Songs dazu", Modifier.fillMaxWidth(), Art.VOLL, symbol = Sym.PLUS) { navi.zu(Seite.SetBearbeiten(set.id)) }
+            TextKnopf("Songs dazu", Modifier.fillMaxWidth(), Art.VOLL, symbol = Sym.PLUS) { navi.zu(Seite.Archiv(set.id)) }
         }
         return
     }
     // 21.11. (Jan: "die alte App ist haushoch überlegen"): Die Setliste bleibt in ihrer Reihenfolge
     // wie in der alten App. Gespielte Songs bleiben an ihrem Platz und werden blass, der Song, der
     // jetzt dran ist, ist schwarz. Die Seite folgt ihm nur, wenn er sonst nicht zu sehen wäre.
-    val eintraege = set.eintraege
     val folgeSet = b.set(z.setDanach)
     val laufendesSet = b.set(z.setId)
     // Vorschau: dieses Set beginnt erst nach dem laufenden Song (21.11.).
     val istVorschau = setId != z.setId && laufendesSet != null
+    // 18.12. Spontan-Songs (Jan: „zum Set hinzugefügt, aber danach verschwindet er einfach wieder“):
+    // Im Archiv angetippt, stehen sie NICHT im Set. Hier erscheinen sie für dieses eine Mal mit „+“
+    // an der Stelle, an der sie drankommen; nach dem Spielen sind sie wieder weg.
+    val gastJetzt = z.songId?.takeIf { !istVorschau && z.setId == setId && !z.probe && !set.hat(it) }
+    val gastDanach = z.danachIn(setId)?.takeIf { !set.hat(it) && it != gastJetzt }
+    val gaeste = setOfNotNull(gastJetzt, gastDanach)
+    val eintraege = remember(set.eintraege, gastJetzt, gastDanach, z.songId, istVorschau) {
+        val l = set.eintraege.toMutableList()
+        val offen = l.indexOfFirst { !it.gespielt }.let { if (it < 0) l.size else it }
+        if (gastJetzt != null) l.add(offen, Eintrag(gastJetzt))
+        if (gastDanach != null) {
+            val nach = if (istVorschau) -1 else l.indexOfFirst { it.songId == z.songId }
+            l.add(if (nach >= 0) nach + 1 else l.indexOfFirst { !it.gespielt }.let { if (it < 0) l.size else it }, Eintrag(gastDanach))
+        }
+        l.toList()
+    }
+    // Nummern wie in Jans Set: Spontan-Songs zählen nicht mit.
+    val nummern = remember(eintraege, gaeste) { var n = 0; eintraege.map { if (it.songId in gaeste) "+" else "${++n}" } }
     // 5.12.: Schalter „Automatisch weiter“ am Set. Aus = die Pausen-Kästchen sind grau (wirken nicht).
     val mitAutomatik = set.automatik
     val jetztIndex = if (istVorschau) -1 else eintraege.indexOfFirst { it.songId == z.songId }
@@ -258,16 +279,20 @@ private fun SetBereich(navi: Navi, setId: Long) {
                 }
             }
             val lang = { navi.zu(Seite.SongKarte(setId, s.id)) }
+            val nr = nummern.getOrElse(i) { "${i + 1}" }
             key(e.songId) {
                 when {
-                    jetzt -> SetZeile(i + 1, s, e, SetArt.JETZT, mitAutomatik, tippen, lang)
+                    // Spontan-Song: kein Wischen, lang drücken = Song bearbeiten (er gehört zu keinem Set).
+                    e.songId in gaeste -> SetZeile(nr, s, e, if (jetzt) SetArt.JETZT else SetArt.DANACH, mitAutomatik,
+                        { if (jetzt) App.buehne.hinweis("„${s.titel}“ ist schon dran.") }, { navi.zu(Seite.Editor(s.id)) })
+                    jetzt -> SetZeile(nr, s, e, SetArt.JETZT, mitAutomatik, tippen, lang)
                     e.gespielt -> WischZeile(e.songId, rechts = "NOCHMAL", links = null, onRechts = { einplanen(navi, setId, s, rechts = true) }, onLinks = {}) {
-                        SetZeile(i + 1, s, e, SetArt.GESPIELT, mitAutomatik, tippen, lang)
+                        SetZeile(nr, s, e, SetArt.GESPIELT, mitAutomatik, tippen, lang)
                     }
                     else -> WischZeile(e.songId, rechts = "ALS NÄCHSTES", links = "ANS ENDE",
                         onRechts = { App.buehne.vorziehen(setId, s.id) }, onLinks = { App.buehne.ansEnde(setId, s.id) }) {
                         // 27.11.: Angetippt, während ein Song läuft = Schild DANACH, der Song bleibt an seinem Platz.
-                        SetZeile(i + 1, s, e, if (e.songId == z.danachIn(setId)) SetArt.DANACH else SetArt.OFFEN, mitAutomatik, tippen, lang)
+                        SetZeile(nr, s, e, if (e.songId == z.danachIn(setId)) SetArt.DANACH else SetArt.OFFEN, mitAutomatik, tippen, lang)
                     }
                 }
             }
@@ -300,7 +325,7 @@ private fun metaZeile(s: Song) = listOf(
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun SetZeile(nr: Int, s: Song, e: Eintrag, art: SetArt, mitAutomatik: Boolean, onTipp: () -> Unit, onLang: () -> Unit) {
+private fun SetZeile(nr: String, s: Song, e: Eintrag, art: SetArt, mitAutomatik: Boolean, onTipp: () -> Unit, onLang: () -> Unit) {
     val jetzt = art == SetArt.JETZT
     val gespielt = art == SetArt.GESPIELT
     val danach = art == SetArt.DANACH
@@ -424,10 +449,10 @@ fun WischZeile(schluessel: Long, rechts: String?, links: String?, onRechts: () -
     }
 }
 
-/** Einplanen per Wischen, mit Rückfrage, wenn der Song heute schon gespielt oder anderswo eingeplant ist. */
-private fun einplanen(navi: Navi, setId: Long, s: Song, rechts: Boolean) {
-    val tun = { if (rechts) App.buehne.vorziehen(setId, s.id) else App.buehne.ansEnde(setId, s.id) }
-    val frage = App.ablage.jetzt.wiederholungsFrage(setId, s.id)
+/** Einplanen per Tipp oder Wischen, mit Rückfrage, wenn der Song heute schon gespielt wurde. [still] = ohne Band. */
+private fun einplanen(navi: Navi, setId: Long, s: Song, rechts: Boolean, still: Boolean = false) {
+    val tun = { if (rechts) App.buehne.vorziehen(setId, s.id, still) else App.buehne.ansEnde(setId, s.id) }
+    val frage = App.ablage.jetzt.wiederholungsFrage(setId, s.id, App.buehne.tagesbuch.frei.value)
     if (frage == null) { tun(); return }
     navi.zu(Seite.Frage(
         if (rechts) "Nochmal spielen?" else "Nochmal einplanen?",
@@ -436,14 +461,38 @@ private fun einplanen(navi: Navi, setId: Long, s: Song, rechts: Boolean) {
     ) { navi.zurueck(); tun() })
 }
 
+/**
+ * Kein Set (18.12.): Jan spielt frei aus dem Archiv, oder er wählt einen Gig. Liegt ein frei
+ * gewählter Song bereit, steht er groß da (wie in der Setliste), darunter der Weg zum Archiv.
+ */
 @Composable
-private fun KeinSet(navi: Navi) {
-    Column(Modifier.padding(18.dp)) {
-        T("Noch kein Set gewählt.", titelStil(26.sp))
-        Abstand(8.dp)
-        T("Wähle einen Gig und darin ein Set.", textStil(17.sp))
+private fun KeinSet(navi: Navi, onArchiv: () -> Unit) {
+    val b by App.ablage.stand.collectAsState()
+    val z by App.buehne.zustand.collectAsState()
+    val jetzt = b.song(z.songId)?.takeIf { !z.probe }
+    val danach = b.song(z.danach?.takeIf { it.setId == null }?.songId)
+    Column(Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
+        if (jetzt != null) {
+            Etikett(if (z.spielt) "Ohne Set · läuft" else "Ohne Set · liegt bereit")
+            Abstand(4.dp)
+            PassenderTitel(jetzt.titel, { titelStil(it) }, 32)
+            T(archivMeta(jetzt), textStil(17.sp), zeilen = 1)
+            if (danach != null) {
+                Abstand(12.dp)
+                Etikett("Danach")
+                PassenderTitel(danach.titel, { titelStil(it) }, 26)
+            }
+            Abstand(16.dp)
+            T("Den nächsten Song wählst du im Archiv.", textStil(17.sp))
+        } else {
+            T("Kein Set gewählt.", titelStil(26.sp))
+            Abstand(8.dp)
+            T("Spiel frei aus dem Archiv, oder wähle einen Gig und darin ein Set.", textStil(17.sp))
+        }
         Abstand(14.dp)
-        TextKnopf("Zu den Gigs", Modifier.fillMaxWidth(), Art.VOLL) { navi.stapel.clear(); navi.stapel.add(Seite.Gigs) }
+        TextKnopf("Zum Archiv", Modifier.fillMaxWidth(), Art.VOLL) { onArchiv() }
+        Abstand(10.dp)
+        TextKnopf("Zu den Gigs", Modifier.fillMaxWidth()) { navi.stapel.clear(); navi.stapel.add(Seite.Gigs) }
     }
 }
 
@@ -452,7 +501,9 @@ private fun KeinSet(navi: Navi) {
 private fun SetKlappe(navi: Navi, onZu: () -> Unit) {
     val b by App.ablage.stand.collectAsState()
     val z by App.buehne.zustand.collectAsState()
-    val gig = b.gigVonSet(z.setId)
+    // Ohne Set (18.12.): die Sets des Gigs, aus dem Jan kam, sonst die des heutigen Gigs (Rückweg).
+    val heuteTag = java.time.LocalDate.now().toEpochDay()
+    val gig = b.gigVonSet(z.setId) ?: b.gig(App.buehne.gigVorFrei) ?: b.gigs.firstOrNull { it.datum == heuteTag }
     val set = b.set(z.setId)
     val form = RoundedCornerShape(14.dp)
     Box(Modifier.fillMaxSize().background(Weiss.copy(alpha = 0.8f)).tipp(onClick = onZu)) {
@@ -483,6 +534,21 @@ private fun SetKlappe(navi: Navi, onZu: () -> Unit) {
                 }
                 if (!aktiv) Linie(Modifier.padding(horizontal = 14.dp))
             }
+            // 18.12. (Jan: „Songs ausschließlich aus dem Archiv heraus spielen“).
+            if (gig != null && z.setId != null) {
+                val ohne = z.setDanach == OHNE_SET
+                Row(
+                    Modifier.padding(horizontal = 8.dp, vertical = 2.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(10.dp))
+                        .tipp { App.buehne.ohneSet(); if (!App.buehne.zustand.value.spielt) HauptZustand.reiter = REITER_ARCHIV; onZu() }.padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        T("Ohne Set spielen", titelStil(24.sp), zeilen = 1)
+                        T(if (ohne) "beginnt nach diesem Song" else "frei aus dem Archiv", textStil(14.sp), zeilen = 1)
+                    }
+                    Symbol(Sym.RECHTS, Schwarz, 16.dp)
+                }
+            }
             Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (set != null) TextKnopf("Set bearbeiten", Modifier.weight(1f), hoehe = 48.dp, groesse = 16.sp) { onZu(); navi.zu(Seite.SetBearbeiten(set.id)) }
                 TextKnopf("Alle Gigs", Modifier.weight(1f), hoehe = 48.dp, groesse = 16.sp) {
@@ -507,121 +573,56 @@ private fun BoxScope.RueckBand(text: String) {
     }
 }
 
-// ── Reiter „Joker“ (27.11.) ──────────────────────────────────────────────────
-// Joker = Songs, die an diesem Abend vielleicht gewünscht werden (vorher festgelegt, gehören zum
-// Gig). Statt 42 Songs im Archiv nur diese eine Seite. Tipp oder nach rechts wischen = kommt als
-// Nächstes (DANACH-Schild bzw. sofort bereit, der Song kommt ans Ende des Sets), nach links = ans
-// Ende. Schon gespielte oder eingeplante stehen grau da, nochmal nur nach Rückfrage.
-
-@Composable
-private fun JokerBereich(navi: Navi, setId: Long?) {
-    val b by App.ablage.stand.collectAsState()
-    val gig = b.gigVonSet(setId)
-    if (gig == null || setId == null) {
-        Column(Modifier.padding(18.dp)) {
-            T("Kein Gig gewählt.", titelStil(26.sp))
-            Abstand(8.dp)
-            T("Joker gehören zu einem Gig. Wähle ein Set, dann stehen hier die Joker seines Gigs.", textStil(17.sp))
-        }
-        return
-    }
-    val joker = b.jokerSongs(gig.id)
-    val imGig = b.schonImGig(setId)
-    Column(Modifier.fillMaxSize()) {
-        SeitenListe(
-            eintraege = joker, zeilenHoehe = 62.dp, modifier = Modifier.weight(1f), schluessel = "joker${gig.id}", oben = 4.dp,
-            fussHoehe = FUSS_HOEHE,
-            fuss = { s, n, _, zur, vor -> SeitenFuss(s, n, zur, vor, if (n > 1) "Seite ${s + 1}/$n" else null) },
-            leer = {
-                Column(Modifier.padding(18.dp)) {
-                    T("Noch keine Joker.", titelStil(26.sp))
-                    Abstand(6.dp)
-                    T("Joker sind Songs, die heute vielleicht gewünscht werden. Live holst du sie hier mit einem Tipp ins Set.", textStil(17.sp))
-                }
-            }
-        ) { _, s ->
-            key(s.id) {
-                val fund = imGig[s.id]
-                val wo = fund?.let { f -> f.firstOrNull { it.gespielt }?.let { "gespielt · ${it.setName}" } ?: "eingeplant · ${f.joinToString(", ") { it.setName }}" }
-                WischZeile(
-                    s.id, rechts = "ALS NÄCHSTES", links = "ANS ENDE",
-                    onRechts = { einplanen(navi, setId, s, rechts = true) }, onLinks = { einplanen(navi, setId, s, rechts = false) }
-                ) {
-                    ArchivZeile(s, waehlen = false, drin = false, schonIm = wo, onLang = { navi.zu(Seite.Editor(s.id)) }) {
-                        einplanen(navi, setId, s, rechts = true)
-                    }
-                }
-            }
-        }
-        TextKnopf(
-            if (joker.isEmpty()) "Joker festlegen" else "Joker bearbeiten",
-            Modifier.padding(start = 10.dp, end = 10.dp, top = 2.dp, bottom = 6.dp).fillMaxWidth(),
-            if (joker.isEmpty()) Art.VOLL else Art.DUENN, 44.dp, 16.sp
-        ) { navi.zu(Seite.Archiv(jokerGigId = gig.id)) }
-    }
-}
-
 // ── Reiter „Archiv“ ──────────────────────────────────────────────────────────
+
+// 18.12. (Jan: „Ich muss da schneller sein können“): offene Songs A–Z oben, „Heute gespielt“
+// gesammelt unten, Buchstabenleiste rechts, ein Filter. Mit Set: Tipp = kommt als Nächstes; steht
+// der Song nicht im Set, ist er ein Spontan-Song (das Set ändert sich nicht, danach steht er unter
+// „Heute gespielt“). Ohne Set: Tipp legt den Song bereit bzw. danach bereit.
+// Rechts an der Zeile steht, wo der Song heute steht: JETZT, DANACH oder sein Set (dann grau).
 
 @Composable
 private fun ArchivBereich(navi: Navi, setId: Long?) {
     val b by App.ablage.stand.collectAsState()
-    var tempo by rememberSaveable { mutableIntStateOf(0) }
-    // Kapo-Filter (21.11.): bleibt gewählt, auch wenn man kurz zum Set wechselt.
-    var kapo by HauptZustand::kapo
-    var nochNicht by HauptZustand::nochNicht
-    var sprung by remember { mutableStateOf(false) }
-    var zeige by remember { mutableStateOf<Zeige?>(null) }
-    val alle = b.songs.sortedBy { Normalizer.normalize(it.titel.lowercase(), Normalizer.Form.NFD) }.filter { (tempo == 0 || it.tempo == tempo) && passtKapo(it, kapo) }
-    // 27.11.: „noch nicht dran“ blendet aus, was im Gig schon gespielt oder eingeplant ist.
-    val filterAn = nochNicht && setId != null
-    val songs = if (filterAn) b.nochNichtDran(setId, alle) else alle
+    val z by App.buehne.zustand.collectAsState()
+    val frei by App.buehne.tagesbuch.frei.collectAsState()
+    val kapo = ArchivFilterZustand.kapo
+    val tempo = ArchivFilterZustand.tempo
+    val (offen, gespielt) = b.archivListe(setId, frei) { passtFilter(it) }
     val imGig = if (setId != null) b.schonImGig(setId) else emptyMap()
-    if (sprung) { Sprung(songs) { i -> if (i >= 0) zeige = Zeige(i); sprung = false }; return }
     Column(Modifier.fillMaxSize()) {
-        // 20.11. (Jan: "mehr Songs im Archiv ist gut"): schmalere Tempo-Leiste und kompakte Zeilen.
-        // 27.11.: rechts daneben der Schalter „noch nicht dran“ (nur mit Gig), kostet keine Zeile.
-        Row(Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.weight(1f)) {
-                Segmente(listOf("Alle", "Langsam", "Mittel", "Schnell"), tempo, hoehe = 30.dp, groesse = 15.sp) { tempo = it }
-            }
-            if (setId != null) NochNichtSchalter(nochNicht) { nochNicht = !nochNicht }
-        }
-        KapoLeiste(b.songs, kapo, Modifier.padding(start = 10.dp, end = 10.dp, top = 4.dp)) { kapo = it }
-        val merk = "hauptarchiv$tempo$kapo$filterAn"
-        SeitenListe(
-            eintraege = songs, zeilenHoehe = 47.dp, modifier = Modifier.weight(1f), schluessel = merk, zeige = zeige, oben = 2.dp,
-            fussHoehe = FUSS_HOEHE,
-            fuss = { s, n, pro, zur, vor ->
-                val erster = songs.getOrNull(SeitenGedaechtnis.seiten[merk] ?: (s * pro))
-                SeitenFuss(s, n, zur, vor, "${erster?.let { buchstabe(it.titel) } ?: "A"}–Z · Seite ${s + 1}/$n · springen", onMitte = { sprung = true })
-            },
-            leer = { T(if (b.songs.isEmpty()) "Noch keine Songs." else if (filterAn && alle.isNotEmpty()) "Alles schon im Gig. Oben „noch nicht dran“ ausschalten." else "Keine Songs mit diesem Filter.", titelStil(24.sp), Modifier.padding(18.dp)) }
-        ) { _, s ->
-            key(s.id) {
-                val fund = imGig[s.id]
-                val wo = fund?.let { f -> f.firstOrNull { it.gespielt }?.let { "gespielt · ${it.setName}" } ?: "eingeplant · ${f.joinToString(", ") { it.setName }}" }
-                WischZeile(
-                    s.id, rechts = if (setId != null) "ALS NÄCHSTES" else null, links = if (setId != null) "ANS ENDE" else null,
-                    onRechts = { if (setId != null) einplanen(navi, setId, s, rechts = true) },
-                    onLinks = { if (setId != null) einplanen(navi, setId, s, rechts = false) }
-                ) {
-                    // 21.11. (wie die Setliste): Tipp = für das Set auswählen, lang drücken = Bearbeiten.
-                    ArchivZeile(s, waehlen = false, drin = false, schonIm = wo, kompakt = true, onLang = { navi.zu(Seite.Editor(s.id)) }) {
-                        if (setId != null) einplanen(navi, setId, s, rechts = true) else navi.zu(Seite.Editor(s.id))
-                    }
+        ArchivFilter(b.songs, Modifier.padding(start = 10.dp, end = 10.dp, top = 5.dp))
+        ArchivListe(
+            posten = archivPosten(offen, gespielt), merk = "hauptarchiv${setId ?: 0}$kapo$tempo", modifier = Modifier.weight(1f).padding(top = 3.dp),
+            schild = { s ->
+                val f = imGig[s.id]?.firstOrNull()
+                when {
+                    s.id == z.songId && !z.probe -> Schild(if (z.spielt) "JETZT" else "BEREIT", true)
+                    z.danach?.songId == s.id -> Schild("DANACH", true)
+                    f != null -> Schild(f.setName, false)
+                    else -> null
                 }
-            }
+            },
+            leer = { T(if (b.songs.isEmpty()) "Noch keine Songs." else "Keine Songs mit diesem Filter.", titelStil(24.sp), Modifier.padding(18.dp)) },
+            fussHoehe = FUSS_HOEHE,
+            fuss = { s, n, zur, vor -> SeitenFuss(s, n, zur, vor, if (n > 1) "Seite ${s + 1} von $n" else null) },
+            // Grau: steht schon in einem Set des Gigs (Jan 18.12.: „dann will ich, dass die ausgegraut werden“).
+            // Was gerade dran ist oder danach kommt, bleibt schwarz.
+            blass = { s -> imGig.containsKey(s.id) && s.id != z.songId && z.danach?.songId != s.id },
+            onLang = { s -> navi.zu(Seite.Editor(s.id)) }
+        ) { s ->
+            // Ein Tipp, kein Wischen, kein Band über der Liste: Das Ergebnis steht sofort am Song.
+            if (setId != null) einplanen(navi, setId, s, rechts = true, still = true) else App.buehne.frei(s.id)
         }
     }
 }
 
 // ── Seitenfuß: schmal, damit möglichst viele Songs Platz haben ───────────────
 
-private val FUSS_HOEHE = 26.dp
+internal val FUSS_HOEHE = 26.dp
 
 @Composable
-private fun SeitenFuss(seite: Int, seiten: Int, zurueck: () -> Unit, vor: () -> Unit, text: String?, onMitte: (() -> Unit)? = null) {
+internal fun SeitenFuss(seite: Int, seiten: Int, zurueck: () -> Unit, vor: () -> Unit, text: String?, onMitte: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().height(FUSS_HOEHE).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         val links = seite > 0
         val rechts = seite < seiten - 1
@@ -652,10 +653,15 @@ private fun PlayerLeiste(navi: Navi) {
     val pause = z.pause
     val platz = set?.eintraege?.indexOfFirst { it.songId == song?.id }?.takeIf { it >= 0 }?.let { "${it + 1} / ${set.eintraege.size}" }
     val folgeSet = b.set(z.setDanach)
+    // 18.12.: ohne Set kommt nur, was Jan im Archiv angetippt hat.
+    val ohneSet = z.setId == null && !z.probe
+    val ohneSetDanach = z.setDanach == OHNE_SET
     val danach = when {
         song == null -> null
-        folgeSet != null -> b.song(folgeSet.ersterOffener()?.songId)
-        else -> b.song(set?.let { s -> s.naechster(song.id, z.danachIn(s.id)) }?.songId)
+        ohneSet -> b.song(z.danachIn(null))
+        ohneSetDanach -> b.song(z.danach?.takeIf { it.setId == null }?.songId)
+        folgeSet != null -> b.song(folgeSet.kommtNach(null, z.danachIn(folgeSet.id)))
+        else -> b.song(set?.kommtNach(song.id, z.danachIn(set.id)))
     }
 
     // 21.11. wie die alte App: oben der jetzige Song groß mit seiner Zeit, darunter "Danach: …".
@@ -670,7 +676,9 @@ private fun PlayerLeiste(navi: Navi) {
         Row(Modifier.fillMaxWidth().height(19.dp), verticalAlignment = Alignment.CenterVertically) {
             val wort = when {
                 song == null -> "Nichts bereit"
-                pause != null -> "${pause.art} · gleich${platz?.let { " $it" } ?: ""}"
+                // 18.12. (Jan): in der Pause klar sagen, ob sie von selbst weitergeht.
+                pause != null && pause.art == "Pause wartet" -> "Pause wartet, bis du wählst"
+                pause != null -> "${pause.art} · startet von selbst"
                 z.probe -> "Probe"
                 else -> (if (z.spielt) "Läuft" else if (angefangen) "Angehalten" else "Bereit") + (platz?.let { " · $it" } ?: "")
             }
@@ -678,20 +686,21 @@ private fun PlayerLeiste(navi: Navi) {
             // alles andere als weißes Schild daneben, damit es vor dem Start auffällt. Der Zustand
             // (Bereit/Läuft) bleibt immer stehen (am Gerät gesehen: das Schild hatte ihn verdrängt).
             val ton by App.buehne.ausgang.collectAsState()
-            if (song != null && ton.art != TonAusgang.Art.USB) {
+            // 18.12.: In der Pause nur der Zustand („startet von selbst“ wurde am Gerät abgeschnitten).
+            if (song != null && pause == null && ton.art != TonAusgang.Art.USB) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Etikett(wort, Modifier.weight(1f, fill = false), Weiss)
                     Box(Modifier.clip(RoundedCornerShape(5.dp)).background(Weiss).padding(horizontal = 5.dp).semantics { contentDescription = ton.text }) {
                         T(ton.kurz, textStil(13.sp, Schwarz, FontWeight.Bold).knapp(), zeilen = 1, ueberlauf = TextOverflow.Visible)
                     }
                 }
-            } else Etikett(if (song != null) "$wort · USB" else wort, Modifier.weight(1f), Weiss)
+            } else Etikett(if (song != null && pause == null) "$wort · USB" else wort, Modifier.weight(1f), Weiss)
             if (song != null) Etikett(listOf(if (song.kapo > 0) "Kapo ${song.kapo}" else "ohne Kapo", song.tonart.trim()).filter { it.isNotBlank() }.joinToString(" · "), farbe = Weiss)
         }
         // Zeile 2: der jetzige Song groß, rechts seine Restzeit (bzw. Länge, in der Pause der Countdown).
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f)) {
-                val ohneSong = when { z.setDurch != null -> "Set zu Ende"; set != null && set.eintraege.isNotEmpty() && set.eintraege.none { !it.gespielt } -> "Alle Songs gespielt"; set != null -> "Set ist leer"; else -> "Set wählen" }
+                val ohneSong = when { z.setDurch != null -> "Set zu Ende"; set != null && set.eintraege.isNotEmpty() && set.eintraege.none { !it.gespielt } -> "Alle Songs gespielt"; set != null -> "Set ist leer"; else -> "Song im Archiv wählen" }
                 PassenderTitel(song?.titel ?: ohneSong, { titelStil(it, Weiss).knapp() }, 26)
             }
             if (song != null && pause != null) T(zeit(pause.restSek * 1000L), zeitStil(34.sp), zeilen = 1)
@@ -702,7 +711,9 @@ private fun PlayerLeiste(navi: Navi) {
             if (song != null) {
                 Etikett("Danach", farbe = Weiss)
                 val text = when {
+                    danach == null && (ohneSet || ohneSetDanach) -> "Tipp im Archiv wählt"
                     danach == null -> "Set-Ende"
+                    ohneSetDanach -> "Ohne Set: ${danach.titel}"
                     folgeSet != null -> "${folgeSet.name}: ${danach.titel}"
                     else -> danach.titel
                 } + (danach?.let { if (it.kapo > 0) " · Kapo ${it.kapo}" else " · ohne Kapo" } ?: "")
@@ -713,10 +724,20 @@ private fun PlayerLeiste(navi: Navi) {
         // Immer dieselben drei Knöpfe: Text · Play/Pause · Stopp. In der Pause zwischen zwei Songs
         // startet Play sofort und Stopp hält die Automatik an.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val textDa = song?.lyrics?.isNotBlank() == true && pause == null
-            LeistenKnopf(Modifier.weight(1f), beschreibung = "Text zeigen", aktiv = textDa, onClick = { navi.zurBuehne() }) { f ->
-                Symbol(Sym.ZEILEN, f, 20.dp)
-                T(if (song != null && song.lyrics.isBlank()) "Kein Text" else "Text", textStil(15.sp, f, FontWeight.Bold), zeilen = 1)
+            // 18.12. (Jan: „aus dem Automodus schnell herauskommen, für eine Ansage oder was anderes“):
+            // In der Pause wird der linke Knopf zu „Anderer Song“ (Archiv, der Countdown wartet).
+            // Rechts „Anhalten“ hält die Automatik an, der nächste Song bleibt bereit.
+            if (pause != null) {
+                LeistenKnopf(Modifier.weight(1f), beschreibung = "Anderer Song", onClick = { HauptZustand.reiter = REITER_ARCHIV; App.buehne.pauseHalten(true); navi.zurSetliste() }) { f ->
+                    T("Anderer", textStil(15.sp, f, FontWeight.Bold), zeilen = 1)
+                    T("Song", textStil(15.sp, f, FontWeight.Bold), zeilen = 1)
+                }
+            } else {
+                val textDa = song?.lyrics?.isNotBlank() == true
+                LeistenKnopf(Modifier.weight(1f), beschreibung = "Text zeigen", aktiv = textDa, onClick = { navi.zurBuehne() }) { f ->
+                    Symbol(Sym.ZEILEN, f, 20.dp)
+                    T(if (song != null && song.lyrics.isBlank()) "Kein Text" else "Text", textStil(15.sp, f, FontWeight.Bold), zeilen = 1)
+                }
             }
             val spielbar = pause != null || song != null || set?.eintraege?.any { !it.gespielt } == true
             LeistenKnopf(Modifier.weight(1.5f), voll = true, aktiv = spielbar,
