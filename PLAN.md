@@ -1140,4 +1140,6 @@ Zeilenzeiten neu, die Teil-Zeiten (`marken`) aber alt. `Abgleich.textUndTeile` h
   vorläufig oder gibt es keine, gelten die vom Laptop für den ganzen Song. Bleibt etwas Getipptes stehen, gilt der
   Song nicht mehr als vorläufig (sonst überschriebe das nächste Senden die getippten Zeiten).
 - [x] R2 109 App- + 36 Werkstatt-Tests grün (6 neue, 4 davon scheitern mit der alten Regel).
-- [ ] R3 Fassung 25 installieren (Jans Ja) UND Werkstatt `installDist`: Die Regel steckt in beiden Programmen.
+- [x] R3 Fassung 25 installiert (26.12. 00:48, Jans Ja) und Werkstatt `installDist`: Die Regel steckt in beiden
+  Programmen. Daten danach gleich. Rückweg `.geraet/fassung24-2026-12-26.apk`.
+- [ ] R4 Beim nächsten Einmessen eines Songs mit Netz-Zeiten `marken` auf dem Mudita gegenprüfen (erstes echtes Senden).
