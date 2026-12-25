@@ -318,6 +318,36 @@ class WerkstattTest {
         } finally { ordner.deleteRecursively() }
     }
 
+    /** 26.12.: Neu berechnete Zeiten kommen an, wenn auf dem Kompakt nur vorläufige stehen; getippte bleiben. */
+    @Test fun neueZeitenErsetzenNurVorlaeufige() {
+        val text = "[Strophe 1]\na\nb\n\n[Refrain]\nc\nd"
+        val alt = "0:9820,1:44350"
+        val neu = "0:13680:13680|18262,1:48000:48000|50000"
+        val geraet = Bestand(listOf(
+            Song(1, "Netz", pfad = "x", lyrics = text, marken = alt, markenVorlaeufig = true),
+            Song(2, "Getippt", pfad = "y", lyrics = text, marken = alt)
+        ), naechsteId = 3)
+        val ordner = java.nio.file.Files.createTempDirectory("werkstatt-test").toFile()
+        try {
+            val arbeit = Arbeit(ordner)
+            arbeit.vomGeraet(BestandJson.alsJson(geraet).toString())
+            for (id in listOf(1L, 2L)) arbeit.aendern(id) { it.copy(marken = neu, markenVorlaeufig = true) }
+            // Vor dem Senden holt die Werkstatt frisch: Dabei darf die neue Messung nicht verloren gehen.
+            arbeit.vomGeraet(BestandJson.alsJson(geraet).toString())
+            assertEquals(neu, arbeit.bestand.song(1)!!.marken)
+            assertEquals(setOf(1L), arbeit.geaendert.toSet())
+
+            val (dort, titel) = Abgleich.eingang(geraet, BestandJson.eingangAus(JSONObject(arbeit.zumSenden())))
+            assertEquals(listOf("Netz"), titel)
+            assertEquals(neu, dort.song(1)!!.marken)
+            assertTrue(dort.song(1)!!.markenVorlaeufig)
+            assertEquals(geraet.song(2), dort.song(2))
+
+            arbeit.vomGeraet(BestandJson.alsJson(dort).toString())
+            assertTrue(arbeit.geaendert.isEmpty())
+        } finally { ordner.deleteRecursively() }
+    }
+
     /** Holen, bevor der Kompakt übernommen hat: Die Laptop-Änderung bleibt offen und erhalten. */
     @Test fun holenVorDerUebernahme() {
         val geraet = Bestand(listOf(Song(1, "Eins", pfad = "x", lyrics = "[Strophe 1]\na")), naechsteId = 2)

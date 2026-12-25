@@ -1131,3 +1131,13 @@ Joker nie benutzt. Zwei verschiedene Archive (Reiter und eigene Seite) mit ander
 - [ ] Q9 `sh werkzeug/testlauf.sh neu` (kurzer Ablauf nur für Fassung 24) am Gerät, Fotos ansehen.
 - [ ] Q10 Jan probiert live. Offen: Werkstatt `installDist` (wenn Jans Werkstatt zu ist); der alte `ablauf` kennt
   noch Joker und die 8-s-Testsongs (neu schreiben oder kürzen).
+
+## Arbeitsliste R – Fassung 25 (26.12., Jan: „Ja, ändern“)
+
+Anlass: Kiss und Ich fühl mich Disco wurden neu eingemessen, nach „Abgleichen“ standen auf dem Mudita Text und
+Zeilenzeiten neu, die Teil-Zeiten (`marken`) aber alt. `Abgleich.textUndTeile` hielt die Netz-Zeiten für getippt.
+- [x] R1 Vorrang haben nur Zeiten, die Jan getippt oder mit „Passt so“ bestätigt hat. Sind die auf dem Mudita nur
+  vorläufig oder gibt es keine, gelten die vom Laptop für den ganzen Song. Bleibt etwas Getipptes stehen, gilt der
+  Song nicht mehr als vorläufig (sonst überschriebe das nächste Senden die getippten Zeiten).
+- [x] R2 109 App- + 36 Werkstatt-Tests grün (6 neue, 4 davon scheitern mit der alten Regel).
+- [ ] R3 Fassung 25 installieren (Jans Ja) UND Werkstatt `installDist`: Die Regel steckt in beiden Programmen.

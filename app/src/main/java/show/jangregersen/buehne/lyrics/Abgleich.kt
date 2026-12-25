@@ -36,6 +36,10 @@ object Abgleich {
      * Zeitmarken des Originals und die Reihenfolge der Teile vom Laptop; die getippten Zeiten vom
      * Kompakt, soweit Teil und Text dort noch dieselben sind. Alles andere (Titel, Ansagen, Mixer …)
      * bleibt, wie es auf dem Kompakt ist.
+     *
+     * Seit 26.12.: Vorrang haben nur Zeiten, die Jan getippt oder mit "Passt so" bestätigt hat. Sind
+     * die Zeiten auf dem Kompakt nur vorläufig (aus dem Original) oder gibt es keine, gelten die vom
+     * Laptop für den ganzen Song. Vorher blieben alte Netz-Zeiten stehen, obwohl neue kamen.
      */
     fun textUndTeile(geraet: Song, laptop: Song): Song {
         val abG = Abschnitte.zerlegen(geraet.lyrics)
@@ -46,9 +50,14 @@ object Abgleich {
             (x.abschnitt == Ablauf.INSTRUMENTAL || abG.getOrNull(x.abschnitt)?.zeilen == abL.getOrNull(y.abschnitt)?.zeilen)
         var gleich = 0
         while (gleich < minOf(g.size, l.size) && gleicherText(g[gleich], l[gleich])) gleich++
-        // Bis hierher sind Teil und Text gleich: Jans getippte Zeiten gelten weiter. Dahinter gilt der Laptop.
-        val neu = l.mapIndexed { i, t -> if (i < gleich && g[i].eingemessen) g[i] else t }
-        val unveraendert = gleich == l.size && gleich == g.size
+        // Auf dem Kompakt ist nichts von Jan getippt, der Laptop hat Zeiten: Sie gelten für den ganzen Song.
+        val laptopZeiten = Ablauf.hatZeiten(l) && (geraet.markenVorlaeufig || !Ablauf.hatZeiten(g))
+        // Sonst: Bis [gleich] sind Teil und Text gleich, die Zeiten vom Kompakt gelten weiter. Dahinter gilt der Laptop.
+        val neu = if (laptopZeiten) l else l.mapIndexed { i, t -> if (i < gleich && g[i].eingemessen) g[i] else t }
+        val unveraendert = !laptopZeiten && gleich == l.size && gleich == g.size
+        // Bleibt etwas vom Kompakt stehen, entscheidet er, ob es getippt ist. Sonst hielte das nächste
+        // Senden Jans getippte Zeiten für vorläufig und überschriebe sie.
+        val vomKompakt = !laptopZeiten && Ablauf.hatZeiten(g.take(gleich))
         return geraet.copy(
             // Tonart und Kapo kommen seit B22 auch vom Laptop (Tabelle "Songdaten").
             // Titel und BPM ebenso (B12, Songdaten am Laptop).
@@ -63,7 +72,7 @@ object Abgleich {
             originalMs = laptop.originalMs,
             interpret = geraet.interpret.ifBlank { laptop.interpret },
             marken = if (unveraendert) geraet.marken else Ablauf.schreiben(neu),
-            markenVorlaeufig = if (unveraendert) geraet.markenVorlaeufig else laptop.markenVorlaeufig && Ablauf.hatZeiten(neu)
+            markenVorlaeufig = if (unveraendert || vomKompakt) geraet.markenVorlaeufig else laptop.markenVorlaeufig && Ablauf.hatZeiten(neu)
         )
     }
 

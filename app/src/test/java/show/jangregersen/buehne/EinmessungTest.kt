@@ -338,6 +338,50 @@ class AbgleichTest {
         assertTrue(r.markenVorlaeufig)
     }
 
+    // 26.12.: Kiss und Ich fühl mich Disco behielten nach dem Senden die alten Netz-Zeiten.
+    private val ausDemNetz = listOf(Teil(0, 5_000), Teil(1, 14_000), Teil(2, 24_000))
+    private val neuGemessen = listOf(Teil(0, 9_000, listOf(9_000L, 11_000L)), Teil(1, 18_000, listOf(18_000L, 20_000L)), Teil(2))
+
+    @Test fun neueZeitenVomLaptopErsetzenVorlaeufige() {
+        val laptop = song(text, neuGemessen, vorl = true)
+        val r = A.textUndTeile(song(text, ausDemNetz, vorl = true), laptop)
+        // Auch der Teil ohne neue Zeit behält nicht die alte, sonst stünden zwei Messungen durcheinander.
+        assertEquals(neuGemessen, Ablauf.lesen(r.marken))
+        assertTrue(r.markenVorlaeufig)
+        // Nochmal senden ändert nichts mehr.
+        assertEquals(r, A.textUndTeile(r, laptop))
+    }
+
+    @Test fun neueZeitenVomLaptopGeltenAuchBeiGleichemTextOhneZeiten() {
+        val r = A.textUndTeile(song(text, null), song(text, neuGemessen, vorl = true))
+        assertEquals(neuGemessen, Ablauf.lesen(r.marken))
+        assertTrue(r.markenVorlaeufig)
+    }
+
+    @Test fun getippteZeitenBleibenGegenNeueVomLaptop() {
+        val geraet = song(text, getippt)
+        assertEquals(geraet, A.textUndTeile(geraet, song(text, neuGemessen, vorl = true)))
+        // Auch halb getippt: Der Laptop füllt nichts dazwischen.
+        val halb = song(text, listOf(getippt[0], Teil(1), Teil(2)))
+        assertEquals(halb, A.textUndTeile(halb, song(text, neuGemessen, vorl = true)))
+    }
+
+    @Test fun vorlaeufigeZeitenBleibenWennDerLaptopKeineHat() {
+        val geraet = song(text, ausDemNetz, vorl = true)
+        assertEquals(geraet, A.textUndTeile(geraet, song(text, Ablauf.standard(3))))
+    }
+
+    @Test fun getippteZeitenGeltenNachTeilweiseNeuemTextNichtAlsVorlaeufig() {
+        // Strophe 1 ist getippt, ab dem Refrain kommt neuer Text mit berechneten Zeiten.
+        val neuerText = text.replace("\nc\nd", "\nc\nd\nd2")
+        val laptop = song(neuerText, ausDemNetz, vorl = true)
+        val r = A.textUndTeile(song(text, getippt), laptop)
+        assertEquals(listOf(getippt[0], ausDemNetz[1], ausDemNetz[2]), Ablauf.lesen(r.marken))
+        assertFalse(r.markenVorlaeufig)
+        // Das zweite Senden überschreibt Strophe 1 deshalb nicht.
+        assertEquals(r, A.textUndTeile(r, laptop))
+    }
+
     @Test fun teilOhneGesangBekommtEigenenNamen() {
         // B8: Platz 1 ist Instrumental mit Zeit. Er soll "Intro" heißen.
         val l = listOf(Teil(Ablauf.INSTRUMENTAL, 1_000), Teil(0, 9_000), Teil(1, 20_000), Teil(2, 30_000))
