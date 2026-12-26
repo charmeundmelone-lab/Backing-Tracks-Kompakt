@@ -1,10 +1,16 @@
 package show.jangregersen.buehne.audio
 
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +22,12 @@ import java.io.File
  * bzw. eine Pause läuft (auch bei dunklem Bildschirm). Wird sie von außen verstellt, geht sie
  * sofort zurück auf voll. Verlässt Jan die App, gilt wieder die Lautstärke von vorher (sonst
  * wären z. B. Kopfhörer in anderen Apps plötzlich auf voll).
+ *
+ * 26.12. (Jan: „wenn ich schließe, dann bleibt die Lautstärke immer voll aufgerissen“): Bisher hielt
+ * die App sie nach dem letzten Song noch 15 min fest, auch auf dem Startbildschirm, und jede leiser-
+ * Taste wurde zurückgestellt. Jetzt lässt sie beim Verlassen sofort los, wenn nichts läuft; nur bei
+ * gesperrtem Bildschirm (Set-Pause) hält sie weiter. Die alte Stufe steht pro Ausgang in einer Datei
+ * ([LautstaerkeMerker]) und übersteht damit auch ein hartes Ende.
  *
  * Gehörschutz-Sperre (14.11., Jan am Gig: nach der Android-Frage "über den Schwellenwert?" kam kein
  * Ton mehr): Android lässt Kopfhörer/USB-Adapter erst nach einem OK im System-Fenster über eine
@@ -32,39 +44,71 @@ import java.io.File
 object VolleLautstaerke {
     private const val GEAENDERT = "android.media.VOLUME_CHANGED_ACTION"
     private const val STROM = "android.media.EXTRA_VOLUME_STREAM_TYPE"
+    private const val MERKER = "lautstaerke-vorher.txt"
 
     private var ctx: Context? = null
-    private var laeuft: () -> Boolean = { false }
+    private var spielt: () -> Boolean = { false }
+    private var showLaeuft: () -> Boolean = { false }
     private var sichtbar = false
-    /** Lautstärke, bevor die App sie hochgestellt hat (null = App hält sie gerade nicht fest). */
-    private var vorher: Int? = null
+    /** Jan hat TrikTrak verlassen (nicht nur den Bildschirm gesperrt). Gilt, bis es wieder zu sehen ist. */
+    private var verlassen = false
+    /** Lautstärke pro Ausgang, bevor die App sie hochgestellt hat. */
+    private var merker: LautstaerkeMerker? = null
+    private val haupt = Handler(Looper.getMainLooper())
 
     private val _gedrosselt = MutableStateFlow(false)
     /** true = App hält die Lautstärke, kommt aber nicht auf voll (Gehörschutz-Sperre). */
     val gedrosselt: StateFlow<Boolean> = _gedrosselt
 
-    fun einrichten(app: Context, laeuft: () -> Boolean) {
-        ctx = app.applicationContext
-        this.laeuft = laeuft
+    /** [spielt] = Song oder Pause läuft; [showLaeuft] = dazu die Zeit danach (Set-Pause, [Buehne.showLaeuft]). */
+    fun einrichten(app: Context, spielt: () -> Boolean, showLaeuft: () -> Boolean) {
+        val c = app.applicationContext
+        ctx = c
+        this.spielt = spielt
+        this.showLaeuft = showLaeuft
+        merker = LautstaerkeMerker(File(c.filesDir, MERKER))
         val empfaenger = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
-                if (i.getIntExtra(STROM, AudioManager.STREAM_MUSIC) == AudioManager.STREAM_MUSIC) pruefen()
+                // Entsperrt: Kommt TrikTrak dabei nicht nach vorn, hat Jan es verlassen.
+                if (i.action == Intent.ACTION_USER_PRESENT) gleichPruefen()
+                else if (i.getIntExtra(STROM, AudioManager.STREAM_MUSIC) == AudioManager.STREAM_MUSIC) pruefen()
             }
         }
-        ContextCompat.registerReceiver(app.applicationContext, empfaenger, IntentFilter(GEAENDERT), ContextCompat.RECEIVER_NOT_EXPORTED)
+        val filter = IntentFilter(GEAENDERT).apply { addAction(Intent.ACTION_USER_PRESENT) }
+        ContextCompat.registerReceiver(c, empfaenger, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        // Kopfhörer oder USB dran/ab: Der neue Ausgang hat seine eigene Stufe.
+        (c.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.registerAudioDeviceCallback(object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(neu: Array<out AudioDeviceInfo>) = gleichPruefen()
+            override fun onAudioDevicesRemoved(weg: Array<out AudioDeviceInfo>) = gleichPruefen()
+        }, haupt)
     }
 
+    /** Mit etwas Abstand prüfen: Android leitet den Ton um bzw. holt TrikTrak nach vorn. */
+    private fun gleichPruefen() { haupt.postDelayed({ pruefen() }, 1500) }
+
     /** Die App ist zu sehen (true) oder nicht mehr (false). */
-    fun sichtbar(an: Boolean) { sichtbar = an; pruefen() }
+    fun sichtbar(an: Boolean) {
+        sichtbar = an
+        if (an) verlassen = false
+        pruefen()
+    }
+
+    /** Bildschirm aus oder gesperrt: TrikTrak ist dann nicht zu sehen, aber auch nicht verlassen. */
+    private fun gesperrt(c: Context): Boolean =
+        (c.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isInteractive == false ||
+            (c.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
 
     /** Stellt voll ein oder gibt die alte Lautstärke zurück. Antwort: Steht sie jetzt, wie sie soll? */
     fun pruefen(): Boolean {
         val c = ctx ?: return true
-        val halten = sichtbar || laeuft()
+        if (!sichtbar && !gesperrt(c)) verlassen = true
+        val halten = LautstaerkeMerker.halten(sichtbar, spielt(), showLaeuft(), verlassen)
+        // „Bitte nicht stören“ bleibt wie bisher auch nach dem Verlassen bis zum Ende der Show an.
+        val ruhe = sichtbar || spielt() || showLaeuft()
         val testLeise = File(c.filesDir, "test-leise").exists()
         // Testläufe (test-leise) schalten "Bitte nicht stören" nie ein (27.11.): Das Testskript beendet
         // die App am Ende hart, dann blieb die Ruhe an, und Anrufe kamen stumm an.
-        if (halten && !testLeise) ShowRuhe.an(c) else ShowRuhe.aus(c)
+        if (ruhe && !testLeise) ShowRuhe.an(c) else ShowRuhe.aus(c)
         if (testLeise) {
             _gedrosselt.value = halten && File(c.filesDir, "test-gedrosselt").exists()
             return true
@@ -72,16 +116,16 @@ object VolleLautstaerke {
         val am = c.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return true
         val voll = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val jetzt = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val ausgang = TonAusgang.bestimmen(c, Stille.geroutet).art.name
         if (halten) {
-            if (vorher == null) vorher = jetzt
+            merker?.merken(ausgang, jetzt, voll)
             if (jetzt < voll) runCatching { am.setStreamVolume(AudioManager.STREAM_MUSIC, voll, 0) }
             val ok = am.getStreamVolume(AudioManager.STREAM_MUSIC) >= voll
             _gedrosselt.value = !ok
             return ok
         }
         _gedrosselt.value = false
-        vorher?.let { v -> if (v != jetzt) runCatching { am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0) } }
-        vorher = null
+        merker?.zurueck(ausgang, jetzt, voll)?.let { v -> runCatching { am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0) } }
         return true
     }
 

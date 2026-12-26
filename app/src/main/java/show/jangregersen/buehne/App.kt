@@ -14,8 +14,10 @@ class App : Application() {
         ablage = Ablage(this)
         buehne = Buehne(this, ablage)
         // Volle Medienlautstärke, solange die App offen ist oder etwas läuft (Jans Wunsch, 13.11.).
-        // Seit 21.11. auch, solange die Show läuft (Set-Pause mit gesperrtem Bildschirm).
-        show.jangregersen.buehne.audio.VolleLautstaerke.einrichten(this) { buehne.showLaeuft.value || buehne.zustand.value.let { it.spielt || it.pause != null } }
+        // Seit 21.11. auch, solange die Show läuft (Set-Pause mit gesperrtem Bildschirm). Seit 26.12. nicht
+        // mehr, wenn Jan TrikTrak verlassen hat und nichts läuft.
+        show.jangregersen.buehne.audio.VolleLautstaerke.einrichten(this,
+            spielt = { buehne.zustand.value.let { it.spielt || it.pause != null } }, showLaeuft = { buehne.showLaeuft.value })
         kotlinx.coroutines.MainScope().launch { buehne.zustand.collect { show.jangregersen.buehne.audio.VolleLautstaerke.pruefen() } }
         kotlinx.coroutines.MainScope().launch { buehne.showLaeuft.collect { show.jangregersen.buehne.audio.VolleLautstaerke.pruefen() } }
     }

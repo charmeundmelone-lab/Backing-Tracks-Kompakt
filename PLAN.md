@@ -1143,3 +1143,12 @@ Zeilenzeiten neu, die Teil-Zeiten (`marken`) aber alt. `Abgleich.textUndTeile` h
 - [x] R3 Fassung 25 installiert (26.12. 00:48, Jans Ja) und Werkstatt `installDist`: Die Regel steckt in beiden
   Programmen. Daten danach gleich. Rückweg `.geraet/fassung24-2026-12-26.apk`.
 - [ ] R4 Beim nächsten Einmessen eines Songs mit Netz-Zeiten `marken` auf dem Mudita gegenprüfen (erstes echtes Senden).
+
+## Arbeitsliste S – Fassung 26 (26.12., Jan: „installiere bitte sofort auf mudita“)
+
+Anlass: Lautstärke blieb nach dem Schließen auf voll, die leiser-Taste wurde zurückgestellt (15 min Show-Nachlauf).
+- [x] S1 Beim Verlassen (Home, andere App) sofort zurück auf die alte Stufe, wenn kein Song und keine Pause läuft.
+  Bildschirm gesperrt in der Set-Pause: bleibt voll.
+- [x] S2 Alte Stufe pro Ausgang in einer Datei, damit sie ein hartes Ende übersteht. 10 neue Tests, 119 App-Tests grün.
+- [x] S3 Fassung 26 installiert (26.12. ~02:10), Daten danach gleich. Rückweg `.geraet/fassung25-2026-12-26.apk`.
+- [ ] S4 Jans Test am Mudita. Die Stufe steht einmalig noch auf 15 (die alte war schon verloren), Jan stellt sie einmal selbst ein.
