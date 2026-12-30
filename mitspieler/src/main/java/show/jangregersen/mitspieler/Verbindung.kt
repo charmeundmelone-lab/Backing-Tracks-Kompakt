@@ -10,6 +10,7 @@ import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.io.BufferedReader
 import java.io.File
 import java.net.Inet4Address
@@ -34,6 +35,8 @@ class Verbindung(app: Context) {
         val verbunden: Boolean = false,
         /** Das Handy hängt in keinem WLAN und macht auch keins auf. */
         val ohneWlan: Boolean = false,
+        /** Hier eingetragene Tonarten, die TrikTrak noch nicht bestätigt hat. */
+        val offen: Map<Long, Wunsch> = emptyMap(),
     )
 
     private val _bild = MutableStateFlow(Bild())
@@ -42,6 +45,9 @@ class Verbindung(app: Context) {
     private val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private val adressDatei = File(app.filesDir, "triktrak-adresse.txt")
     private val listenDatei = File(app.filesDir, "letzte-liste.json")
+    /** Eingetragene Tonarten überstehen auch das Schließen der App, bis der Mudita sie hat. */
+    private val offenDatei = File(app.filesDir, "offene-tonarten.txt")
+    private val offene = Offene()
     /** Nur für Tests: feste Adresse „host:port“ statt Suche. */
     private val feste = File(app.filesDir, "test-adresse.txt")
     @Volatile private var aktiv = false
@@ -52,17 +58,34 @@ class Verbindung(app: Context) {
         // Die letzte Setliste ist sofort da, auch ohne Verbindung (Vorbereiten zu Hause).
         runCatching { MeldungJson.lesen(listenDatei.readText()) as? Liste }.getOrNull()
             ?.let { _bild.value = Bild(liste = it) }
+        runCatching { offenDatei.readLines().mapNotNull(Wunsch::lesen) }.getOrNull()?.let(offene::laden)
+        _bild.value = _bild.value.copy(offen = offene.alle())
+    }
+
+    /** Merkt sich die Tonart und gibt sie weiter, sobald der Mudita da ist (meist sofort). */
+    fun eintragen(songId: Long, tonart: String) {
+        val lied = _bild.value.liste.archiv.firstOrNull { it.id == songId } ?: return
+        offene.eintragen(lied, tonart.trim().take(Wunsch.MAX_TONART))
+        offenGeaendert()
+    }
+
+    private fun offenGeaendert() {
+        val alle = offene.alle()
+        _bild.update { it.copy(offen = alle) }
+        runCatching { if (alle.isEmpty()) offenDatei.delete() else offenDatei.writeText(alle.values.joinToString("\n") { it.zeile() }) }
+            .onFailure { Log.w(TAG, "Merken: ${it.message}") }
     }
 
     fun an() {
         if (aktiv) return
         aktiv = true
+        vergeblich = 0
         faden = thread(name = "TrikTrak-Verbindung", isDaemon = true) {
             while (aktiv && Thread.currentThread() === faden) {
                 val gefunden = runCatching { suchen() }.onFailure { Log.w(TAG, "Suche: ${it.message}") }.getOrNull()
                 if (gefunden != null) runCatching { zuhoeren(gefunden) }.onFailure { Log.i(TAG, "Getrennt: ${it.message}") }
                 offen = null
-                _bild.value = _bild.value.copy(verbunden = false)
+                _bild.update { it.copy(verbunden = false) }
                 try { Thread.sleep(if (gefunden != null) 300 else 1500) } catch (_: InterruptedException) { }
             }
         }
@@ -102,15 +125,22 @@ class Verbindung(app: Context) {
         feste.takeIf { it.exists() }?.readText()?.trim()?.split(":")?.takeIf { it.size == 2 }
             ?.let { (h, p) -> return klopfen(h, p.toInt(), null, 1500) }
         val beine = beine()
-        _bild.value = _bild.value.copy(ohneWlan = beine.isEmpty())
+        _bild.update { it.copy(ohneWlan = beine.isEmpty()) }
         if (beine.isEmpty()) return null
         // Meist sitzt der Mudita dort, wo er beim letzten Mal saß.
         val letzte = runCatching { adressDatei.readText().trim() }.getOrDefault("")
         for (b in beine) if (Suche.gleichesNetz(b.eigene.hostAddress.orEmpty(), letzte))
             klopfen(letzte, Funk.PORT, b.netz, 700)?.let { return it }
-        for (b in beine) rundfrage(b)?.let { return it }
+        // Alle Plätze abfragen kostet Strom: die ersten Male sofort, danach nur noch alle 15 Sekunden.
+        val jetzt = SystemClock.elapsedRealtime()
+        if (vergeblich >= 4 && jetzt - letzteRundfrage < 15_000) return null
+        letzteRundfrage = jetzt
+        for (b in beine) rundfrage(b)?.let { vergeblich = 0; return it }
+        vergeblich++
         return null
     }
+    private var vergeblich = 0
+    private var letzteRundfrage = 0L
 
     /** Klopft bei allen 254 Plätzen des Netzes an, viele gleichzeitig. Dauert wenige Sekunden. */
     private fun rundfrage(b: Bein): Socket? {
@@ -155,14 +185,16 @@ class Verbindung(app: Context) {
             while (aktiv) {
                 val zeile = rein.readLine() ?: return
                 val da = SystemClock.elapsedRealtime()
-                raus.write((Funk.OK + "\n").toByteArray()); raus.flush()
                 when (val m = MeldungJson.lesen(zeile)) {
                     is Liste -> {
-                        _bild.value = _bild.value.copy(liste = m, verbunden = true, ohneWlan = false)
-                        if (m.sets.isNotEmpty()) runCatching { listenDatei.writeText(zeile) }
+                        _bild.update { it.copy(liste = m, verbunden = true, ohneWlan = false) }
+                        if (m.sets.isNotEmpty() || m.archiv.isNotEmpty()) runCatching { listenDatei.writeText(zeile) }
+                        if (offene.abgleichen(m.archiv)) offenGeaendert()
                     }
-                    is Stand -> _bild.value = _bild.value.copy(stand = m, empfangen = da, verbunden = true, ohneWlan = false)
+                    is Stand -> _bild.update { it.copy(stand = m, empfangen = da, verbunden = true, ohneWlan = false) }
                 }
+                val antwort = offene.naechster()?.zeile() ?: Funk.OK
+                raus.write((antwort + "\n").toByteArray()); raus.flush()
             }
         }
     }

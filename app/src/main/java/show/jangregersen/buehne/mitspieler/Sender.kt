@@ -1,8 +1,5 @@
 package show.jangregersen.buehne.mitspieler
 
-import android.content.Context
-import android.net.wifi.WifiManager
-import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
@@ -14,12 +11,16 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import show.jangregersen.buehne.daten.Ablage
 import show.jangregersen.buehne.daten.Bestand
+import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.spiel.Buehne
 import show.jangregersen.mitspieler.Funk
 import show.jangregersen.mitspieler.Lage
 import show.jangregersen.mitspieler.Liste
 import show.jangregersen.mitspieler.MeldungJson
+import show.jangregersen.mitspieler.SongTeil
 import show.jangregersen.mitspieler.Stand
+import show.jangregersen.mitspieler.Wunsch
+import java.io.File
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -28,15 +29,19 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
 import kotlin.concurrent.withLock
+import kotlin.math.abs
 
 /**
  * Schickt der Mitspieler-Anzeige im selben WLAN, was auf der Bühne passiert (30.12.).
  *
  * Oberste Regel: Die Show merkt davon nichts. Alles Netz läuft in eigenen Fäden, die Bühne wird nur
  * gelesen, jeder Fehler endet hier. Ohne verbundene Anzeige wartet ein einziger Faden auf Besuch und
- * rechnet nichts. Befehle nimmt TrikTrak nicht an, die Anzeige kann nur „ok“ sagen.
+ * rechnet nichts. Einziger Wunsch, den die Anzeige äußern kann, ist die Tonart eines Songs.
+ *
+ * Akku: Gesendet wird bei Änderungen, sonst nur alle [Funk.TAKT_MS] ein Lebenszeichen. Kein WifiLock:
+ * TrikTrak schickt hinaus, das geht auch aus dem Stromsparen heraus sofort.
  */
-class Sender(private val app: Context, private val buehne: Buehne, private val ablage: Ablage) {
+class Sender(private val ordner: File, private val buehne: Buehne, private val ablage: Ablage) {
     private class Bild(val liste: Liste, val stand: Stand, val gemessen: Long, val nr: Long)
 
     private val schloss = ReentrantLock()
@@ -45,7 +50,8 @@ class Sender(private val app: Context, private val buehne: Buehne, private val a
     private val gaeste = AtomicInteger(0)
     private val haupt = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var beobachter: Job? = null
-    private var wlan: WifiManager.WifiLock? = null
+    /** Zuletzt vom zweiten Handy eingetragene Tonart je Song. */
+    private val vonAnzeige = HashMap<Long, String>()
 
     fun starten() {
         thread(name = "Mitspieler-Tuer", isDaemon = true) {
@@ -79,13 +85,17 @@ class Sender(private val app: Context, private val buehne: Buehne, private val a
                 val raus = s.getOutputStream()
                 val rein = s.getInputStream()
                 fun zeile(t: String) { raus.write((t + "\n").toByteArray(Charsets.UTF_8)); raus.flush() }
-                /** Wartet auf „ok“. Alles andere, zu viel oder zu spät: Verbindung zu. */
+                /** Wartet auf „ok“ oder eine Tonart. Alles andere, zu viel oder zu spät: Verbindung zu. */
                 fun ok(): Boolean {
                     val t = StringBuilder()
-                    while (t.length < 16) {
+                    while (t.length <= Wunsch.MAX_ZEILE) {
                         val c = rein.read()
                         if (c < 0) return false
-                        if (c == '\n'.code) return t.toString().trim() == Funk.OK
+                        if (c == '\n'.code) {
+                            if (t.toString().trim() == Funk.OK) return true
+                            eintragen(Wunsch.lesen(t.toString()) ?: return false)
+                            return true
+                        }
                         t.append(c.toChar())
                     }
                     return false
@@ -117,6 +127,20 @@ class Sender(private val app: Context, private val buehne: Buehne, private val a
         bild
     }
 
+    /**
+     * Läuft im Faden der Anzeige und speichert sofort: Friert Android TrikTrak gleich danach ein, darf
+     * nichts verloren sein, was das zweite Handy schon als angekommen sieht.
+     */
+    private fun eintragen(w: Wunsch) = synchronized(vonAnzeige) {
+        runCatching {
+            val vorher = ablage.jetzt
+            ablage.aendern { Bericht.eintragen(it, w, vonAnzeige[w.id]) }
+            if (ablage.jetzt.song(w.id)?.tonart == w.neu) vonAnzeige[w.id] = w.neu
+            if (ablage.jetzt !== vorher) ablage.sofortSichern()
+        }.onFailure { Log.w(TAG, "Tonart: ${it.message}") }
+        Unit
+    }
+
     private fun kommt() { if (gaeste.incrementAndGet() == 1) haupt.launch { an() } }
     private fun geht() { if (gaeste.decrementAndGet() == 0) haupt.launch { aus() } }
 
@@ -124,29 +148,45 @@ class Sender(private val app: Context, private val buehne: Buehne, private val a
         if (gaeste.get() == 0 || beobachter != null) return
         beobachter = haupt.launch {
             launch { combine(buehne.zustand, ablage.stand) { z, b -> z to b }.collect { (z, b) -> ablesen(z, b) } }
-            while (true) { delay(Funk.TAKT_MS); ablesen(buehne.zustand.value, ablage.jetzt) }
-        }
-        // WLAN wach halten, sonst schläft es zwischen den Meldungen ein und die Anzeige hinkt nach.
-        runCatching {
-            val wm = app.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
-            @Suppress("DEPRECATION")
-            val art = if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
-            wlan = wm.createWifiLock(art, "TrikTrak:Mitspieler").apply { setReferenceCounted(false); acquire() }
+            // Springt vorne jemand im Song, ändert sich nur die Stelle. Das hier ist nur ein Vergleich, kein Funk.
+            while (true) {
+                delay(1000)
+                val b = bild ?: continue
+                val soll = b.stand.positionMs + if (b.stand.lage == Lage.LAEUFT) SystemClock.elapsedRealtime() - b.gemessen else 0
+                if (b.stand.lied != null && b.stand.restSek == 0 && abs(buehne.position.value - soll) > 500) ablesen(buehne.zustand.value, ablage.jetzt)
+            }
         }
     }
 
     private fun aus() {
         if (gaeste.get() > 0) return
         beobachter?.cancel(); beobachter = null
-        runCatching { wlan?.release() }; wlan = null
+        listeVon = null; teileVon = null
         schloss.withLock { bild = null }
+    }
+
+    // Liste und Songteile nur neu ausrechnen, wenn sich ihre Quelle geändert hat.
+    private var listeVon: Triple<Bestand, Long?, Liste>? = null
+    private var teileVon: Pair<Song, List<SongTeil>>? = null
+    private fun liste(b: Bestand, setId: Long?): Liste =
+        listeVon?.takeIf { it.first === b && it.second == setId }?.third ?: Bericht.liste(b, setId).also { listeVon = Triple(b, setId, it) }
+    private fun teile(s: Song): List<SongTeil> =
+        teileVon?.takeIf { it.first === s }?.second ?: Bericht.teile(s, gemessen()).also { teileVon = s to it }
+    private var gemessenVon: Pair<Long, Map<Long, Bericht.Gemessen>>? = null
+    private fun gemessen(): Map<Long, Bericht.Gemessen> {
+        val f = File(ordner, "mitspieler-teile.txt")
+        val stempel = f.lastModified()
+        gemessenVon?.takeIf { it.first == stempel }?.let { return it.second }
+        val m = if (stempel == 0L) emptyMap() else runCatching { Bericht.ausDatei(f.readText()) }.getOrDefault(emptyMap())
+        gemessenVon = stempel to m
+        return m
     }
 
     private var zaehler = 0L
     private fun ablesen(z: Buehne.Zustand, b: Bestand) {
         runCatching {
-            val stand = Bericht.stand(b, z, buehne.position.value)
-            val liste = Bericht.liste(b, z.setId)
+            val stand = Bericht.stand(b, z, buehne.position.value, ::teile) { Bericht.gemessen(it, gemessen())?.bandMs ?: 0 }
+            val liste = liste(b, z.setId)
             schloss.withLock {
                 bild = Bild(liste, stand, SystemClock.elapsedRealtime(), ++zaehler)
                 neu.signalAll()

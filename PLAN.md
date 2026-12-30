@@ -1166,8 +1166,26 @@ nicht über das Pult.
   zeigt Lage, Song, Tonart, Restzeit, Songteil mit Vorwarnung, Danach, ganze Setliste. Läuft ohne Verbindung weiter.
 - [x] T4 Tests: 124 App, 7 Mitspieler, 36 Werkstatt grün. Emulator (Android 15): Song → Pause → nächster Song, Abriss
   und Wiederverbinden, 12 Störverbindungen, SMS während und nach der Show, Hoch- und Querformat.
-- [ ] T5 Mit Jans Ja installieren: `.geraet/fassung27-2026-12-30.apk` (Mudita), `.geraet/mitspieler1-2026-12-30.apk`
-  (Nothing). Dann echter Test: Hotspot, Suche, Reichweite, Störgeräusche an der Anlage, Akku. Der Emulator hat keinen Hotspot.
-- [ ] T6 36 Songs ohne Tonart. Jans Idee: auf dem Nothing Phone eintragen, gleicht sich mit TrikTrak ab. Vorschlag offen.
+- [ ] T5 Installieren (Jans Ja für diese Aufgabe am 30.12.: „selbstverständlich darfst du Zugriff haben“):
+  `.geraet/fassung27-2026-12-30.apk` (Mudita), `.geraet/mitspieler1-2026-12-30.apk` (Nothing) und
+  `.geraet/mitspieler-teile-2026-12-30.txt` per run-as nach `files/mitspieler-teile.txt` (Mudita). Dann echter Test:
+  Hotspot, Suche, Reichweite, Störgeräusche an der Anlage, Akku. Der Emulator hat keinen Hotspot.
+- [x] T6 Tonarten auf dem zweiten Handy eintragen (`mitspieler/…/TonartenSeite.kt`, `Tonarten.kt`): Liste, 24 Tasten,
+  springt zum nächsten Song ohne Tonart, geht auch ohne Verbindung und gleicht sich später ab. Hat Jan am Mudita selbst
+  etwas geändert, gilt seins. Die 36 fehlenden trägt Jan mit dem Pianisten von Hand ein (seine Wahl, nichts vorschlagen).
+- [x] T7 Akku: gesendet wird nur bei Änderungen, sonst alle 3 s ein Lebenszeichen; kein WifiLock; Suche ohne Verbindung
+  nur alle 15 s; Bildschirm darf nach 10 min ohne Verbindung ausgehen. Echter Verbrauch nicht gemessen.
+- [x] T8 Songteile für die Anzeige aus Studio One: `werkzeug/mitspieler-teile.js` nimmt den Arranger nur, wenn die Länge
+  zum Track passt UND jeder Teil auf einem Click liegt. 18 Songs neu, 20 hat Jan eingemessen (haben Vorrang), 27 ohne.
+  Ändert sich ein Track, gelten seine Werte nicht mehr. Nach neuen Songs: Skript neu laufen lassen, Datei neu aufspielen.
+- [x] T9 Startsignal (Jan: „Wie weiß er, wann ein Song gestartet worden ist?“): letzte 3 s der Pause groß in Gelb, beim Start
+  1,8 s alles grün mit Song und Tonart, danach Countdown „Band setzt ein in“. Einsatz an 64 von 65 Tracks gemessen.
+- [x] T10 Spontan-Songs stehen mit „+“ in der Setliste der Anzeige. TrikTrak-Leiste: Tonart nicht mehr in Großbuchstaben,
+  neben dem Ton-Schild steht nur der Kapo.
+- [ ] T11 Teile für die 27 Songs ohne (meist Song-Bauer oder andere Länge) und automatisch beim Abgleichen in der Werkstatt.
+  Erst Jans Wahl. Dazu offen: Teilnamen aus Studio One einmal mit Jan durchsehen (Zeiten stimmen, Namen sind lose).
+- [ ] T12 Optischer Click: nur wenn Jan ihn nach dem ersten echten Test noch will (Schläge vorab schicken, Uhren abgleichen).
+- Stand der Tests 30.12.: 126 App, 16 Mitspieler, 36 Werkstatt grün. Zwei Emulatoren über Funk: 7 Tonarten schnell
+  hintereinander, 2 ohne Verbindung, Eingriffe am Mudita (Song antippen, wischen, Spontan-Song, Start, Stopp).
 - Bekannt: Liegt TrikTrak im Hintergrund und nichts läuft, meldet die Anzeige „Keine Verbindung“ (vermutlich friert
   Android die App ein). Sobald TrikTrak vorne ist, kommt sie wieder.

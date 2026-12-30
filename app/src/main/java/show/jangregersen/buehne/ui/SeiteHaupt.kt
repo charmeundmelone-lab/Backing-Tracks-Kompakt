@@ -695,7 +695,12 @@ private fun PlayerLeiste(navi: Navi) {
                     }
                 }
             } else Etikett(if (song != null && pause == null) "$wort · USB" else wort, Modifier.weight(1f), Weiss)
-            if (song != null) Etikett(listOf(if (song.kapo > 0) "Kapo ${song.kapo}" else "ohne Kapo", song.tonart.trim()).filter { it.isNotBlank() }.joinToString(" · "), farbe = Weiss)
+            // 30.12.: Die Tonart bleibt, wie sie geschrieben ist (aus „F#m“ würde sonst „F#M“). Steht das Ton-Schild
+            // daneben, ist kein Platz für beides, dann gilt der Kapo; die Tonart steht ja auch in der Liste.
+            if (song != null) {
+                val ton1 = song.tonart.trim().takeIf { it.isNotEmpty() && (ton.art == TonAusgang.Art.USB || pause != null) }
+                T((if (song.kapo > 0) "KAPO ${song.kapo}" else "OHNE KAPO") + (ton1?.let { " · $it" } ?: ""), etikettStil(Weiss), Modifier.padding(start = 6.dp), zeilen = 1)
+            }
         }
         // Zeile 2: der jetzige Song groß, rechts seine Restzeit (bzw. Länge, in der Pause der Countdown).
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -21,7 +21,7 @@ class App : Application() {
         kotlinx.coroutines.MainScope().launch { buehne.zustand.collect { show.jangregersen.buehne.audio.VolleLautstaerke.pruefen() } }
         kotlinx.coroutines.MainScope().launch { buehne.showLaeuft.collect { show.jangregersen.buehne.audio.VolleLautstaerke.pruefen() } }
         // 30.12.: Setliste und Spielstand für die Mitspieler-Anzeige im selben WLAN, ohne Knopf und ohne Einstellung.
-        show.jangregersen.buehne.mitspieler.Sender(this, buehne, ablage).starten()
+        show.jangregersen.buehne.mitspieler.Sender(filesDir, buehne, ablage).starten()
     }
 
     companion object {

@@ -16,6 +16,7 @@ import show.jangregersen.buehne.spiel.Buehne
 import show.jangregersen.buehne.spiel.OHNE_SET
 import show.jangregersen.mitspieler.Lage
 import show.jangregersen.mitspieler.SongTeil
+import show.jangregersen.mitspieler.Wunsch
 
 /** Was die Mitspieler-Anzeige zu sehen bekommt, muss dasselbe sein wie auf dem Mudita. */
 class BerichtTest {
@@ -35,6 +36,34 @@ class BerichtTest {
         assertEquals(listOf("Set 1", "Set 2"), l.sets.map { it.name })
         assertEquals(listOf(true, false, false), l.sets[0].lieder.map { it.gespielt })
         assertTrue("ohne Set", Bericht.liste(b, null).sets.isEmpty())
+        assertEquals("alle Songs auch ohne Set", 5, Bericht.liste(b, null).archiv.size)
+    }
+
+    @Test fun teileAusStudioOne() {
+        val m = Bericht.ausDatei("1|180000|0=Intro;12500=Strophe 1;40000=Refrain\n\nquatsch\n2|x|0=A\n3|180000|\n4|180000|9=B;=C;x=D;2=A|4400\n5|180000||9600\n")
+        assertEquals(setOf(1L, 4L, 5L), m.keys)
+        assertEquals(listOf(0L, 4_400L, 9_600L), listOf(1L, 4L, 5L).map { Bericht.gemessen(song(it), m)?.bandMs })
+        assertNull("anderer Track", Bericht.gemessen(song(5).copy(dauerMs = 170_000), m))
+        assertEquals(9_600L, Bericht.stand(b, z, 0, band = { 9_600 }).bandMs)
+        assertEquals(listOf(SongTeil("Intro", 0), SongTeil("Strophe 1", 12_500), SongTeil("Refrain", 40_000)), Bericht.teile(song(1), m))
+        assertEquals(listOf(SongTeil("A", 2), SongTeil("B", 9)), Bericht.teile(song(4), m))
+        assertTrue("anderer Track", Bericht.teile(song(1).copy(dauerMs = 181_000), m).isEmpty())
+        assertTrue(Bericht.teile(song(5), m).isEmpty())
+        // Was Jan selbst eingemessen hat, geht vor.
+        val eigene = song(1).copy(lyrics = "[Strophe 1]\nHallo", marken = "0:5000")
+        assertEquals(listOf(5_000L), Bericht.teile(eigene, m).map { it.startMs })
+    }
+
+    @Test fun tonartVomZweitenHandy() {
+        val neu = Bericht.eintragen(b, Wunsch(2, "G", "Am"), null)
+        assertEquals("Am", neu.song(2)?.tonart)
+        // Sonst bleibt alles, wie es ist.
+        assertEquals(b, Bericht.eintragen(neu, Wunsch(2, "Am", "G"), null))
+        // Jan hat inzwischen selbst etwas eingetragen: seins gilt.
+        assertEquals(neu, Bericht.eintragen(neu, Wunsch(2, "G", "C"), null))
+        // Außer der Stand kam selbst vom zweiten Handy (vertippt und gleich verbessert).
+        assertEquals("C", Bericht.eintragen(neu, Wunsch(2, "G", "C"), "Am").song(2)?.tonart)
+        assertEquals("unbekannter Song", b, Bericht.eintragen(b, Wunsch(99, "", "C"), null))
     }
 
     @Test fun lagen() {

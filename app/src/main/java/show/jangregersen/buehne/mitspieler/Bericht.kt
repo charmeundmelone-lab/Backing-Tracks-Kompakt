@@ -4,6 +4,7 @@ import show.jangregersen.buehne.daten.Bestand
 import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.daten.kommtNach
 import show.jangregersen.buehne.daten.pauseDanach
+import show.jangregersen.buehne.daten.songAendern
 import show.jangregersen.buehne.daten.weiterNach
 import show.jangregersen.buehne.lyrics.Ablauf
 import show.jangregersen.buehne.lyrics.Abschnitte
@@ -15,6 +16,7 @@ import show.jangregersen.mitspieler.Liste
 import show.jangregersen.mitspieler.SetInfo
 import show.jangregersen.mitspieler.SongTeil
 import show.jangregersen.mitspieler.Stand
+import show.jangregersen.mitspieler.Wunsch
 
 /**
  * Übersetzt den Zustand der Bühne in das, was die Mitspieler-Anzeige zeigt (30.12.). Nur Rechnen,
@@ -22,17 +24,30 @@ import show.jangregersen.mitspieler.Stand
  */
 object Bericht {
     fun lied(s: Song, gespielt: Boolean = false) =
-        Lied(s.id, s.titel, s.interpret, s.tonart, s.bpm, s.dauerMs, s.notiz, gespielt)
+        Lied(s.id, s.titel, s.interpret, s.tonart, s.bpm, s.dauerMs, s.notiz, gespielt, s.kapo)
 
-    /** Der ganze Gig des aktiven Sets. Ohne Set (frei aus dem Archiv) ist die Liste leer. */
+    /** Der ganze Gig des aktiven Sets (ohne Set leer), dazu alle Songs zum Eintragen der Tonarten. */
     fun liste(b: Bestand, setId: Long?): Liste {
-        val gig = b.gigVonSet(setId) ?: return Liste("", emptyList())
-        return Liste(gig.name, gig.sets.map { s ->
+        val gig = b.gigVonSet(setId)
+        return Liste(gig?.name.orEmpty(), gig?.sets.orEmpty().map { s ->
             SetInfo(s.id, s.name, s.eintraege.mapNotNull { e -> b.song(e.songId)?.let { lied(it, e.gespielt) } })
-        })
+        }, b.songs.sortedBy { it.titel.lowercase() }.map { lied(it).copy(notiz = "") })
     }
 
-    fun stand(b: Bestand, z: Buehne.Zustand, positionMs: Long): Stand {
+    /**
+     * Trägt eine Tonart vom zweiten Handy ein. [zuletzt] = was von dort für diesen Song zuletzt kam:
+     * Vertippt und gleich verbessert soll gehen, auch wenn die Anzeige das erste noch nicht zurückbekam.
+     * Hat Jan die Tonart inzwischen selbst geändert, bleibt seine stehen.
+     */
+    fun eintragen(b: Bestand, w: Wunsch, zuletzt: String?): Bestand {
+        val s = b.song(w.id) ?: return b
+        return if (s.tonart == w.alt || s.tonart == zuletzt) b.songAendern(w.id) { it.copy(tonart = w.neu) } else b
+    }
+
+    fun stand(
+        b: Bestand, z: Buehne.Zustand, positionMs: Long,
+        teile: (Song) -> List<SongTeil> = ::teile, band: (Song) -> Long = { 0 },
+    ): Stand {
         val song = b.song(z.songId)
         // Probehören und Einmessen zu Hause gehen die Anzeige nichts an.
         if (song == null || z.probe) return Stand(setId = z.setId)
@@ -64,8 +79,34 @@ object Bericht {
             dauerMs = if (z.dauerMs > 0) z.dauerMs else song.dauerMs,
             restSek = pause?.restSek ?: 0,
             teile = teile(song),
+            bandMs = band(song),
         )
     }
+
+    /** Am Laptop aus dem fertigen Track gemessen. Gilt nur, solange der Track derselbe ist ([dauerMs]). */
+    data class Gemessen(val dauerMs: Long, val teile: List<SongTeil>, val bandMs: Long)
+
+    /**
+     * Liest, was `werkzeug/mitspieler-teile.js` gemessen hat, eine Zeile je Song:
+     * `<songId>|<dauerMs>|<startMs>=<Name>;…|<bandMs>`. Kaputte Zeilen fallen weg.
+     */
+    fun ausDatei(text: String): Map<Long, Gemessen> = text.lines().mapNotNull { z ->
+        val f = z.trim().split('|')
+        val id = f.getOrNull(0)?.toLongOrNull() ?: return@mapNotNull null
+        val dauer = f.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
+        val teile = f.getOrNull(2).orEmpty().split(';').mapNotNull { t ->
+            val ms = t.substringBefore('=').toLongOrNull()
+            val name = t.substringAfter('=', "").trim()
+            if (ms == null || name.isEmpty()) null else SongTeil(name, ms)
+        }.sortedBy { it.startMs }
+        val band = f.getOrNull(3)?.toLongOrNull() ?: 0
+        if (teile.isEmpty() && band <= 0) null else id to Gemessen(dauer, teile, band)
+    }.toMap()
+
+    /** Selbst eingemessene Teile gehen vor. Die aus Studio One gelten nur, solange der Track derselbe ist (gleiche Länge). */
+    fun teile(s: Song, m: Map<Long, Gemessen>): List<SongTeil> = teile(s).ifEmpty { gemessen(s, m)?.teile.orEmpty() }
+
+    fun gemessen(s: Song, m: Map<Long, Gemessen>): Gemessen? = m[s.id]?.takeIf { kotlin.math.abs(it.dauerMs - s.dauerMs) <= 100 }
 
     /** Eingemessene Teile des Songs in Spielreihenfolge. Leer, wenn der Song keine Zeiten hat. */
     fun teile(s: Song): List<SongTeil> {

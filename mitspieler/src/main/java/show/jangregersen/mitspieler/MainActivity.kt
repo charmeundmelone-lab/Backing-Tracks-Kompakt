@@ -37,7 +37,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,21 +59,38 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
-/** Alles auf einem Bildschirm, nichts zu bedienen: Song, Tonart, Teil, was danach kommt, ganze Setliste. */
+/**
+ * Alles auf einem Bildschirm, beim Spielen nichts zu bedienen: Song, Tonart, Teil, was danach kommt, ganze
+ * Setliste. Zum Vorbereiten gibt es dahinter die Seite „Tonarten“.
+ */
 class MainActivity : ComponentActivity() {
     private lateinit var verbindung: Verbindung
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         verbindung = Verbindung(applicationContext)
         setContent {
             // Feste Schriftgrößen: Die Aufteilung ist auf Lesen aus einem Meter abgestimmt.
             val d = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(d.density, 1f)) {
-                val bild by verbindung.bild.collectAsState()
-                Anzeige(bild) { startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
+                val roh by verbindung.bild.collectAsState()
+                val bild = remember(roh) { roh.copy(liste = roh.liste.mit(roh.offen), stand = roh.stand.mit(roh.offen)) }
+                WachBleiben(bild)
+                /** null = Anzeige, sonst die Seite Tonarten, ausgehend von diesem Song (-1 = der erste ohne). */
+                var tonarten by rememberSaveable { mutableStateOf<Long?>(null) }
+                val von = tonarten
+                if (von == null) Anzeige(bild, { tonarten = it }) { startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS)) }
+                else TonartenSeite(bild, von, verbindung::eintragen) { tonarten = null }
             }
+        }
+    }
+
+    /** Der Bildschirm bleibt an, solange vorne TrikTrak läuft. Ist 10 Minuten nichts mehr da, darf er ausgehen (Akku). */
+    @Composable
+    private fun WachBleiben(bild: Verbindung.Bild) {
+        LaunchedEffect(bild.verbunden) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            if (!bild.verbunden) { delay(10 * 60_000L); window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         }
     }
 
@@ -79,14 +98,14 @@ class MainActivity : ComponentActivity() {
     override fun onStop() { super.onStop(); verbindung.aus() }
 }
 
-private val Grund = Color(0xFF0B0C0E)
-private val Karte = Color(0xFF1A1C20)
-private val Weiss = Color(0xFFF7F7F5)
-private val Leise = Color(0xFFA3A8B0)
-private val Blass = Color(0xFF6B7078)
-private val Gelb = Color(0xFFFFC933)
-private val Gruen = Color(0xFF4CD483)
-private val Rot = Color(0xFFFF7A66)
+internal val Grund = Color(0xFF0B0C0E)
+internal val Karte = Color(0xFF1A1C20)
+internal val Weiss = Color(0xFFF7F7F5)
+internal val Leise = Color(0xFFA3A8B0)
+internal val Blass = Color(0xFF6B7078)
+internal val Gelb = Color(0xFFFFC933)
+internal val Gruen = Color(0xFF4CD483)
+internal val Rot = Color(0xFFFF7A66)
 
 private val Schmal = FontFamily(
     Font(R.font.barlow_cond_semibold, FontWeight.SemiBold),
@@ -95,7 +114,7 @@ private val Schmal = FontFamily(
 )
 
 @Composable
-private fun T(
+internal fun T(
     text: String, groesse: TextUnit, farbe: Color = Weiss, dicke: FontWeight = FontWeight.Bold,
     modifier: Modifier = Modifier, zeilen: Int = 1, mitte: Boolean = false,
 ) = BasicText(
@@ -105,10 +124,12 @@ private fun T(
 )
 
 @Composable
-private fun Anzeige(bild: Verbindung.Bild, wlanOeffnen: () -> Unit) {
+private fun Anzeige(bild: Verbindung.Bild, tonarten: (Long) -> Unit, wlanOeffnen: () -> Unit) {
     // Eigene Uhr, damit die Zeit zwischen den Meldungen und bei Funkpausen weiterläuft.
     var jetzt by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(Unit) { while (true) { jetzt = SystemClock.elapsedRealtime(); delay(200) } }
+    // Steht vorne alles still, reicht einmal pro Sekunde (Akku).
+    val still = bild.stand.lage != Lage.LAEUFT && bild.stand.lage != Lage.PAUSE
+    LaunchedEffect(still) { while (true) { jetzt = SystemClock.elapsedRealtime(); delay(if (still) 1000 else 200) } }
 
     Box(Modifier.fillMaxSize().background(Grund).safeDrawingPadding()) {
         if (bild.empfangen == 0L && !bild.verbunden) {
@@ -120,31 +141,80 @@ private fun Anzeige(bild: Verbindung.Bild, wlanOeffnen: () -> Unit) {
             if (maxWidth > maxHeight) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     Column(Modifier.weight(1.25f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Kopf(bild, a)
-                        Jetzt(bild.stand, a, 104.sp, flach = true)
-                        Teile(bild.stand, a)
+                        Kopf(bild, a) { tonarten(-1L) }
+                        Jetzt(bild.stand, a, 104.sp, tonarten, flach = true)
                     }
+                    // Die Karten stehen rechts: Dort gibt die Setliste nach, links wären sie bei Songs mit Notiz abgeschnitten.
                     Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Band(a)
+                        Teile(bild.stand, a)
                         Danach(bild.stand, a)
                         Setliste(bild, Modifier.weight(1f))
                     }
                 }
             } else {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Kopf(bild, a)
-                    Jetzt(bild.stand, a, 120.sp)
+                    Kopf(bild, a) { tonarten(-1L) }
+                    Jetzt(bild.stand, a, 120.sp, tonarten)
+                    Band(a)
                     Teile(bild.stand, a)
                     Danach(bild.stand, a)
                     Setliste(bild, Modifier.weight(1f))
                 }
             }
         }
+        Signal(bild.stand, a)
+    }
+}
+
+/**
+ * Der Moment, den man aus dem Augenwinkel sehen muss: Die letzten Sekunden der Pause stehen groß in Gelb da,
+ * beim Start wird der ganze Bildschirm kurz grün. Danach zählt [Band] herunter, bis die Musik einsetzt.
+ */
+@Composable
+private fun Signal(s: Stand, a: Ansicht) {
+    val lied = s.lied ?: return
+    val laeuft = a.lage == Lage.LAEUFT
+    var vorher by remember { mutableStateOf(laeuft to lied.id) }
+    var gruen by remember { mutableStateOf(false) }
+    LaunchedEffect(laeuft, lied.id) {
+        val eben = laeuft && vorher != (true to lied.id) && a.positionMs < Ansicht.FRISCH_MS
+        vorher = laeuft to lied.id
+        gruen = eben
+        if (eben) { delay(1800); gruen = false }
+    }
+    val zahl = a.startInSek.takeIf { a.lage == Lage.PAUSE && it in 1..Ansicht.COUNTDOWN_SEK }
+    if (!gruen && zahl == null) return
+    BoxWithConstraints(Modifier.fillMaxSize().background(if (gruen) Gruen else Gelb).padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+        // Quer ist die Höhe knapp: alles kleiner, damit nichts abgeschnitten wird.
+        val f = if (maxWidth > maxHeight) 0.5f else 1f
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            T(if (gruen) "GESTARTET" else "STARTET IN", 44.sp * f, Grund, FontWeight.ExtraBold)
+            if (zahl != null) T("$zahl", 200.sp * f, Grund, FontWeight.ExtraBold)
+            T(lied.titel, 52.sp * f, Grund, FontWeight.ExtraBold, zeilen = 2, mitte = true)
+            if (lied.tonart.isNotBlank()) T(Ansicht.tonart(lied.tonart), (if (lied.tonart.trim().length > 4) 72.sp else 130.sp) * f, Grund, FontWeight.ExtraBold)
+            if (gruen && a.bandInSek > 0) T("Band in ${a.bandInSek}", 52.sp * f, Grund, FontWeight.ExtraBold)
+        }
+    }
+}
+
+/** Vom Start bis zum Einsatz der Band. Jan hört in der Zeit Ansage und Vorzähler, am Klavier hört man nichts. */
+@Composable
+private fun Band(a: Ansicht) {
+    if (a.bandInSek <= 0) return
+    val vorn = if (a.bandNah) Grund else Weiss
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (a.bandNah) Gelb else Karte).padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        T("Band setzt ein in", 30.sp, vorn, FontWeight.ExtraBold, Modifier.weight(1f))
+        T(if (a.bandNah) "${a.bandInSek}" else Ansicht.zeit(a.bandInSek * 1000L), if (a.bandNah) 54.sp else 34.sp, vorn, FontWeight.ExtraBold)
     }
 }
 
 /** Oben: was gerade passiert, in einem Wort. Rechts Set und Platz, bei Funkloch ein deutlicher Hinweis. */
 @Composable
-private fun Kopf(bild: Verbindung.Bild, a: Ansicht) {
+private fun Kopf(bild: Verbindung.Bild, a: Ansicht, tonarten: () -> Unit) {
     val (wort, farbe) = when (a.lage) {
         Lage.LAEUFT -> "LÄUFT" to Gruen
         Lage.PAUSE -> "GLEICH" to Gelb
@@ -163,17 +233,20 @@ private fun Kopf(bild: Verbindung.Bild, a: Ansicht) {
         val platz = set?.lieder?.indexOfFirst { it.id == bild.stand.lied?.id }?.takeIf { it >= 0 }?.let { " · ${it + 1} von ${set.lieder.size}" }.orEmpty()
         if (bild.verbunden) {
             T(set?.let { it.name + platz } ?: "Ohne Set", 20.sp, Leise, FontWeight.SemiBold, Modifier.weight(1f))
-            Box(Modifier.size(12.dp).clip(CircleShape).background(Gruen))
-        } else {
-            T("Keine Verbindung, sucht weiter …", 20.sp, Rot, FontWeight.Bold, Modifier.weight(1f))
-            Box(Modifier.size(12.dp).clip(CircleShape).border(2.dp, Rot, CircleShape))
-        }
+        } else T("Keine Verbindung …", 20.sp, Rot, FontWeight.Bold, Modifier.weight(1f))
+        // Auch ohne Verbindung: Eingetragenes geht rüber, sobald der Mudita wieder da ist.
+        Box(
+            Modifier.fillMaxHeight().clip(RoundedCornerShape(6.dp)).border(1.5.dp, Blass, RoundedCornerShape(6.dp)).clickable(onClick = tonarten).padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) { T("Tonarten", 19.sp, Leise) }
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.size(12.dp).clip(CircleShape).then(if (bild.verbunden) Modifier.background(Gruen) else Modifier.border(2.dp, Rot, CircleShape)))
     }
 }
 
 /** Der Song mit seiner Tonart, so groß es geht. */
 @Composable
-private fun Jetzt(s: Stand, a: Ansicht, tonGroesse: TextUnit, flach: Boolean = false) {
+private fun Jetzt(s: Stand, a: Ansicht, tonGroesse: TextUnit, tonarten: (Long) -> Unit, flach: Boolean = false) {
     val lied = s.lied
     if (lied == null) {
         T("Vorne ist noch kein Song gewählt", 34.sp, Leise, zeilen = 2)
@@ -186,7 +259,7 @@ private fun Jetzt(s: Stand, a: Ansicht, tonGroesse: TextUnit, flach: Boolean = f
             Column(Modifier.weight(1f)) {
                 T("TONART", 16.sp, Leise, FontWeight.SemiBold)
                 // Fehlt sie in TrikTrak, soll das nicht wie eine Angabe aussehen. Lange wie „B dorisch“ kleiner.
-                if (lied.tonart.isBlank()) T("nicht eingetragen", 30.sp, Blass, FontWeight.SemiBold, Modifier.padding(vertical = 20.dp))
+                if (lied.tonart.isBlank()) T("eintragen ›", 34.sp, Leise, FontWeight.SemiBold, Modifier.clickable { tonarten(lied.id) }.padding(vertical = 18.dp))
                 else T(Ansicht.tonart(lied.tonart), if (lied.tonart.trim().length > 4) tonGroesse * 0.45f else tonGroesse, Gelb, FontWeight.ExtraBold)
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -226,7 +299,7 @@ private fun Teile(s: Stand, a: Ansicht) {
     val vorn = if (nah) Grund else Weiss
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (nah) Gelb else Karte).padding(horizontal = 14.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            T(a.teilJetzt ?: "Vorspiel", 34.sp, vorn, FontWeight.ExtraBold, Modifier.weight(1f))
+            T(a.teilJetzt ?: "Vorspiel", if ((a.teilJetzt?.length ?: 0) > 10) 25.sp else 34.sp, vorn, FontWeight.ExtraBold, Modifier.weight(1f))
             if (a.teilGleich != null) {
                 T("dann ${a.teilGleich}", 26.sp, if (nah) Grund else Leise, FontWeight.Bold, Modifier.widthIn(max = 190.dp))
                 Spacer(Modifier.width(10.dp))
@@ -265,16 +338,14 @@ private fun Danach(s: Stand, a: Ansicht) {
 /** Alle Sets des Abends. Der laufende Song bleibt von selbst im Blick, Blättern mit dem Finger geht auch. */
 @Composable
 private fun Setliste(bild: Verbindung.Bild, modifier: Modifier) {
-    val zeilen = remember(bild.liste) {
-        bild.liste.sets.flatMap { s -> listOf<Pair<SetInfo, Lied?>>(s to null) + s.lieder.map { s to it } }
-    }
+    val zeilen = remember(bild.liste, bild.stand.setId, bild.stand.lied, bild.stand.danach) { zeilen(bild.liste, bild.stand) }
     val lied = bild.stand.lied?.id
     val dran = zeilen.indexOfFirst { (s, l) -> l != null && l.id == lied && s.id == bild.stand.setId }
     val liste = rememberLazyListState()
     LaunchedEffect(dran, zeilen.size) { if (dran >= 0) liste.animateScrollToItem((dran - 1).coerceAtLeast(0)) }
     LazyColumn(modifier.fillMaxWidth(), liste) {
         items(zeilen.size) { i ->
-            val (set, l) = zeilen[i]
+            val (set, l, spontan) = zeilen[i]
             if (l == null) {
                 T(set.name.uppercase(), 17.sp, Leise, FontWeight.SemiBold, Modifier.padding(top = if (i == 0) 0.dp else 14.dp, bottom = 4.dp))
             } else {
@@ -285,7 +356,7 @@ private fun Setliste(bild: Verbindung.Bild, modifier: Modifier) {
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    T(l.titel, 25.sp, farbe, if (jetzt) FontWeight.ExtraBold else FontWeight.SemiBold, Modifier.weight(1f))
+                    T(if (spontan) "+ ${l.titel}" else l.titel, 25.sp, farbe, if (jetzt) FontWeight.ExtraBold else FontWeight.SemiBold, Modifier.weight(1f))
                     if (l.id == bild.stand.danach?.id && !jetzt) {
                         Box(Modifier.clip(RoundedCornerShape(4.dp)).border(1.5.dp, Gelb, RoundedCornerShape(4.dp)).padding(horizontal = 6.dp, vertical = 1.dp)) {
                             T("DANACH", 14.sp, Gelb)

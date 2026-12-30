@@ -9,17 +9,21 @@ import org.json.JSONObject
  *
  * Ablauf im selben WLAN: Die Anzeige sucht den Mudita auf [Funk.PORT] und verbindet sich. TrikTrak
  * schickt zuerst [Funk.GRUSS], danach je eine Zeile JSON: „liste“ (Setliste, nur bei Änderung) und
- * „stand“ (was gerade passiert, bei jeder Änderung und mindestens jede Sekunde). Nach jeder Zeile
- * antwortet die Anzeige [Funk.OK]. Mehr kann sie nicht sagen: TrikTrak nimmt keine Befehle an.
+ * „stand“ (was gerade passiert, bei jeder Änderung, sonst alle paar Sekunden als Lebenszeichen). Nach jeder Zeile
+ * antwortet die Anzeige [Funk.OK]. Einziger Wunsch, den sie äußern kann: die Tonart eines Songs
+ * eintragen ([Wunsch], statt „ok“). Auf die Wiedergabe hat sie keinen Einfluss.
  */
 object Funk {
     const val PORT = 47820
     const val GRUSS = "TRIKTRAK 1"
     const val OK = "ok"
-    /** Spätestens nach dieser Zeit schickt TrikTrak wieder einen Stand. */
-    const val TAKT_MS = 1000L
+    /**
+     * Spätestens nach dieser Zeit schickt TrikTrak wieder einen Stand. Selten, das spart Akku: Die Zeit
+     * zählt die Anzeige selbst, und jede Änderung kommt sofort.
+     */
+    const val TAKT_MS = 3000L
     /** So lange darf es still sein, bevor eine Seite die Verbindung aufgibt. */
-    const val STILLE_MS = 4000
+    const val STILLE_MS = 8000
 }
 
 data class Lied(
@@ -31,13 +35,48 @@ data class Lied(
     val dauerMs: Long = 0,
     val notiz: String = "",
     val gespielt: Boolean = false,
+    /** Bund, in dem Jan den Kapo hat (0 = ohne). Die Tonart ist immer die klingende. */
+    val kapo: Int = 0,
 )
+
+/**
+ * „Song [id] steht in [neu]“, vom zweiten Handy eingetragen (30.12.). [alt] ist, was dort vorher zu
+ * sehen war: Hat Jan die Tonart inzwischen selbst geändert, gilt seine, der Wunsch verfällt.
+ */
+data class Wunsch(val id: Long, val alt: String, val neu: String) {
+    /** „tonart <id> <alt> <neu>“, Tonarten URL-kodiert, damit Leerzeichen und ♯ heil ankommen. */
+    fun zeile(): String = "$WORT $id ${kodiert(alt)} ${kodiert(neu)}"
+
+    companion object {
+        private const val WORT = "tonart"
+        /** Länger ist keine Tonart. */
+        const val MAX_TONART = 12
+        /** Länger wird keine gültige Zeile (auch wenn jedes Zeichen kodiert ist). */
+        const val MAX_ZEILE = 260
+
+        private fun kodiert(t: String) = "=" + java.net.URLEncoder.encode(t, "UTF-8")
+        private fun roh(t: String): String? =
+            if (!t.startsWith("=")) null else runCatching { java.net.URLDecoder.decode(t.drop(1), "UTF-8") }.getOrNull()
+
+        /** null = keine gültige Zeile. */
+        fun lesen(zeile: String): Wunsch? {
+            val w = zeile.trim().split(' ')
+            if (w.size != 4 || w[0] != WORT) return null
+            val id = w[1].toLongOrNull() ?: return null
+            val alt = roh(w[2]) ?: return null
+            val neu = roh(w[3])?.trim() ?: return null
+            if (neu.length > MAX_TONART || neu.any { it.isISOControl() }) return null
+            return Wunsch(id, alt, neu)
+        }
+    }
+}
 
 data class SetInfo(val id: Long, val name: String, val lieder: List<Lied>)
 
 data class SongTeil(val name: String, val startMs: Long)
 
-data class Liste(val gig: String, val sets: List<SetInfo>)
+/** [archiv] = alle Songs in TrikTrak, A–Z, zum Eintragen der Tonarten. */
+data class Liste(val gig: String, val sets: List<SetInfo>, val archiv: List<Lied> = emptyList())
 
 enum class Lage {
     /** Kein Song gewählt. */
@@ -68,6 +107,8 @@ data class Stand(
     val dauerMs: Long = 0,
     val restSek: Int = 0,
     val teile: List<SongTeil> = emptyList(),
+    /** Ab hier spielt die Band vom Track. Davor laufen nur Ansage und Vorzähler im Ohr. 0 = unbekannt oder sofort. */
+    val bandMs: Long = 0,
 ) {
     /** Index des Teils an der Stelle [ms], -1 = vor dem ersten. */
     fun teilBei(ms: Long): Int = teile.indexOfLast { it.startMs <= ms }
@@ -83,6 +124,7 @@ object MeldungJson {
                     .put("lieder", JSONArray().apply { s.lieder.forEach { put(lied(it)) } }))
             }
         })
+        put("archiv", JSONArray().apply { l.archiv.forEach { put(lied(it)) } })
     }.toString()
 
     fun stand(s: Stand): String = JSONObject().apply {
@@ -96,6 +138,7 @@ object MeldungJson {
         put("pos", s.positionMs)
         put("dauer", s.dauerMs)
         put("rest", s.restSek)
+        if (s.bandMs > 0) put("band", s.bandMs)
         if (s.teile.isNotEmpty()) put("teile", JSONArray().apply {
             s.teile.forEach { put(JSONObject().put("n", it.name).put("ms", it.startMs)) }
         })
@@ -107,7 +150,7 @@ object MeldungJson {
         return when (o.optString("art")) {
             "liste" -> Liste(o.optString("gig"), objekte(o.optJSONArray("sets")).map { s ->
                 SetInfo(s.optLong("id"), s.optString("name"), objekte(s.optJSONArray("lieder")).map(::liedAus))
-            })
+            }, objekte(o.optJSONArray("archiv")).map(::liedAus))
             "stand" -> Stand(
                 lage = Lage.entries.firstOrNull { it.name == o.optString("lage") } ?: Lage.LEER,
                 setId = if (o.has("set")) o.optLong("set") else null,
@@ -119,6 +162,7 @@ object MeldungJson {
                 dauerMs = o.optLong("dauer"),
                 restSek = o.optInt("rest"),
                 teile = objekte(o.optJSONArray("teile")).map { SongTeil(it.optString("n"), it.optLong("ms")) },
+                bandMs = o.optLong("band"),
             )
             else -> null
         }
@@ -133,11 +177,13 @@ object MeldungJson {
         put("d", l.dauerMs)
         if (l.notiz.isNotBlank()) put("z", l.notiz)
         if (l.gespielt) put("g", true)
+        if (l.kapo > 0) put("c", l.kapo)
     }
 
     private fun liedAus(o: JSONObject) = Lied(
         id = o.optLong("id"), titel = o.optString("t"), interpret = o.optString("i"), tonart = o.optString("k"),
         bpm = o.optInt("b"), dauerMs = o.optLong("d"), notiz = o.optString("z"), gespielt = o.optBoolean("g"),
+        kapo = o.optInt("c"),
     )
 
     private fun objekte(a: JSONArray?): List<JSONObject> =
