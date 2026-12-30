@@ -110,12 +110,13 @@ fun SetBearbeitenSeite(navi: Navi, setId: Long) {
         return
     }
     Column(Modifier.fillMaxSize()) {
-        KopfBand("${set.name} · ${set.eintraege.size} Songs · ${minuten(set.dauerMs(b))}", "Bearbeiten", zurueck = { navi.zurueck() },
+        KopfBand("Set bearbeiten", set.name, zurueck = { navi.zurueck() },
             rechts = { WeisserKnopfImBand("Fertig") { navi.zurueck() } })
+        SetLaenge(set, b)
         // 5.12.: derselbe Schalter wie auf der Set-Karte.
         Row(Modifier.padding(start = 14.dp, end = 18.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AutomatikSchalter(set.automatik, Schwarz, Weiss) { App.ablage.aendern { it.automatikUmschalten(set.id) } }
-            if (set.eintraege.isNotEmpty()) T("Rechts tippen = Pause danach. Songname = Ansage, Mixer.", textStil(15.sp), Modifier.weight(1f), zeilen = 2)
+            if (set.eintraege.isNotEmpty()) T("Kasten = Pause danach.\nName = Ansage, Mixer.", textStil(15.sp).knapp(), Modifier.weight(1f), zeilen = 2)
         }
         SeitenListe(
             eintraege = set.eintraege, zeilenHoehe = 60.dp, modifier = Modifier.weight(1f), schluessel = "bearb$setId",
@@ -151,10 +152,12 @@ private fun BearbeitenZeile(nr: Int, s: Song, e: Eintrag, automatik: Boolean, on
             else T("$nr", titelStil(22.sp))
         }
         Column(Modifier.weight(1f)) {
-            PassenderTitel(s.titel, { textStil(it) }, 22, 15)
+            PassenderTitel(s.titel, { titelStil(it).knapp() }, 24)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (s.ansageVorher.isNotBlank() || s.ansageNachher.isNotBlank()) Symbol(Sym.MIKRO, Schwarz, 14.dp)
-                T(if (automatik && !s.haeltAn) "dann weiter" else "hält an", textStil(13.sp, gewicht = FontWeight.Bold), zeilen = 1)
+                // 30.12.: Kapo, Tonart und Länge statt „dann weiter“ (das sagt schon der Kasten rechts): So sieht Jan
+                // beim Bauen, wo der Kapo wandert.
+                T(metaZeile(s), textStil(15.sp).knapp(), zeilen = 1)
             }
         }
         // Jans Wunsch 15.11.: Pause mit einem Tipp umschalten (seit 5.12. mit „Stopp“). Ist die

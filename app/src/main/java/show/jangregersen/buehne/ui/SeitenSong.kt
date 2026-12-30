@@ -59,7 +59,6 @@ import show.jangregersen.buehne.daten.Bestand
 import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.daten.Tempo
 import show.jangregersen.buehne.daten.alsNaechstes
-import show.jangregersen.buehne.daten.ausSetNehmen
 import show.jangregersen.buehne.daten.ohneSong
 import show.jangregersen.buehne.daten.songAendern
 import show.jangregersen.buehne.lyrics.Abschnitte
@@ -145,7 +144,7 @@ fun SongKarteSeite(navi: Navi, setId: Long, songId: Long) {
             TextKnopf("Mixer", Modifier.weight(0.9f), Art.DUENN, 50.dp, 15.sp) { navi.zu(Seite.Mixer(songId)) }
             TextKnopf("Entfernen", Modifier.weight(1.2f), Art.GESTRICHELT, 50.dp, 15.sp, aktiv = !istAktuell) {
                 navi.zu(Seite.Frage("Aus dem Set nehmen?", "„${song.titel}“ verschwindet aus „${set.name}“. Im Archiv bleibt er.", "Herausnehmen") {
-                    App.ablage.aendern { it.ausSetNehmen(setId, songId) }; navi.zurueck(); navi.zurueck()
+                    App.buehne.ausSetNehmen(setId, songId); navi.zurueck(); navi.zurueck()
                 })
             }
         }

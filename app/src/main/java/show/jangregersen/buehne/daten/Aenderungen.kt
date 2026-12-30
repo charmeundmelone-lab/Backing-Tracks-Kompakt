@@ -159,6 +159,33 @@ fun SetListe.kommtNach(aktuellId: Long?, danachId: Long?): Long? {
     return eintraege.firstOrNull { !it.gespielt && it.songId != aktuellId }?.songId
 }
 
+/**
+ * Wie [SetListe.kommtNach], aber nur Songs, die es noch gibt (30.12.): Wurde der Song mit dem Schild
+ * inzwischen gelöscht, kommt der nächste offene. Vorher blieb die Anzeige am Songende auf „läuft“ stehen.
+ */
+fun Bestand.kommtNach(setId: Long?, aktuellId: Long?, danachId: Long?): Song? {
+    val s = set(setId) ?: return null
+    return song(s.kommtNach(aktuellId, danachId))
+        ?: s.eintraege.firstNotNullOfOrNull { e -> if (e.gespielt || e.songId == aktuellId) null else song(e.songId) }
+}
+
+/** Das nächste Set im Gig nach [setId], in dem noch Songs offen sind (durchgespielte und leere zählen nicht). */
+fun Bestand.folgeSet(setId: Long): SetListe? =
+    gigVonSet(setId)?.sets?.let { s -> s.drop(s.indexOfFirst { it.id == setId } + 1) }?.firstOrNull { it.ersterOffener() != null }
+
+/**
+ * Wie lange das Set auf der Bühne dauert (30.12., Jan: „will ich immer wissen, wie lang sie sind, wenn ich
+ * hinzufüge Songs“): alle Songs und die Pausen oder Ansagen dazwischen. Nach dem letzten Song kommt keine
+ * Pause mehr. Hält das Set nach einem Song an, zählt dort nichts, das weiß vorher niemand.
+ */
+fun SetListe.mitPausenMs(b: Bestand): Long {
+    val songs = eintraege.mapNotNull { b.song(it.songId) }
+    return songs.sumOf { it.dauerMs } + songs.zipWithNext().sumOf { (a, n) ->
+        val ansage = (if (a.ansageNachher.isNotBlank()) a.ansageNachherMs else 0L) + (if (n.ansageVorher.isNotBlank()) n.ansageVorherMs else 0L)
+        if (!weiterNach(a)) 0L else if (ansage > 0) ansage else a.pauseDanach * 1000L
+    }
+}
+
 /** Steht [songId] in diesem Set? Sonst ist er hier ein Spontan-Song. */
 fun SetListe.hat(songId: Long?): Boolean = songId != null && eintraege.any { it.songId == songId }
 

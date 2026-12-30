@@ -2,13 +2,12 @@ package show.jangregersen.buehne.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,28 +23,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalDensity
 import show.jangregersen.buehne.App
+import show.jangregersen.buehne.daten.Bestand
+import show.jangregersen.buehne.daten.SetListe
 import show.jangregersen.buehne.daten.Song
+import show.jangregersen.buehne.daten.dauerMs
+import show.jangregersen.buehne.daten.mitPausenMs
 import show.jangregersen.buehne.daten.Tempo
 import show.jangregersen.buehne.daten.archivListe
 import show.jangregersen.buehne.daten.schonImGig
 import show.jangregersen.buehne.daten.songsHinzufuegen
 import show.jangregersen.buehne.daten.anderesSet
-import show.jangregersen.buehne.daten.ausSetNehmen
 import java.text.Normalizer
 
 // ── Archiv (18.12., Jan: „Die Optik des Archivs gefällt mir nicht. Ich muss da schneller sein.“) ──
@@ -130,47 +128,141 @@ fun ArchivFilter(alle: List<Song>, modifier: Modifier = Modifier) {
 fun passtFilter(s: Song) = passtKapo(s, ArchivFilterZustand.kapo) && (ArchivFilterZustand.tempo == Tempo.OHNE || s.tempo == ArchivFilterZustand.tempo)
 
 /** Höhe einer Archiv-Zeile: Titel groß wie in der Setliste, darunter Kapo · Tonart · Länge. */
-val ARCHIV_ZEILE = 58.dp
+val ARCHIV_ZEILE = 55.dp
+
+/** Was im Archiv gerade zu sehen ist: das große Buchstabenfeld oder die Liste. */
+class ArchivBlick(feld: Boolean) { var feld by mutableStateOf(feld) }
+
+/** „nur Kapo 2 · langsam“, solange ein Filter an ist, sonst leer. */
+fun filterText(): String = listOfNotNull(
+    when (val k = ArchivFilterZustand.kapo) { -1 -> null; 0 -> "nur ohne Kapo"; else -> "nur Kapo $k" },
+    if (ArchivFilterZustand.tempo != Tempo.OHNE) Tempo.name(ArchivFilterZustand.tempo) else null
+).joinToString(" · ")
 
 /**
- * Die Archiv-Liste mit Buchstabenleiste. [wischRechts]/[wischLinks] (Text hinter der Zeile) nur live.
+ * Das Archiv, im Hauptbildschirm und bei „Songs dazu“ gleich (30.12., Jan: „Auf die Buchstaben tippen beim
+ * Suchen geht manchmal gut und manchmal nicht“). Vorher standen 21 Buchstaben mit je 4 mm Breite neben der
+ * Liste; rollte der Finger ab, sprang die Liste zum Nachbarn. Jetzt gehört der ganze Platz entweder den
+ * Buchstaben (Felder größer als eine Fingerkuppe) oder der Liste. Gleich viele Tipps wie vorher.
+ *
+ * [filterImmer] = die Filter stehen auch über der Liste (beim Zusammenstellen eines Sets).
  */
 @Composable
-fun ArchivListe(
+fun ArchivBlock(
+    blick: ArchivBlick,
     posten: List<ArchivPosten>,
+    alle: List<Song>,
     merk: String,
     modifier: Modifier = Modifier,
+    filterImmer: Boolean = false,
     schild: (Song) -> Schild?,
     leer: @Composable () -> Unit,
-    fussHoehe: Dp = 0.dp,
-    fuss: @Composable (seite: Int, seiten: Int, zurueck: () -> Unit, vor: () -> Unit) -> Unit = { _, _, _, _ -> },
     blass: (Song) -> Boolean = { false },
-    wischRechts: String? = null,
-    wischLinks: String? = null,
-    onRechts: (Song) -> Unit = {},
-    onLinks: (Song) -> Unit = {},
     onLang: (Song) -> Unit,
     onTipp: (Song) -> Unit
 ) {
-    var zeige by remember { mutableStateOf<Zeige?>(null) }
-    val bereich = remember { mutableStateOf(0..0) }
-    Row(modifier.fillMaxWidth()) {
-        SeitenListe(
-            eintraege = posten, zeilenHoehe = ARCHIV_ZEILE, modifier = Modifier.weight(1f), schluessel = merk, zeige = zeige, oben = 2.dp,
-            fussHoehe = fussHoehe, fuss = { s, n, _, z, v -> fuss(s, n, z, v) }, leer = leer, bereich = bereich
+    Column(modifier.fillMaxWidth()) {
+        if (blick.feld || filterImmer) ArchivFilter(alle, Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp))
+        if (blick.feld) {
+            Lautstaerketasten { }
+            BuchstabenFeld(posten, Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 8.dp)) { i ->
+                // Die Liste baut sich gleich an der richtigen Stelle auf (auf E-Ink soll nichts nachspringen).
+                SeitenGedaechtnis.seiten[merk] = i
+                blick.feld = false
+            }
+        } else SeitenListe(
+            eintraege = posten, zeilenHoehe = ARCHIV_ZEILE, modifier = Modifier.weight(1f), schluessel = merk, oben = 2.dp,
+            fussHoehe = ARCHIV_FUSS, fuss = { s, n, _, zur, vor -> ArchivFuss(s, n, zur, vor) { blick.feld = true } }, leer = leer
         ) { _, p ->
             when (p) {
                 is ArchivPosten.Trenner -> TrennerZeile(p.zahl)
                 is ArchivPosten.Lied -> key(p.song.id) {
                     val s = p.song
-                    val inhalt = @Composable { ArchivZeile(s, p.gespielt || blass(s), schild(s), onLang = { onLang(s) }) { onTipp(s) } }
-                    if (wischRechts != null || wischLinks != null) WischZeile(s.id, wischRechts, wischLinks, onRechts = { onRechts(s) }, onLinks = { onLinks(s) }) { inhalt() }
-                    else inhalt()
+                    ArchivZeile(s, p.gespielt || blass(s), schild(s), onLang = { onLang(s) }) { onTipp(s) }
                 }
             }
         }
-        if (posten.size > 6) BuchstabenLeiste(posten, bereich.value) { i -> zeige = Zeige(i) }
     }
+}
+
+private val ARCHIV_FUSS = 56.dp
+
+/** Unter der Liste: zurück und vor blättern, in der Mitte zum Buchstabenfeld. Alles daumengroß. */
+@Composable
+private fun ArchivFuss(seite: Int, seiten: Int, zurueck: () -> Unit, vor: () -> Unit, onFeld: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(ARCHIV_FUSS).padding(horizontal = 10.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        SymbolKnopf(Sym.LINKS, "Vorige Seite", Modifier.width(74.dp), hoehe = 46.dp, groesse = 20.dp, aktiv = seite > 0, onClick = zurueck)
+        Knopf(Modifier.weight(1f), Art.VOLL, 46.dp, beschreibung = "Buchstaben", onClick = onFeld) { f ->
+            T("A–Z", titelStil(26.sp, f), zeilen = 1)
+            if (seiten > 1) T("Seite ${seite + 1} / $seiten", textStil(14.sp, f), zeilen = 1)
+        }
+        SymbolKnopf(Sym.RECHTS, "Nächste Seite", Modifier.width(74.dp), hoehe = 46.dp, groesse = 20.dp, aktiv = seite < seiten - 1, onClick = vor)
+    }
+}
+
+/** Sprungziele des Buchstabenfelds: Buchstabe → (Stelle in der Liste, sind dort nur schon gespielte?). */
+fun buchstabenZiele(posten: List<ArchivPosten>): Map<Char, Pair<Int, Boolean>> {
+    val ziele = LinkedHashMap<Char, Pair<Int, Boolean>>()
+    posten.forEachIndexed { i, p ->
+        if (p is ArchivPosten.Lied) {
+            val c = buchstabe(p.song.titel)
+            val da = ziele[c]
+            if (da == null || (da.second && !p.gespielt)) ziele[c] = i to p.gespielt
+        }
+    }
+    return ziele
+}
+
+private val FeldLeer = androidx.compose.ui.graphics.Color(0xFFBDBDBD)
+
+/**
+ * A bis Z, jeder Buchstabe immer an derselben Stelle (Jan 18.12.: keine Gruppen). Ohne Song: blass und
+ * ohne Rahmen. Sind alle Songs dazu schon gespielt: grau, der Tipp führt zu „Heute gespielt“.
+ */
+@Composable
+private fun BuchstabenFeld(posten: List<ArchivPosten>, modifier: Modifier, onSprung: (Int) -> Unit) {
+    val ziele = remember(posten) { buchstabenZiele(posten) }
+    val offen = posten.count { it is ArchivPosten.Lied && !it.gespielt }
+    val trenner = posten.indexOfFirst { it is ArchivPosten.Trenner }
+    val gespielt = (posten.getOrNull(trenner) as? ArchivPosten.Trenner)?.zahl ?: 0
+    val abstand = 6.dp
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(abstand)) {
+        val feld = @Composable { m: Modifier, c: Char ->
+            val ziel = ziele[c]
+            FeldKnopf(m, "$c", 34, aktiv = ziel != null, blass = ziel?.second == true, beschreibung = "Buchstabe $c") { ziel?.let { onSprung(it.first) } }
+        }
+        ('A'..'X').chunked(6).forEach { reihe ->
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(abstand)) {
+                reihe.forEach { c -> feld(Modifier.weight(1f), c) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(abstand)) {
+            feld(Modifier.weight(1f), 'Y')
+            feld(Modifier.weight(1f), 'Z')
+            // Titel mit Ziffer oder Zeichen am Anfang („99 Luftballons“), nur wenn es welche gibt.
+            if ('#' in ziele) feld(Modifier.weight(1f), '#')
+            val rest = (if ('#' in ziele) 3f else 4f) / (if (gespielt > 0) 2 else 1)
+            FeldKnopf(Modifier.weight(rest), if (offen > 0) "Alle $offen" else "Keine", 24, aktiv = offen > 0, voll = true, beschreibung = "Alle Songs") { onSprung(0) }
+            if (gespielt > 0) FeldKnopf(Modifier.weight(rest), "Gespielt $gespielt", 20, aktiv = true, beschreibung = "Heute gespielt") { onSprung(trenner) }
+        }
+    }
+}
+
+/** Ein Feld: beim Drücken sofort umgekehrt (auf E-Ink die einzige Rückmeldung, dass der Tipp ankam). */
+@Composable
+private fun FeldKnopf(modifier: Modifier, text: String, groesse: Int, aktiv: Boolean, blass: Boolean = false, voll: Boolean = false, beschreibung: String, onClick: () -> Unit) {
+    val quelle = remember { MutableInteractionSource() }
+    val gedrueckt by quelle.collectIsPressedAsState()
+    val dunkel = (voll && aktiv) != gedrueckt
+    val form = RoundedCornerShape(12.dp)
+    val farbe = when { !aktiv -> FeldLeer; dunkel -> Weiss; blass -> Grau; else -> Schwarz }
+    Box(
+        modifier.fillMaxHeight().clip(form).background(if (dunkel && aktiv) Schwarz else Weiss)
+            .then(if (aktiv) Modifier.border(2.5.dp, if (blass) Grau else Schwarz, form) else Modifier)
+            .clickable(interactionSource = quelle, indication = null, enabled = aktiv, onClick = onClick)
+            .semantics { contentDescription = beschreibung },
+        contentAlignment = Alignment.Center
+    ) { T(text, titelStil(groesse.sp, farbe), zeilen = 1, ueberlauf = TextOverflow.Visible) }
 }
 
 @Composable
@@ -214,101 +306,29 @@ fun ArchivZeile(s: Song, gespielt: Boolean, schild: Schild?, onLang: () -> Unit,
     }
 }
 
-/**
- * Buchstabenfeld rechts (18.12.): jeder Anfangsbuchstabe ein eigenes Feld (Jan: „gebündelte
- * Buchstabenfelder sind für mich Zeitfresser“), zuletzt ein Haken für „Heute gespielt“. Damit
- * 21 Buchstaben groß lesbar bleiben, stehen sie in Spalten, gelesen wie Text (A B C, D E F …).
- * Tipp springt; hält man den Finger darauf und gleitet, springt die Liste mit. Schwarz hinterlegt
- * sind die Buchstaben, die gerade auf der Seite stehen.
- */
-@Composable
-private fun BuchstabenLeiste(posten: List<ArchivPosten>, sichtbar: IntRange, onSprung: (Int) -> Unit) {
-    val marken = remember(posten) {
-        val l = mutableListOf<Pair<String, Int>>()
-        posten.forEachIndexed { i, p ->
-            when (p) {
-                is ArchivPosten.Trenner -> l.add("✓" to i)
-                is ArchivPosten.Lied -> if (!p.gespielt) { val c = buchstabe(p.song.titel).toString(); if (l.none { it.first == c }) l.add(c to i) }
-            }
-        }
-        l.toList()
-    }
-    if (marken.size < 2) return
-    val sprung by rememberUpdatedState(onSprung)
-    // Welche Marken liegen auf der sichtbaren Seite? (Marke i reicht bis vor Marke i+1.)
-    val an = marken.indices.filter { i ->
-        val von = marken[i].second
-        val bis = (marken.getOrNull(i + 1)?.second ?: posten.size) - 1
-        von <= sichtbar.last && bis >= sichtbar.first
-    }.toSet()
-    BoxWithConstraints(Modifier.fillMaxHeight().padding(top = 2.dp, bottom = 2.dp, end = 4.dp)) {
-        // Jedes Feld mindestens 30 dp hoch (vorher 21 Buchstaben à 12 dp, 11 sp); reicht die Höhe nicht, kommen Spalten dazu.
-        val zeilenMax = (maxHeight / 30.dp).toInt().coerceAtLeast(1)
-        val spalten = (marken.size + zeilenMax - 1) / zeilenMax
-        val zeilen = (marken.size + spalten - 1) / spalten
-        val feldH = maxHeight / zeilen
-        val feldB = 27.dp
-        val schrift = (feldH.value * 0.62f).coerceIn(14f, 21f).sp
-        val dichte = LocalDensity.current
-        val breitePx = with(dichte) { (feldB * spalten).toPx() }
-        val hoehePx = constraints.maxHeight.toFloat()
-        Column(
-            Modifier.width(feldB * spalten).fillMaxHeight().clip(RoundedCornerShape(10.dp)).border(2.dp, Schwarz, RoundedCornerShape(10.dp))
-                .semantics { contentDescription = "Buchstabenleiste" }
-                .pointerInput(marken, spalten) {
-                    awaitEachGesture {
-                        val runter = awaitFirstDown(requireUnconsumed = false)
-                        var zuletzt = -1
-                        fun spring(x: Float, y: Float) {
-                            val sp = (x / breitePx * spalten).toInt().coerceIn(0, spalten - 1)
-                            val ze = (y / hoehePx * zeilen).toInt().coerceIn(0, zeilen - 1)
-                            val i = ze * spalten + sp
-                            if (i < marken.size && i != zuletzt) { zuletzt = i; sprung(marken[i].second) }
-                        }
-                        spring(runter.position.x, runter.position.y); runter.consume()
-                        while (true) {
-                            val ev = awaitPointerEvent()
-                            val c = ev.changes.firstOrNull { it.id == runter.id } ?: break
-                            if (!c.pressed) break
-                            spring(c.position.x, c.position.y); c.consume()
-                        }
-                    }
-                }
-        ) {
-            for (ze in 0 until zeilen) Row(Modifier.height(feldH)) {
-                for (sp in 0 until spalten) {
-                    val i = ze * spalten + sp
-                    val c = marken.getOrNull(i)?.first
-                    val hell = i !in an
-                    Box(Modifier.width(feldB).fillMaxHeight().background(if (c != null && !hell) Schwarz else Weiss), contentAlignment = Alignment.Center) {
-                        if (c != null) T(c, titelStil(schrift, if (hell) Schwarz else Weiss), zeilen = 1, ueberlauf = TextOverflow.Visible)
-                    }
-                }
-            }
-        }
-    }
-}
-
 // ── Songs für ein Set wählen (Set bearbeiten → „Songs dazu“) ──────────────────
 
+/**
+ * Oben immer die Länge des Sets, sie zählt bei jedem Tipp mit (30.12.). Kein schwarzer Hinweis über der
+ * Liste (Jan: „nimmt mir den Platz auf dem Bildschirm“): Das Schild IM SET und die Länge sagen alles, die
+ * eine Antwort, die es braucht („steht schon in Set 2“), steht in der Zeile, in der sonst die Erklärung steht.
+ */
 @Composable
 fun ArchivSeite(navi: Navi, zielSetId: Long) {
     val b by App.ablage.stand.collectAsState()
     val zielSet = b.set(zielSetId) ?: run { WegHier(navi); return }
     val (offen, gespielt) = b.archivListe(zielSet.id, emptySet()) { passtFilter(it) }
     val imGig = b.schonImGig(zielSet.id)
-    val kapo = ArchivFilterZustand.kapo
-    val tempo = ArchivFilterZustand.tempo
-    Rahmen(navi, "Songs dazu für", "${zielSet.name} · ${zielSet.eintraege.size} ${if (zielSet.eintraege.size == 1) "Song" else "Songs"}", rechts = {
-        WeisserKnopfImBand("Fertig") { navi.zurueck() }
-    }) {
-        // 18.12. (Jan: „der Dialog verschwindet nicht … dann kann ich die anderen Songs nicht sehen … mehrere
-        // Songs auf einmal?“): Jeder Tipp nimmt einen Song dazu, ein zweiter Tipp wieder heraus. Kein Hinweis
-        // über der Liste: Das Schild IM SET und die Zahl oben zeigen es sofort. Nichts zieht zwischen Sets um.
-        T("Tipp = dazu, nochmal tippen = wieder raus. Grau = steht schon in einem anderen Set.", textStil(15.sp), Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp), zeilen = 2)
-        ArchivFilter(b.songs, Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp))
-        ArchivListe(
-            posten = archivPosten(offen, gespielt), merk = "setarchiv${zielSet.id}$kapo$tempo", modifier = Modifier.weight(1f).padding(top = 4.dp),
+    val blick = remember(zielSetId) { ArchivBlick(feld = false) }
+    var antwort by remember { mutableStateOf<String?>(null) }
+    androidx.activity.compose.BackHandler(enabled = blick.feld) { blick.feld = false }
+    Column(Modifier.fillMaxSize()) {
+        KopfBand("Songs dazu", zielSet.name, zurueck = { navi.zurueck() }, rechts = { WeisserKnopfImBand("Fertig") { navi.zurueck() } })
+        SetLaenge(zielSet, b)
+        T(antwort ?: "Tipp = dazu, nochmal = wieder raus.", textStil(15.sp, gewicht = if (antwort != null) FontWeight.Bold else FontWeight.SemiBold), Modifier.padding(start = 14.dp, end = 14.dp, top = 3.dp), zeilen = 1)
+        ArchivBlock(
+            blick, archivPosten(offen, gespielt), b.songs, "setarchiv${zielSet.id}${ArchivFilterZustand.kapo}${ArchivFilterZustand.tempo}",
+            Modifier.weight(1f), filterImmer = true,
             schild = { s ->
                 val f = imGig[s.id]?.firstOrNull()
                 when {
@@ -318,20 +338,36 @@ fun ArchivSeite(navi: Navi, zielSetId: Long) {
                 }
             },
             leer = { T(if (b.songs.isEmpty()) "Noch keine Songs. Neue Songs kommen vom Laptop: in der Werkstatt „Abgleichen“." else "Keine Songs mit diesem Filter.", titelStil(24.sp), Modifier.padding(18.dp)) },
-            // 18.12.: dieselbe Fußzeile wie im Archiv-Reiter (die Blätterleiste wurde neben dem Buchstabenfeld zu „Seite 14 vo…“).
-            fussHoehe = FUSS_HOEHE, fuss = { s, n, z, v -> SeitenFuss(s, n, z, v, if (n > 1) "Seite ${s + 1} von $n" else null) },
             blass = { s -> imGig[s.id]?.any { it.setId != zielSet.id } == true },
             onLang = { s -> navi.zu(Seite.Editor(s.id)) }
         ) { s ->
             val z = App.buehne.zustand.value
             val drin = zielSet.eintraege.any { it.songId == s.id }
             val anderes = b.anderesSet(zielSet.id, s.id)
+            antwort = null
             when {
-                drin && z.songId == s.id && z.setId == zielSet.id -> App.buehne.hinweis("„${s.titel}“ ist gerade dran und bleibt im Set.")
-                drin -> App.ablage.aendern { it.ausSetNehmen(zielSet.id, s.id) }
-                anderes != null -> App.buehne.hinweis("„${s.titel}“ steht schon in „$anderes“.")
+                drin && z.songId == s.id && z.setId == zielSet.id -> antwort = "„${s.titel}“ ist gerade dran."
+                drin -> App.buehne.ausSetNehmen(zielSet.id, s.id)
+                anderes != null -> antwort = "Steht schon in „$anderes“."
                 else -> App.ablage.aendern { it.songsHinzufuegen(zielSet.id, listOf(s.id)) }
             }
         }
+    }
+}
+
+/** Wie lang das Set ist: groß die Musik, daneben mit den Pausen dazwischen. Steht über jeder Seite, die ein Set verändert. */
+@Composable
+fun SetLaenge(set: SetListe, b: Bestand) {
+    val musik = set.dauerMs(b)
+    val ganz = set.mitPausenMs(b)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+        Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            T(minuten(musik), titelStil(40.sp).copy(fontFeatureSettings = "tnum"), Modifier.weight(1f).semantics { contentDescription = "Set-Länge ${minuten(musik)}" }, zeilen = 1)
+            Column(horizontalAlignment = Alignment.End) {
+                T("${set.eintraege.size} ${if (set.eintraege.size == 1) "Song" else "Songs"}", textStil(16.sp, gewicht = FontWeight.Bold).knapp(), zeilen = 1)
+                T(if (minuten(ganz) != minuten(musik)) "mit Pausen ${minuten(ganz)}" else "nur Musik", textStil(16.sp).knapp(), zeilen = 1)
+            }
+        }
+        Linie(dicke = 2.5.dp)
     }
 }

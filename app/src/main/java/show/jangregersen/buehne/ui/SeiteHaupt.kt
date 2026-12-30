@@ -12,7 +12,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -64,13 +63,13 @@ import show.jangregersen.buehne.daten.Eintrag
 import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.daten.dauerMs
 import show.jangregersen.buehne.daten.ersterOffener
-import show.jangregersen.buehne.daten.kommtNach
 import show.jangregersen.buehne.daten.hat
 import show.jangregersen.buehne.daten.schonImGig
-import show.jangregersen.buehne.daten.wasKommt
 import show.jangregersen.buehne.daten.wiederholungsFrage
 import show.jangregersen.buehne.daten.archivListe
 import show.jangregersen.buehne.spiel.OHNE_SET
+import show.jangregersen.buehne.spiel.folge
+import show.jangregersen.buehne.spiel.kapoSchritt
 import kotlin.math.abs
 
 // ── Hauptbildschirm (15.11. abends, Jans Wunsch: Bedienung wie die alte App) ──
@@ -94,6 +93,19 @@ object HauptZustand {
      * dahin zeigt der Reiter „Set“ dieses Folge-Set als Vorschau (true) statt des laufenden.
      */
     var folgeZeigen by androidx.compose.runtime.mutableStateOf(false)
+    /** Archiv: Buchstabenfeld oder Liste (30.12.). */
+    val archiv = ArchivBlick(feld = true)
+    /** Song, dessen Kapo und Tonart groß stehen sollen, weil Jan ihn gerade aus dem Archiv geholt hat. */
+    var tafelFuer by androidx.compose.runtime.mutableStateOf<Long?>(null)
+    /** Jan will statt der großen Tafel die Liste sehen: gilt für diesen Song nach diesem Songende. */
+    var listeStatt by androidx.compose.runtime.mutableStateOf<Pair<Int, Long?>?>(null)
+
+    /** Archiv aufmachen, immer beim Buchstabenfeld. */
+    fun zumArchiv() { reiter = REITER_ARCHIV; archiv.feld = true }
+
+    fun tafelZeigen(songId: Long) { tafelFuer = songId; listeStatt = null; reiter = REITER_SET }
+    /** Letztes Songende, auf das schon reagiert wurde. */
+    var gesehenesEnde = 0
 }
 
 /** Ungefähre Höhe der Player-Leiste: Hinweise erscheinen knapp darüber. */
@@ -117,7 +129,7 @@ fun HauptSeite(navi: Navi) {
     LaunchedEffect(z.setDanach) { if (z.setDanach == null) HauptZustand.folgeZeigen = false }
     val vorschau = HauptZustand.folgeZeigen && b.set(z.setDanach) != null
     val set = if (vorschau) b.set(z.setDanach) else b.set(z.setId) ?: b.set(z.setDanach)
-    val gig = b.gigVonSet(z.setId)
+    val gig = b.gigVonSet(set?.id)
 
     // 20.11. (Jan): Startet ein Song mit Text, geht der Text von selbst auf; am Songende kommt
     // man von selbst hierher zurück (BuehneSeite). Ohne Text bleibt die Set-Ansicht.
@@ -129,8 +141,26 @@ fun HauptSeite(navi: Navi) {
         }
     }
 
+    // 30.12.: Spielt Jan ohne Set und hat noch keinen nächsten Song gewählt, geht nach dem Song das Archiv auf.
+    LaunchedEffect(z.endeNr, z.songId) {
+        if (z.endeNr != HauptZustand.gesehenesEnde) {
+            HauptZustand.gesehenesEnde = z.endeNr
+            if (z.setId == null && z.songId == null) HauptZustand.zumArchiv()
+        }
+    }
+
     // Zurück schließt zuerst die Set-Klappe bzw. führt vom Archiv zurück zum Set.
-    BackHandler(enabled = klappe || reiter != REITER_SET) { if (klappe) klappe = false else reiter = REITER_SET }
+    BackHandler(enabled = klappe || reiter != REITER_SET) { if (klappe) klappe = false else if (!HauptZustand.archiv.feld) HauptZustand.archiv.feld = true else reiter = REITER_SET }
+
+    // 30.12. (Jan: „Ich verpasse manchmal Tonart und Kapo zum nächsten Song“): Zwischen zwei Songs steht statt
+    // der Liste der nächste Song mit Kapo und Tonart, riesig. „Liste“ holt die Liste, ein neuer Song die Tafel.
+    // Beendet Jan einen Song selbst, steht die Tafel schon da, während er noch ausklingt.
+    val bereit = if (z.klingtAus) folge(b, z).song else b.song(z.songId)?.takeIf { !z.spielt && !z.probe && !App.buehne.angespielt() }
+    val vorherSong = b.song(if (z.klingtAus) z.songId else z.nachSong)
+    val tafel = bereit != null && !vorschau && (vorherSong != null || HauptZustand.tafelFuer == bereit.id || set == null) &&
+        HauptZustand.listeStatt != (z.endeNr to z.songId)
+    // Das Set, zu dem dieser Song gehört (beginnt danach ein anderes, ist es schon das).
+    val tafelSet = if (z.klingtAus) b.set(z.setDanach) ?: set?.takeIf { z.setDanach == null } else set
 
     // 18.12. (gegen Fehlstarts): Öffnet Jan in einer Pause das Archiv, wartet der Countdown, bis er
     // wählt oder zum Set zurückgeht. War das Archiv schon offen, als die Pause begann, läuft die
@@ -143,30 +173,39 @@ fun HauptSeite(navi: Navi) {
 
     Column(Modifier.fillMaxSize()) {
         // 18.12.: ohne Set (frei aus dem Archiv) heißt der Reiter „Ohne Set“.
-        val ohneSet = set == null && z.songId != null && !z.probe
+        val ohneSet = set == null && !z.probe
         val freiZahl = App.buehne.tagesbuch.frei.collectAsState().value.size
         val ober = when {
-            reiter == REITER_ARCHIV && set != null && archivSet != null -> "Tipp = kommt als Nächstes"
-            reiter == REITER_ARCHIV && z.setDanach == OHNE_SET -> "Ohne Set · Tipp = danach bereit"
-            reiter == REITER_ARCHIV -> "Archiv · Tipp legt den Song bereit"
+            // Ein Filter, der noch an ist, steht immer da: sonst fehlen Songs, und niemand weiß warum.
+            reiter == REITER_ARCHIV && filterText().isNotEmpty() -> filterText()
+            reiter == REITER_ARCHIV && HauptZustand.archiv.feld -> "Womit fängt der Song an?"
+            reiter == REITER_ARCHIV && z.spielt -> "Tipp = kommt danach"
+            reiter == REITER_ARCHIV -> "Tipp = liegt bereit"
             set != null && gig != null -> "${gig.name} · ${set.eintraege.count { it.gespielt }} von ${set.eintraege.size} gespielt · noch ${minuten(set.dauerMs(b, nurOffene = true))}"
             set != null -> "${set.eintraege.size} Songs"
-            ohneSet || freiZahl > 0 -> "Ohne Set · heute $freiZahl gespielt"
-            else -> "Kein Set gewählt"
+            else -> "Ohne Set · heute $freiZahl gespielt"
         }
         HauptKopf(
             ober, set?.name ?: if (ohneSet) "Ohne Set" else "Set", reiter, klappe,
             onSet = { if (reiter != REITER_SET) { reiter = REITER_SET; klappe = false } else klappe = !klappe },
-            onArchiv = { reiter = REITER_ARCHIV; klappe = false }
+            onArchiv = { HauptZustand.zumArchiv(); klappe = false }
         )
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 reiter == REITER_ARCHIV -> ArchivBereich(navi, archivSet)
-                set == null -> KeinSet(navi) { reiter = REITER_ARCHIV }
+                bereit != null && tafel -> {
+                    val platz = tafelSet?.eintraege?.indexOfFirst { it.songId == bereit.id }?.takeIf { it >= 0 }?.let { " · ${it + 1} / ${tafelSet.eintraege.size}" } ?: ""
+                    Lautstaerketasten { }
+                    // Hat gerade ein anderes Set angefangen, steht dessen Name dabei.
+                    val neuesSet = tafelSet != null && vorherSong != null && (if (z.klingtAus) z.setId else z.nachSet) != tafelSet.id
+                    NaechsterTafel(bereit, vorherSong, (if (neuesSet) "${tafelSet?.name} beginnt" else "Als Nächstes") + platz) {
+                        if (set != null) TextKnopf("Liste", Modifier, Art.UMRISS, 40.dp, 16.sp, symbol = Sym.LISTE, radius = 10.dp) { HauptZustand.listeStatt = z.endeNr to z.songId }
+                    }
+                }
+                set == null -> KeinSet(navi) { HauptZustand.zumArchiv() }
                 else -> SetBereich(navi, set.id)
             }
             if (klappe && reiter == REITER_SET) SetKlappe(navi) { klappe = false }
-            z.rueckgaengig?.let { RueckBand(it) }
         }
         PlayerLeiste(navi)
     }
@@ -257,7 +296,7 @@ private fun SetBereich(navi: Navi, setId: Long) {
                     .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                T(if (istVorschau) "Vorschau · beginnt nach diesem Song" else "Nach diesem Song beginnt „${folgeSet?.name}“", textStil(16.sp, Weiss, FontWeight.Bold), Modifier.weight(1f), zeilen = 2)
+                T(if (istVorschau) "Vorschau · beginnt nach diesem Song" else "Danach beginnt „${folgeSet?.name}“", textStil(16.sp, Weiss, FontWeight.Bold), Modifier.weight(1f), zeilen = 2)
                 if (istVorschau) TextKnopf("Zu „${laufendesSet?.name}“", Modifier, Art.UMRISS, 42.dp, 16.sp, radius = 10.dp) { HauptZustand.folgeZeigen = false }
                 else TextKnopf("Ansehen", Modifier, Art.UMRISS, 42.dp, 16.sp, radius = 10.dp) { HauptZustand.folgeZeigen = true }
             }
@@ -274,7 +313,8 @@ private fun SetBereich(navi: Navi, setId: Long) {
             // Gespielt: erst Rückfrage. Lang drücken: Einstellungen des Songs.
             val tippen = {
                 when {
-                    jetzt -> App.buehne.hinweis("„${s.titel}“ ist schon dran. Lang drücken: Einstellungen.")
+                    // Schon dran: große Tafel mit Kapo und Tonart, solange er nicht läuft (30.12., vorher nur ein Hinweis).
+                    jetzt -> if (!App.buehne.angespielt()) HauptZustand.tafelZeigen(s.id)
                     e.gespielt -> einplanen(navi, setId, s, rechts = true)
                     else -> App.buehne.vorziehen(setId, s.id)
                 }
@@ -285,7 +325,7 @@ private fun SetBereich(navi: Navi, setId: Long) {
                 when {
                     // Spontan-Song: kein Wischen, lang drücken = Song bearbeiten (er gehört zu keinem Set).
                     e.songId in gaeste -> SetZeile(nr, s, e, if (jetzt) SetArt.JETZT else SetArt.DANACH, mitAutomatik,
-                        { if (jetzt) App.buehne.hinweis("„${s.titel}“ ist schon dran.") }, { navi.zu(Seite.Editor(s.id)) })
+                        { if (jetzt && !App.buehne.angespielt()) HauptZustand.tafelZeigen(s.id) }, { navi.zu(Seite.Editor(s.id)) })
                     jetzt -> SetZeile(nr, s, e, SetArt.JETZT, mitAutomatik, tippen, lang)
                     e.gespielt -> WischZeile(e.songId, rechts = "NOCHMAL", links = null, onRechts = { einplanen(navi, setId, s, rechts = true) }, onLinks = {}) {
                         SetZeile(nr, s, e, SetArt.GESPIELT, mitAutomatik, tippen, lang)
@@ -313,7 +353,7 @@ private enum class SetArt { OFFEN, JETZT, GESPIELT, DANACH }
 
 
 /** „Kapo 2 · G · 3:36“ wie die Meta-Zeile der alten App; ohne Kapo steht es ausdrücklich da. */
-private fun metaZeile(s: Song) = listOf(
+fun metaZeile(s: Song) = listOf(
     if (s.kapo > 0) "Kapo ${s.kapo}" else "ohne Kapo",
     s.tonart.trim(),
     if (s.dauerMs > 0) zeit(s.dauerMs) else ""
@@ -451,8 +491,8 @@ fun WischZeile(schluessel: Long, rechts: String?, links: String?, onRechts: () -
 }
 
 /** Einplanen per Tipp oder Wischen, mit Rückfrage, wenn der Song heute schon gespielt wurde. [still] = ohne Band. */
-private fun einplanen(navi: Navi, setId: Long, s: Song, rechts: Boolean, still: Boolean = false) {
-    val tun = { if (rechts) App.buehne.vorziehen(setId, s.id, still) else App.buehne.ansEnde(setId, s.id) }
+private fun einplanen(navi: Navi, setId: Long, s: Song, rechts: Boolean, still: Boolean = false, danach: () -> Unit = {}) {
+    val tun = { if (rechts) App.buehne.vorziehen(setId, s.id, still) else App.buehne.ansEnde(setId, s.id); danach() }
     val frage = App.ablage.jetzt.wiederholungsFrage(setId, s.id, App.buehne.tagesbuch.frei.value)
     if (frage == null) { tun(); return }
     navi.zu(Seite.Frage(
@@ -508,13 +548,11 @@ private fun SetKlappe(navi: Navi, onZu: () -> Unit) {
     val set = b.set(z.setId)
     val form = RoundedCornerShape(14.dp)
     BoxWithConstraints(Modifier.fillMaxSize().background(Weiss.copy(alpha = 0.8f)).tipp(onClick = onZu)) {
-        // 30.12.: Bei drei Sets lagen die Knöpfe unten außerhalb. Die Zeilen teilen sich jetzt, was da ist;
-        // wird es eng (viele Sets), fällt die kleine Zeile weg, nie ein Knopf.
+        // 30.12.: Bei drei Sets lagen die Knöpfe unten außerhalb. Die Zeilen teilen sich jetzt, was da ist.
+        // Name links, Stand rechts, alles in einer Zeile.
         val zeilen = (gig?.sets?.size ?: 0) + 1
-        val zeileH = ((maxHeight - 122.dp) / zeilen - 5.dp).coerceIn(22.dp, 56.dp)
-        val zweizeilig = zeileH >= 43.dp
-        val eng = zeileH < 54.dp
-        val titelSp = if (zeileH < 30.dp) 18.sp else if (eng) 21.sp else 24.sp
+        val zeileH = ((maxHeight - 122.dp) / zeilen - 5.dp).coerceIn(22.dp, 52.dp)
+        val titelSp = if (zeileH < 30.dp) 18.sp else 24.sp
         Column(
             Modifier.padding(10.dp).fillMaxWidth().clip(form).background(Weiss).border(3.dp, Schwarz, form).tipp { }.padding(vertical = 6.dp)
         ) {
@@ -523,9 +561,10 @@ private fun SetKlappe(navi: Navi, onZu: () -> Unit) {
                 val aktiv = s.id == z.setId
                 val gesp = s.eintraege.count { it.gespielt }
                 val text = when {
-                    s.id == z.setDanach -> "beginnt nach diesem Song"
-                    aktiv -> "aktiv · $gesp von ${s.eintraege.size} gespielt"
-                    gesp > 0 -> "$gesp von ${s.eintraege.size} gespielt · noch ${minuten(s.dauerMs(b, nurOffene = true))}"
+                    s.id == z.setDanach -> "nach diesem Song"
+                    aktiv -> "$gesp von ${s.eintraege.size} gespielt"
+                    gesp > 0 && gesp == s.eintraege.size -> "ganz gespielt"
+                    gesp > 0 -> "$gesp von ${s.eintraege.size} · noch ${minuten(s.dauerMs(b, nurOffene = true))}"
                     else -> "${s.eintraege.size} Songs · ${minuten(s.dauerMs(b))}"
                 }
                 val f = if (aktiv) Weiss else Schwarz
@@ -534,10 +573,8 @@ private fun SetKlappe(navi: Navi, onZu: () -> Unit) {
                         .background(if (aktiv) Schwarz else Weiss).tipp { App.buehne.setWaehlen(s.id); HauptZustand.folgeZeigen = App.buehne.zustand.value.setDanach == s.id; onZu() }.padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        T(s.name, titelStil(titelSp, f).knapp(), zeilen = 1)
-                        if (zweizeilig) T(text, textStil(14.sp, f).knapp(), zeilen = 1)
-                    }
+                    T(s.name, titelStil(titelSp, f).knapp(), Modifier.weight(1f), zeilen = 1)
+                    T(text, textStil(15.sp, f).knapp(), zeilen = 1)
                     if (aktiv) Symbol(Sym.HAKEN, Weiss, 18.dp)
                 }
                 if (!aktiv) Linie(Modifier.padding(horizontal = 14.dp))
@@ -547,13 +584,11 @@ private fun SetKlappe(navi: Navi, onZu: () -> Unit) {
                 val ohne = z.setDanach == OHNE_SET
                 Row(
                     Modifier.padding(horizontal = 8.dp, vertical = 2.dp).fillMaxWidth().height(zeileH).clip(RoundedCornerShape(10.dp))
-                        .tipp { App.buehne.ohneSet(); if (!App.buehne.zustand.value.spielt) HauptZustand.reiter = REITER_ARCHIV; onZu() }.padding(horizontal = 10.dp),
+                        .tipp { App.buehne.ohneSet(); if (!App.buehne.zustand.value.spielt) HauptZustand.zumArchiv(); onZu() }.padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        T("Ohne Set spielen", titelStil(titelSp).knapp(), zeilen = 1)
-                        if (zweizeilig) T(if (ohne) "beginnt nach diesem Song" else "frei aus dem Archiv", textStil(14.sp).knapp(), zeilen = 1)
-                    }
+                    T("Ohne Set spielen", titelStil(titelSp).knapp(), Modifier.weight(1f), zeilen = 1)
+                    if (ohne) T("nach diesem Song", textStil(15.sp).knapp(), zeilen = 1)
                     Symbol(Sym.RECHTS, Schwarz, 16.dp)
                 }
             }
@@ -569,86 +604,51 @@ private fun SetKlappe(navi: Navi, onZu: () -> Unit) {
     }
 }
 
-/** 8 s nach dem Wischen: was passiert ist, mit „Rückgängig“. Liegt unten über der Liste, verdeckt das Ergebnis oben nicht. */
-@Composable
-private fun BoxScope.RueckBand(text: String) {
-    Row(
-        Modifier.align(Alignment.BottomCenter).padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp)).background(Schwarz).padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        T(text, textStil(16.sp, Weiss, FontWeight.Bold), Modifier.weight(1f), zeilen = 2)
-        TextKnopf("Rückgängig", Modifier, Art.UMRISS, 42.dp, 16.sp, radius = 10.dp) { App.buehne.rueckgaengig() }
-    }
-}
-
 // ── Reiter „Archiv“ ──────────────────────────────────────────────────────────
 
-// 18.12. (Jan: „Ich muss da schneller sein können“): offene Songs A–Z oben, „Heute gespielt“
-// gesammelt unten, Buchstabenleiste rechts, ein Filter. Mit Set: Tipp = kommt als Nächstes; steht
-// der Song nicht im Set, ist er ein Spontan-Song (das Set ändert sich nicht, danach steht er unter
-// „Heute gespielt“). Ohne Set: Tipp legt den Song bereit bzw. danach bereit.
-// Rechts an der Zeile steht, wo der Song heute steht: JETZT, DANACH oder sein Set (dann grau).
+// 18.12. (Jan: „Ich muss da schneller sein können“): offene Songs A–Z, „Heute gespielt“ gesammelt
+// unten, ein Filter. Mit Set: Tipp = kommt als Nächstes; steht der Song nicht im Set, ist er ein
+// Spontan-Song (das Set ändert sich nicht, danach steht er unter „Heute gespielt“). Ohne Set: Tipp
+// legt den Song bereit bzw. danach bereit. Rechts an der Zeile steht, wo der Song heute steht: JETZT,
+// DANACH oder sein Set (dann grau). 30.12.: Zuerst das große Buchstabenfeld, dann die Liste.
 
 @Composable
 private fun ArchivBereich(navi: Navi, setId: Long?) {
     val b by App.ablage.stand.collectAsState()
     val z by App.buehne.zustand.collectAsState()
     val frei by App.buehne.tagesbuch.frei.collectAsState()
-    val kapo = ArchivFilterZustand.kapo
-    val tempo = ArchivFilterZustand.tempo
     val (offen, gespielt) = b.archivListe(setId, frei) { passtFilter(it) }
     val imGig = if (setId != null) b.schonImGig(setId) else emptyMap()
-    Column(Modifier.fillMaxSize()) {
-        ArchivFilter(b.songs, Modifier.padding(start = 10.dp, end = 10.dp, top = 5.dp))
-        ArchivListe(
-            posten = archivPosten(offen, gespielt), merk = "hauptarchiv${setId ?: 0}$kapo$tempo", modifier = Modifier.weight(1f).padding(top = 3.dp),
-            schild = { s ->
-                val f = imGig[s.id]?.firstOrNull()
-                when {
-                    s.id == z.songId && !z.probe -> Schild(if (z.spielt) "JETZT" else "BEREIT", true)
-                    z.danach?.songId == s.id -> Schild("DANACH", true)
-                    f != null -> Schild(f.setName, false)
-                    else -> null
-                }
-            },
-            leer = { T(if (b.songs.isEmpty()) "Noch keine Songs." else "Keine Songs mit diesem Filter.", titelStil(24.sp), Modifier.padding(18.dp)) },
-            fussHoehe = FUSS_HOEHE,
-            fuss = { s, n, zur, vor -> SeitenFuss(s, n, zur, vor, if (n > 1) "Seite ${s + 1} von $n" else null) },
-            // Grau: steht schon in einem Set des Gigs (Jan 18.12.: „dann will ich, dass die ausgegraut werden“).
-            // Was gerade dran ist oder danach kommt, bleibt schwarz.
-            blass = { s -> imGig.containsKey(s.id) && s.id != z.songId && z.danach?.songId != s.id },
-            onLang = { s -> navi.zu(Seite.Editor(s.id)) }
-        ) { s ->
-            // Ein Tipp, kein Wischen, kein Band über der Liste: Das Ergebnis steht sofort am Song.
-            if (setId != null) einplanen(navi, setId, s, rechts = true, still = true) else App.buehne.frei(s.id)
-        }
-    }
-}
-
-// ── Seitenfuß: schmal, damit möglichst viele Songs Platz haben ───────────────
-
-internal val FUSS_HOEHE = 26.dp
-
-@Composable
-internal fun SeitenFuss(seite: Int, seiten: Int, zurueck: () -> Unit, vor: () -> Unit, text: String?, onMitte: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().height(FUSS_HOEHE).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        val links = seite > 0
-        val rechts = seite < seiten - 1
-        Box(Modifier.width(48.dp).fillMaxHeight().semantics { contentDescription = "Vorige Seite" }.tipp(aktiv = links, onClick = zurueck), contentAlignment = Alignment.Center) {
-            if (links) Symbol(Sym.LINKS, Schwarz, 14.dp)
-        }
-        Box(Modifier.weight(1f).fillMaxHeight().then(if (onMitte != null) Modifier.tipp(onClick = onMitte) else Modifier), contentAlignment = Alignment.Center) {
-            if (text != null) T(text, textStil(14.sp, gewicht = FontWeight.Bold), zeilen = 1)
-        }
-        Box(Modifier.width(48.dp).fillMaxHeight().semantics { contentDescription = "Nächste Seite" }.tipp(aktiv = rechts, onClick = vor), contentAlignment = Alignment.Center) {
-            if (rechts) Symbol(Sym.RECHTS, Schwarz, 14.dp)
-        }
+    ArchivBlock(
+        HauptZustand.archiv, archivPosten(offen, gespielt), b.songs, "hauptarchiv${setId ?: 0}${ArchivFilterZustand.kapo}${ArchivFilterZustand.tempo}",
+        Modifier.fillMaxSize(),
+        schild = { s ->
+            val f = imGig[s.id]?.firstOrNull()
+            when {
+                s.id == z.songId && !z.probe -> Schild(if (z.spielt) "JETZT" else "BEREIT", true)
+                z.danach?.songId == s.id -> Schild("DANACH", true)
+                f != null -> Schild(f.setName, false)
+                else -> null
+            }
+        },
+        leer = { T(if (b.songs.isEmpty()) "Noch keine Songs." else "Keine Songs mit diesem Filter.", titelStil(24.sp), Modifier.padding(18.dp)) },
+        // Grau: steht schon in einem Set des Gigs (Jan 18.12.: „dann will ich, dass die ausgegraut werden“).
+        // Was gerade dran ist oder danach kommt, bleibt schwarz.
+        blass = { s -> imGig.containsKey(s.id) && s.id != z.songId && z.danach?.songId != s.id },
+        onLang = { s -> navi.zu(Seite.Editor(s.id)) }
+    ) { s ->
+        // Ein Tipp, kein Band über der Liste. Läuft ein Song, steht das Schild DANACH sofort am Song.
+        // Läuft keiner, ist der gewählte gleich dran: Dann zeigt der Reiter „Set“ seinen Kapo und seine
+        // Tonart ganz groß (30.12.), und Play sitzt darunter.
+        val gewaehlt = { if (!App.buehne.angespielt()) HauptZustand.tafelZeigen(s.id) }
+        if (setId != null) einplanen(navi, setId, s, rechts = true, still = true, danach = gewaehlt)
+        else { App.buehne.frei(s.id); gewaehlt() }
     }
 }
 
 // ── Player-Leiste unten ──────────────────────────────────────────────────────
 
+/** Schwarzer Balken unten: feste Höhen, damit nichts springt. */
 @Composable
 private fun PlayerLeiste(navi: Navi) {
     val b by App.ablage.stand.collectAsState()
@@ -661,17 +661,8 @@ private fun PlayerLeiste(navi: Navi) {
     val angespielt = z.spielt || angefangen
     val pause = z.pause
     val platz = set?.eintraege?.indexOfFirst { it.songId == song?.id }?.takeIf { it >= 0 }?.let { "${it + 1} / ${set.eintraege.size}" }
-    val folgeSet = b.set(z.setDanach)
-    // 18.12.: ohne Set kommt nur, was Jan im Archiv angetippt hat.
-    val ohneSet = z.setId == null && !z.probe
-    val ohneSetDanach = z.setDanach == OHNE_SET
-    val danach = when {
-        song == null -> null
-        ohneSet -> b.song(z.danachIn(null))
-        ohneSetDanach -> b.song(z.danach?.takeIf { it.setId == null }?.songId)
-        folgeSet != null -> b.song(folgeSet.kommtNach(null, z.danachIn(folgeSet.id)))
-        else -> b.song(set?.kommtNach(song.id, z.danachIn(set.id)))
-    }
+    val folge = folge(b, z)
+    val danach = folge.song
 
     // 21.11. wie die alte App: oben der jetzige Song groß mit seiner Zeit, darunter "Danach: …".
     // Feste Schriftgrößen, feste Höhen, immer dieselben drei Knöpfe an derselben Stelle.
@@ -681,16 +672,17 @@ private fun PlayerLeiste(navi: Navi) {
             if (song != null && angespielt && pause == null) Fortschritt(song, z.dauerMs)
         }
         Abstand(3.dp)
-        // Zeile 1: Zustand links, Kapo und Tonart des jetzigen Songs rechts.
+        // Zeile 1: Zustand links, bei laufendem Song sein Kapo und seine Tonart klein rechts.
         Row(Modifier.fillMaxWidth().height(19.dp), verticalAlignment = Alignment.CenterVertically) {
             val fussStand by App.fuss.stand.collectAsState()
             val fussDa = fussStand == show.jangregersen.buehne.fuss.FussFunk.Stand.VERBUNDEN
             val wort = when {
                 song == null -> "Nichts bereit"
                 // 18.12. (Jan): in der Pause klar sagen, ob sie von selbst weitergeht.
-                pause != null && pause.art == "Pause wartet" -> "Pause wartet, bis du wählst"
+                pause != null && z.pauseWartet -> if (HauptZustand.reiter == REITER_ARCHIV) "Pause wartet, bis du wählst" else "Pause wartet"
                 pause != null -> "${pause.art} · startet von selbst"
                 z.probe -> "Probe"
+                z.klingtAus -> "Klingt aus"
                 else -> (if (z.spielt) "Läuft" else if (angefangen) "Angehalten" else "Bereit") + (platz?.let { " · $it" } ?: "")
             } + if (fussDa && pause == null) " · Fuß" else "" // 30.12.: Fußschalter verbunden
             // 27.11.: Wohin der Ton geht. USB (der Adapter zur PA) steht klein hinter dem Zustand;
@@ -706,37 +698,49 @@ private fun PlayerLeiste(navi: Navi) {
                     }
                 }
             } else Etikett(if (song != null && pause == null) "$wort · USB" else wort, Modifier.weight(1f), Weiss)
-            // 30.12.: Die Tonart bleibt, wie sie geschrieben ist (aus „F#m“ würde sonst „F#M“). Steht das Ton-Schild
-            // daneben, ist kein Platz für beides, dann gilt der Kapo; die Tonart steht ja auch in der Liste.
-            if (song != null) {
-                val ton1 = song.tonart.trim().takeIf { it.isNotEmpty() && (ton.art == TonAusgang.Art.USB || pause != null) }
-                T((if (song.kapo > 0) "KAPO ${song.kapo}" else "OHNE KAPO") + (ton1?.let { " · $it" } ?: ""), etikettStil(Weiss), Modifier.padding(start = 6.dp), zeilen = 1)
-            }
+            if (song != null && angespielt && pause == null) T(kapoTonartText(song), titelStil(15.sp, Weiss).knapp(), Modifier.padding(start = 6.dp), zeilen = 1)
         }
         // Zeile 2: der jetzige Song groß, rechts seine Restzeit (bzw. Länge, in der Pause der Countdown).
-        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f)) {
-                val ohneSong = when { z.setDurch != null -> "Set zu Ende"; set != null && set.eintraege.isNotEmpty() && set.eintraege.none { !it.gespielt } -> "Alle Songs gespielt"; set != null -> "Set ist leer"; else -> "Song im Archiv wählen" }
+        Row(Modifier.fillMaxWidth().height(37.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f).offset(y = (-2).dp)) {
+                val ohneSong = when { z.setDurch != null -> "Set zu Ende"; set != null && set.eintraege.isNotEmpty() && set.eintraege.none { !it.gespielt } -> "Alle Songs gespielt"; set != null && set.eintraege.isEmpty() -> "Set ist leer"; set != null -> "Song antippen"; else -> "Song im Archiv wählen" }
                 PassenderTitel(song?.titel ?: ohneSong, { titelStil(it, Weiss).knapp() }, 26)
             }
             if (song != null && pause != null) T(zeit(pause.restSek * 1000L), zeitStil(34.sp), zeilen = 1)
             else if (song != null) Restzeit(song, z.dauerMs, angespielt, 34.sp)
         }
-        // Zeile 3: was danach kommt (mit Kapo, wie in der alten App).
-        Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Zeile 3 und 4 (30.12.): oben Kapo und Tonart für den nächsten Griff als Schild, darunter der Titel danach
+        // über die ganze Breite (Jan: „Wenn der Danach-Song zu lang ist, ist er nicht erkennbar“). Liegt ein Song
+        // bereit, ist das Schild seines; läuft einer, das des Songs danach. Weiß gefüllt: Kapo wandert oder gleich dran.
+        Row(Modifier.fillMaxWidth().height(55.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (song != null) {
-                Etikett("Danach", farbe = Weiss)
-                val text = if (z.eingriffText != null) z.eingriffText!! else when {
-                    danach == null && (ohneSet || ohneSetDanach) -> "Tipp im Archiv wählt"
+                val bereit = !angespielt && !z.probe
+                val danachText = z.eingriffText ?: when {
+                    danach == null && folge.ohneSet -> if (z.setDanach == OHNE_SET) "Ohne Set: im Archiv wählen" else "im Archiv wählen"
                     danach == null -> "Set-Ende"
-                    ohneSetDanach -> "Ohne Set: ${danach.titel}"
-                    folgeSet != null -> "${folgeSet.name}: ${danach.titel}"
+                    z.setDanach == OHNE_SET -> "Ohne Set: ${danach.titel}"
+                    folge.folgeSet != null -> "${folge.folgeSet.name}: ${danach.titel}"
                     else -> danach.titel
-                } + (danach?.let { if (it.kapo > 0) " · Kapo ${it.kapo}" else " · ohne Kapo" } ?: "")
-                Box(Modifier.weight(1f)) { PassenderTitel(text, { textStil(it, Weiss, FontWeight.Bold) }, 18) }
+                }
+                Column(Modifier.weight(1f)) {
+                    Row(Modifier.fillMaxWidth().height(30.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (bereit) KapoSchild(song, auffaellig = true, aufSchwarz = true, hoehe = 29.dp, groesse = 21)
+                        else {
+                            Etikett("Danach", Modifier.weight(1f), Weiss)
+                            if (danach != null) KapoSchild(danach, auffaellig = kapoSchritt(song, danach)?.wechsel == true, aufSchwarz = true, hoehe = 29.dp, groesse = 21)
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().height(25.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (bereit) Etikett("Danach", farbe = Weiss)
+                        // Die Schrift sitzt tief in ihrer Zeile: 3 dp hoch, sonst stößt sie an die Knöpfe.
+                        Box(Modifier.weight(1f).offset(y = (-3).dp)) { PassenderTitel(danachText, { titelStil(it, Weiss).knapp() }, if (bereit) 20 else 22) }
+                    }
+                }
+                // 8 s nach dem Antippen: zurücknehmen genau da, wo das Ergebnis steht (vorher ein Band über der Liste).
+                if (z.rueckgaengig != null) TextKnopf("Rückgängig", Modifier, Art.UMRISS, 48.dp, 16.sp, radius = 12.dp) { App.buehne.rueckgaengig() }
             }
         }
-        Abstand(4.dp)
+        Abstand(5.dp)
         // Immer dieselben drei Knöpfe: Text · Play/Pause · Stopp. In der Pause zwischen zwei Songs
         // startet Play sofort und Stopp hält die Automatik an.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -744,7 +748,7 @@ private fun PlayerLeiste(navi: Navi) {
             // In der Pause wird der linke Knopf zu „Anderer Song“ (Archiv, der Countdown wartet).
             // Rechts „Anhalten“ hält die Automatik an, der nächste Song bleibt bereit.
             if (pause != null) {
-                LeistenKnopf(Modifier.weight(1f), beschreibung = "Anderer Song", onClick = { HauptZustand.reiter = REITER_ARCHIV; App.buehne.pauseHalten(true); navi.zurSetliste() }) { f ->
+                LeistenKnopf(Modifier.weight(1f), beschreibung = "Anderer Song", onClick = { HauptZustand.zumArchiv(); App.buehne.pauseHalten(true); navi.zurSetliste() }) { f ->
                     T("Anderer", textStil(15.sp, f, FontWeight.Bold), zeilen = 1)
                     T("Song", textStil(15.sp, f, FontWeight.Bold), zeilen = 1)
                 }

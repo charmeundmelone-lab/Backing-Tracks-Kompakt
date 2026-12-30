@@ -201,7 +201,6 @@ private fun gigKopieren(navi: Navi, vorlageId: Long) {
             val kopie = quelle.kopie(gigId, neuerName, tag) { setIds.next() }
             a.aendern { it.mitGig(kopie) }
             navi.zumGig(gigId)
-            App.buehne.hinweis("„$neuerName“ ist eine Kopie von „${quelle.name}“.")
         })
     })
 }

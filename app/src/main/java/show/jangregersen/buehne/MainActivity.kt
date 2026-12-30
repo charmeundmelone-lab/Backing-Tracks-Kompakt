@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 App.buehne.gigHeute()
                 val jetzt = App.buehne.zustand.value
-                if (App.ablage.jetzt.set(jetzt.setId) == null && jetzt.songId == null) HauptZustand.reiter = REITER_ARCHIV
+                if (App.ablage.jetzt.set(jetzt.setId) == null && jetzt.songId == null) HauptZustand.zumArchiv()
                 navi.zurSetliste()
             }
             // Post vom Laptop (Werkstatt "Zum Mudita senden"): alle 2 s nachsehen, aber nur, wenn die
@@ -51,10 +51,15 @@ class MainActivity : ComponentActivity() {
                     val zz = App.buehne.zustand.value
                     val ruhig = navi.stapel.none {
                         it is Seite.Einmessen || it is Seite.Editor || it is Seite.TexteHolen || it is Seite.Pruefen ||
-                            it is Seite.ProbeBuehne || it is Seite.Eingabe || it is Seite.Frage
+                            it is Seite.ProbeBuehne || it is Seite.Eingabe || it is Seite.Frage || it is Seite.Archiv || it is Seite.SetBearbeiten
                     }
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !zz.spielt && zz.pause == null && ruhig)
-                        withContext(Dispatchers.IO) { App.ablage.eingangUebernehmen() }?.let { App.buehne.hinweis(it) }
+                        {
+                        var musik = false
+                        val text = withContext(Dispatchers.IO) { App.ablage.eingangUebernehmen { musik = true } }
+                        if (musik) App.buehne.musikNeuGelesen()
+                        text?.let { App.buehne.hinweis(it) }
+                    }
                     delay(2000)
                 }
             }

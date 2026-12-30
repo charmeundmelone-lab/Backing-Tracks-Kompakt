@@ -2,14 +2,12 @@ package show.jangregersen.buehne.mitspieler
 
 import show.jangregersen.buehne.daten.Bestand
 import show.jangregersen.buehne.daten.Song
-import show.jangregersen.buehne.daten.kommtNach
 import show.jangregersen.buehne.daten.pauseDanach
 import show.jangregersen.buehne.daten.songAendern
-import show.jangregersen.buehne.daten.weiterNach
 import show.jangregersen.buehne.lyrics.Ablauf
 import show.jangregersen.buehne.lyrics.Abschnitte
 import show.jangregersen.buehne.spiel.Buehne
-import show.jangregersen.buehne.spiel.OHNE_SET
+import show.jangregersen.buehne.spiel.folge
 import show.jangregersen.mitspieler.Lage
 import show.jangregersen.mitspieler.Lied
 import show.jangregersen.mitspieler.Liste
@@ -51,15 +49,9 @@ object Bericht {
         val song = b.song(z.songId)
         // Probehören und Einmessen zu Hause gehen die Anzeige nichts an.
         if (song == null || z.probe) return Stand(setId = z.setId)
-        val set = b.set(z.setId)
-        val folgeSet = b.set(z.setDanach)
-        val danach = when {
-            z.setId == null -> b.song(z.danachIn(null))
-            z.setDanach == OHNE_SET -> b.song(z.danach?.takeIf { it.setId == null }?.songId)
-            folgeSet != null -> b.song(folgeSet.kommtNach(null, z.danachIn(folgeSet.id)))
-            else -> b.song(set?.kommtNach(song.id, z.danachIn(set.id)))
-        }
-        val weiter = danach != null && z.setDanach == null && set?.weiterNach(song) == true
+        val folge = folge(b, z)
+        val danach = folge.song
+        val weiter = folge.weiter
         val pause = z.pause
         return Stand(
             lage = when {

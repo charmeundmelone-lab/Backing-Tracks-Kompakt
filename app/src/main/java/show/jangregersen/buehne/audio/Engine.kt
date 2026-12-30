@@ -51,7 +51,8 @@ class Engine(private val context: Context) {
     fun laden(songId: Long, spuren: List<Spur>, mix: Map<String, Int>) {
         ausblendNr++; blendetAus = false
         val v = vorrat
-        if (v != null && v.songId == songId && v.spuren == spuren) {
+        // 30.12.: Ein missglückter Vorrat (pult == null, Datei war kurz nicht da) wird neu versucht, statt stumm zu bleiben.
+        if (v != null && v.pult != null && v.songId == songId && v.spuren == spuren) {
             vorrat = null
             freigeben(aktuell)
             aktuell = v
@@ -65,10 +66,13 @@ class Engine(private val context: Context) {
     }
 
     fun vorladen(songId: Long, spuren: List<Spur>, mix: Map<String, Int>) {
-        if (vorrat?.songId == songId || aktuell?.songId == songId) return
+        if ((vorrat?.songId == songId && vorrat?.pult != null) || aktuell?.songId == songId) return
         freigeben(vorrat)
         vorrat = bauen(songId, spuren).also { g -> mixAnwenden(g, mix) }
     }
+
+    /** Der Laptop hat Musikdateien ersetzt (30.12.): Der vorgeladene Song hielte sonst noch die alte Datei offen. */
+    fun vorratWeg() { freigeben(vorrat); vorrat = null }
 
     fun entladen() { ausblendNr++; blendetAus = false; freigeben(aktuell); aktuell = null }
 

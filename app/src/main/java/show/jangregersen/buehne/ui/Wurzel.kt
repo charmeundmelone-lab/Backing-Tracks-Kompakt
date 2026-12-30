@@ -55,7 +55,7 @@ sealed class Seite {
 }
 
 class Navi {
-    val stapel = mutableStateListOf<Seite>(Seite.Gigs)
+    val stapel = mutableStateListOf<Seite>(Seite.Gigs, Seite.Setliste)
     val oben: Seite get() = stapel.last()
     fun zu(s: Seite) { stapel.add(s) }
     fun ersetzen(s: Seite) { stapel[stapel.size - 1] = s }
@@ -82,6 +82,8 @@ class Navi {
     // genau eine Stufe nach oben. Nebenseiten (Song-Karte, Mixer, Archiv …) liegen obendrauf und
     // führen zurück zu der Seite, von der sie geöffnet wurden.
 
+    /** Vom Text zurück zum Hauptbildschirm, immer zum Reiter „Set“: dort steht, was als Nächstes kommt. */
+    fun vomText() { HauptZustand.reiter = REITER_SET; zurSetliste() }
     fun zurBuehne() = wegSetzen(wegZurSetliste() + Seite.Buehne)
     fun zurSetliste() = wegSetzen(wegZurSetliste())
     fun zumGig(gigId: Long) = wegSetzen(listOf(Seite.Gigs, Seite.GigSets(gigId)))
@@ -141,13 +143,13 @@ fun fussTritt(navi: Navi, t: Taste) {
     when (val tat = App.belegung.tat(t)) {
         Tat.PLAY -> b.playPause()
         // Wie auf dem Bildschirm: Ohne angefangenen Song ist Stopp ausgegraut und tut nichts.
-        Tat.STOPP -> if ((b.angespielt() || b.zustand.value.pause != null || b.zustand.value.probe) && b.stoppTipp() && navi.oben == Seite.Buehne) navi.zurSetliste()
+        Tat.STOPP -> if ((b.angespielt() || b.zustand.value.pause != null || b.zustand.value.probe) && b.stoppTipp() && navi.oben == Seite.Buehne) navi.vomText()
         Tat.ZURUECK -> Tasten.handler?.invoke(false)
         Tat.VOR -> Tasten.handler?.invoke(true)
         Tat.BAND -> b.bandSchalten()
         Tat.SCHLEIFE, Tat.NOCHMAL, Tat.REFRAIN, Tat.SCHLUSS -> b.eingreifen(tat)
         Tat.VON_VORN -> b.vonVorn()
-        Tat.WARTEN -> b.pauseHalten(!b.zustand.value.pauseWartet)
+        Tat.WARTEN -> b.pauseHaltenUmschalten()
         Tat.NICHTS -> {}
     }
 }
@@ -229,7 +231,8 @@ private fun Meldungen(navi: Navi) {
     // die Knöpfe, genau das, was man nach einem Tipp sehen will. Nach dem Antippen eines Songs
     // gibt es keinen Hinweis: das Ergebnis steht bei "Danach", dort sitzt auch "Rückgängig".
     // Kein Klick-Empfänger.
-    val h = z.hinweis
+    // 30.12. (Jan: „nimmt mir den Platz auf dem Bildschirm“): Beim Zusammenstellen von Sets nie.
+    val h = z.hinweis?.takeIf { navi.oben !is Seite.Archiv && navi.oben !is Seite.SetBearbeiten }
     if (h != null) {
         val buehne = navi.oben == Seite.Buehne || navi.oben is Seite.ProbeBuehne
         // Bühne: über "Danach" (dort ist meist Platz frei); oben säßen Kapo und Tonart darunter.
@@ -289,5 +292,10 @@ fun JetztBand(navi: Navi, titel: String) {
         z.setDurch != null -> "Set durch · bereit · ${zeit(z.dauerMs)}"
         else -> "Bereit · ${zeit(z.dauerMs)}"
     }
-    KopfBand(ober, titel, rechts = { WeisserKnopfImBand("Bühne", Sym.ZEILEN) { navi.zurBuehne() } }, onClick = { navi.zurBuehne() })
+    // 30.12.: führt dahin, wo es weitergeht. Läuft ein Song mit Text, zum Text, sonst zum Hauptbildschirm (vorher
+    // immer zur „Bühne“, die ohne Text nur eine zweite, andere Set-Ansicht war).
+    val b by App.ablage.stand.collectAsState()
+    val zumText = z.spielt && b.song(z.songId)?.lyrics?.isNotBlank() == true
+    val hin = { if (zumText) navi.zurBuehne() else navi.zurSetliste() }
+    KopfBand(ober, titel, rechts = { WeisserKnopfImBand(if (zumText) "Text" else "Set", if (zumText) Sym.ZEILEN else Sym.LISTE) { hin() } }, onClick = hin)
 }

@@ -43,7 +43,7 @@ class Ablage(private val context: Context) {
             // Den alten Stand als Datei behalten, dann den aufgeräumten speichern.
             // Im Testmodus heißt die Sicherung „test-bestand-vor-aufraeumen-…“ (nicht mit Jans Daten verwechseln).
             runCatching { File(datei.parentFile, "${datei.nameWithoutExtension}-vor-aufraeumen-${System.currentTimeMillis()}.json").writeText(alsJson(roh).toString()) }
-            schreiben(sauber)
+            schreiben()
         }
     }
     val stand: StateFlow<Bestand> = _stand.asStateFlow()
@@ -56,7 +56,7 @@ class Ablage(private val context: Context) {
         if (neu == _stand.value) return
         _stand.value = neu
         speicherJob?.cancel()
-        speicherJob = scope.launch { delay(300); schreiben(neu) }
+        speicherJob = scope.launch { delay(300); schreiben() }
     }
 
     /** Vergibt eine neue, nie wiederverwendete Nummer. */
@@ -70,10 +70,26 @@ class Ablage(private val context: Context) {
     /**
      * Hat die Werkstatt am Laptop `eingang.json` abgelegt, kommen Text und Teile dieser Songs in
      * den Bestand (getippte Zeiten bleiben, wo sie noch passen). Erst speichern, dann die Datei
-     * löschen. Ergebnis: Hinweis für Jan, oder null, wenn nichts da war.
+     * löschen. Ergebnis: Hinweis für Jan, oder null, wenn nichts da war. [musikNeu] wird gerufen, wenn
+     * Musikdateien neu gelesen wurden.
+     *
+     * 30.12.: Das Lesen der Musikdateien dauert Sekunden und läuft jetzt außerhalb der Sperre. Vorher
+     * stand der Bildschirm so lange, sobald Jan währenddessen etwas antippte.
      */
+    fun eingangUebernehmen(musikNeu: () -> Unit = {}): String? {
+        val p = postOeffnen() ?: return null
+        if (p.text != null) return p.text
+        val teile = if (!p.neuSuchen) p.teile else {
+            val neue = neuSuchen()
+            musikNeu()
+            listOf(when (neue) { 0 -> "Musikdateien neu gelesen"; 1 -> "1 neuer Song"; else -> "$neue neue Songs" }) + p.teile
+        }
+        val text = if (teile.isEmpty()) "Vom Laptop: alles war schon auf dem neuesten Stand." else "Vom Laptop übernommen: " + teile.joinToString(" · ")
+        return if (p.abgelehnt.isEmpty()) text else "$text · Nicht übernommen, weil hier geändert: " + p.abgelehnt.joinToString(", ")
+    }
+
     @Synchronized
-    fun eingangUebernehmen(): String? {
+    private fun postOeffnen(): Post? {
         if (testmodus) return null
         val f = File(datei.parentFile, "eingang.json")
         if (!f.exists()) return null
@@ -85,7 +101,7 @@ class Ablage(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "eingang.json nicht lesbar", e)
             runCatching { f.renameTo(File(datei.parentFile, "eingang-defekt-${System.currentTimeMillis()}.json")) }
-            return "Die Daten vom Laptop waren nicht lesbar. Bitte am Laptop noch einmal senden."
+            return Post("Die Daten vom Laptop waren nicht lesbar. Bitte am Laptop noch einmal senden.")
         }
         if (o.optBoolean("ganz")) {
             // Wiederherstellen aus einer Laptop-Sicherung: Der ganze Bestand wird ersetzt. Der Stand
@@ -93,9 +109,9 @@ class Ablage(private val context: Context) {
             val alt = _stand.value
             val neu = BestandJson.ausJson(o.getJSONObject("bestand")).let { it.copy(naechsteId = maxOf(it.naechsteId, alt.naechsteId)) }.einmalProGig()
             runCatching { File(datei.parentFile, "bestand-vor-wiederherstellung-${System.currentTimeMillis()}.json").writeText(alsJson(alt).toString()) }
-            speicherJob?.cancel(); _stand.value = neu; schreiben(neu)
+            speicherJob?.cancel(); _stand.value = neu; schreiben()
             f.delete()
-            return "Vom Laptop wiederhergestellt: ${neu.songs.size} Songs, ${neu.gigs.size} Gigs."
+            return Post("Vom Laptop wiederhergestellt: ${neu.songs.size} Songs, ${neu.gigs.size} Gigs.")
         }
         val (mitSongs, titel) = show.jangregersen.buehne.lyrics.Abgleich.eingang(_stand.value, songs)
         // B11: Gigs vom Laptop, der Mudita wird geschützt (GigAbgleich).
@@ -103,13 +119,9 @@ class Ablage(private val context: Context) {
         val g = GigAbgleich.uebernehmen(mitSongs, gigs)
         // Ein Song pro Gig (18.12.): auch was vom Laptop kommt.
         val neu = g.bestand.einmalProGig()
-        if (neu != _stand.value) { speicherJob?.cancel(); _stand.value = neu; schreiben(neu) }
+        if (neu != _stand.value) { speicherJob?.cancel(); _stand.value = neu; schreiben() }
         f.delete()
-        // B12: Der Laptop hat neue oder neu exportierte Songs in den Musikordner kopiert.
-        val neueSongs = if (o.optBoolean("neuSuchen")) neuSuchen() else 0
         val teile = buildList {
-            if (neueSongs > 0) add(if (neueSongs == 1) "1 neuer Song" else "$neueSongs neue Songs")
-            else if (o.optBoolean("neuSuchen")) add("Musikdateien neu gelesen")
             when (titel.size) {
                 0 -> {}
                 1 -> add("Song ${titel[0]}")
@@ -117,9 +129,12 @@ class Ablage(private val context: Context) {
             }
             if (g.uebernommen.isNotEmpty()) add("Gigs: " + g.uebernommen.joinToString(", "))
         }
-        val text = if (teile.isEmpty()) "Vom Laptop: alles war schon auf dem neuesten Stand." else "Vom Laptop übernommen: " + teile.joinToString(" · ")
-        return if (g.abgelehnt.isEmpty()) text else "$text · Nicht übernommen, weil hier geändert: " + g.abgelehnt.joinToString(", ")
+        // B12: Der Laptop hat neue oder neu exportierte Songs in den Musikordner kopiert.
+        return Post(null, o.optBoolean("neuSuchen"), teile, g.abgelehnt)
     }
+
+    /** Was aus der Post vom Laptop kam. [text] = schon fertiger Satz. */
+    private class Post(val text: String?, val neuSuchen: Boolean = false, val teile: List<String> = emptyList(), val abgelehnt: List<String> = emptyList())
 
     /**
      * Alle Musikordner, die Jan früher mit "Songs holen" freigegeben hat, noch einmal durchsuchen.
@@ -129,7 +144,7 @@ class Ablage(private val context: Context) {
         .filter { it.isReadPermission && android.provider.DocumentsContract.isTreeUri(it.uri) }
         .sumOf { runCatching { show.jangregersen.buehne.audio.Import.ordnerHolen(context, it.uri, this) { }.neu }.getOrDefault(0) }
 
-    fun sofortSichern() { speicherJob?.cancel(); schreiben(_stand.value) }
+    fun sofortSichern() { speicherJob?.cancel(); schreiben() }
 
     private fun laden(): Bestand = try {
         if (testmodus && !datei.exists()) {
@@ -139,16 +154,25 @@ class Ablage(private val context: Context) {
             echt.testlauf(tag).also { schreiben(it) }
         } else if (datei.exists()) ausJson(JSONObject(datei.readText())) else Bestand()
     } catch (e: Exception) {
-        Log.e(TAG, "Bestand nicht lesbar, sichere Kopie und starte leer", e)
+        Log.e(TAG, "Bestand nicht lesbar, sichere Kopie und nehme den Stand davor", e)
         runCatching { datei.copyTo(File(datei.parentFile, "bestand-defekt-${System.currentTimeMillis()}.json")) }
-        Bestand()
+        // 30.12.: Der Stand von einem Speichern vorher. Ohne ihn stünde Jan auf der Bühne vor einer leeren App.
+        runCatching { ausJson(JSONObject(davor.readText())) }.getOrNull() ?: Bestand()
     }
 
+    private val davor: File get() = File(datei.parentFile, "${datei.name}.davor")
+
+    /** Schreibt immer den neuesten Stand, auch wenn der Auftrag dazu länger gewartet hat (30.12.). */
     @Synchronized
+    private fun schreiben() = schreiben(_stand.value)
+
     private fun schreiben(b: Bestand) {
         try {
             val tmp = File(datei.parentFile, "bestand.json.neu")
-            tmp.writeText(alsJson(b).toString())
+            // Erst sicher auf dem Speicher, dann umbenennen: sonst kann die Datei nach einem leeren Akku leer sein.
+            java.io.FileOutputStream(tmp).use { it.write(alsJson(b).toString().toByteArray()); it.fd.sync() }
+            // Kopieren statt umbenennen: bestand.json ist so in keinem Moment weg (die Werkstatt liest sie auch).
+            if (datei.length() > 0) runCatching { datei.copyTo(davor, overwrite = true) }
             if (!tmp.renameTo(datei)) { datei.delete(); tmp.renameTo(datei) }
         } catch (e: Exception) {
             Log.e(TAG, "Speichern fehlgeschlagen", e)

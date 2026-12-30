@@ -59,7 +59,10 @@ class Tagesbuch(private val datei: File) {
     private fun schreiben() {
         runCatching {
             val zeilen = tage.map { (g, d) -> "gig $g $d" } + "frei $freiTag ${_frei.value.joinToString(",")}"
-            datei.writeText(zeilen.joinToString("\n") + "\n")
+            // Erst daneben schreiben, dann tauschen: Geht mittendrin der Strom weg, bleibt der alte Stand ganz.
+            val neu = File(datei.parentFile, "${datei.name}.neu")
+            neu.writeText(zeilen.joinToString("\n") + "\n")
+            if (!neu.renameTo(datei)) { datei.delete(); neu.renameTo(datei) }
         }.onFailure { Log.w("Tagesbuch", "Nicht speicherbar: ${it.message}") }
     }
 }
