@@ -24,7 +24,8 @@ class Engine(private val context: Context) {
 
     private class Geladen(val songId: Long, val spuren: List<Spur>, val pult: Mischpult?)
 
-    private var aktuell: Geladen? = null
+    /** Geändert nur im Haupt-Thread, gelesen auch von der Mitspieler-Anzeige ([hoerbarMs]). */
+    @Volatile private var aktuell: Geladen? = null
     private var vorrat: Geladen? = null
     private val haupt = Handler(Looper.getMainLooper())
     private var gemeldet: String? = null

@@ -239,7 +239,8 @@ class Mischpult(context: Context, private val quellen: List<Quelle>, val pegel: 
         private const val TAG = "Mischpult"
 
         /** Weg vom Mischpult zum Lautsprecher in ms, zuletzt gemessen. Gilt für alle Songs, es ist derselbe Ausgang. */
-        @Volatile private var unterwegsMs = 0L
+        @Volatile var unterwegsMs = 0L
+            private set
         /** Mehr ist kein Tonpuffer, sondern ein Messfehler. */
         private const val MAX_UNTERWEGS_MS = 500L
 

@@ -1182,8 +1182,15 @@ nicht über das Pult.
   ohne auf den Funk zu warten, Tonarten gehen sofort hinaus, WLAN der Anzeige nur zwischen den Songs wach (Akku).
   Gemessen am Emulator (beide Apps auf einem Gerät, Funk künstlich verzögert): 3–25 ms Funk: Fehler vorher im Mittel 15 ms,
   jetzt 0; 5–150 ms: vorher 82, jetzt 1–8. Alt und neu verstehen sich in beide Richtungen.
-- [ ] T15 Fassung 28 + Mitspieler 2 mit Jans Ja installieren, am Mudita prüfen: Zeit von Play bis zum Startsignal und ob
-  `getTimestamp` dort einen brauchbaren Tonpuffer meldet (sonst gilt die Stelle ohne Puffer, wie bisher).
+- [x] T15 Fassung 28 + Mitspieler 2 INSTALLIERT (30.12. ~10:18, Jans Ja) und über den Hotspot des Mudita gemessen: Uhren
+  höchstens 3 ms daneben nach 3–4 Zeilen, Tonpuffer 90–120 ms wird gemeldet und abgezogen. Fund am Gerät: Das Startsignal
+  wartete 0,3–0,4 s, bis der E-Ink-Bildschirm gezeichnet war. Jetzt liest ein eigener Faden ab (`Mitspieler-Ablesen`), das
+  Signal geht hinaus, bevor der erste Ton zu hören ist. Fehler dort beenden TrikTrak nie (`CoroutineExceptionHandler`).
+  Pause → 3-2-1 → Start, Stopp und 4× schnell Play/Stopp geprüft.
+- [ ] T16 Gig-Tag: Mobilfunk allein geht am Mudita nur über den Flugzeugmodus (Schnellmenü: von oben wischen, Knöpfe WLAN,
+  Hotspot, Bluetooth, Flugzeug). „Mobile Daten“ (Einstellungen → Netzwerk → Mobiles Netzwerk) schaltet nur das Internet ab.
+  Android erlaubt WLAN im Flugzeugmodus (`airplane_mode_toggleable_radios`). Offen: einmal mit Jan umschalten, Nothing Phone
+  als Hotspot, und prüfen, ob die Anzeige sich findet und ob der Mudita-Hotspot im Flugzeugmodus geht.
 - [ ] T13 Mitteilungen auf dem Nothing Phone klappen über den Songtitel der Anzeige (30.12. gesehen). Vorschlag: „Bitte nicht
   stören“, solange die Mitspieler-App vorne ist, wie bei TrikTrak. Braucht Jans Wahl und einmal seine Erlaubnis am Handy.
 - [x] T6 Tonarten auf dem zweiten Handy eintragen (`mitspieler/…/TonartenSeite.kt`, `Tonarten.kt`): Liste, 24 Tasten,

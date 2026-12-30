@@ -2,13 +2,15 @@ package show.jangregersen.buehne.mitspieler
 
 import android.os.SystemClock
 import android.util.Log
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import show.jangregersen.buehne.audio.Mischpult
 import show.jangregersen.buehne.daten.Ablage
 import show.jangregersen.buehne.daten.Bestand
 import show.jangregersen.buehne.daten.Song
@@ -27,6 +29,7 @@ import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.thread
@@ -53,7 +56,14 @@ class Sender(private val ordner: File, private val buehne: Buehne, private val a
     private val neu = schloss.newCondition()
     private var bild: Bild? = null
     private val gaeste = AtomicInteger(0)
-    private val haupt = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    /**
+     * Ein eigener Faden statt des Haupt-Fadens: Der zeichnet nach einem Tipp auf Play erst den Bildschirm neu,
+     * auf dem Mudita dauert das 0,3 bis 0,4 s. So lange käme das Startsignal zu spät (gemessen 30.12.).
+     */
+    private val haupt = CoroutineScope(SupervisorJob() +
+        Executors.newSingleThreadExecutor { r -> Thread(r, "Mitspieler-Ablesen").apply { isDaemon = true } }.asCoroutineDispatcher() +
+        // Was hier schiefgeht, darf TrikTrak auf der Bühne nie beenden.
+        CoroutineExceptionHandler { _, e -> Log.w(TAG, "Ablesen: ${e.message}") })
     private var beobachter: Job? = null
     /** Zuletzt vom zweiten Handy eingetragene Tonart je Song. */
     private val vonAnzeige = HashMap<Long, String>()
@@ -132,8 +142,9 @@ class Sender(private val ordner: File, private val buehne: Buehne, private val a
                     if (erste) stand(b, uhren, ::zeile)
                     // Sind die Uhren noch oder wieder ungenau, die nächste Runde, aber nicht pausenlos (Akku).
                     val jetzt = SystemClock.elapsedRealtime()
-                    if (!neues) proben = -1
                     val fehler = uhren.fehler(jetzt)
+                    if (!neues && proben >= 0) Log.i(TAG, "Uhren abgeglichen, höchstens ${if (uhren.versatz() == null) "?" else "%.1f".format(fehler)} ms daneben, $gefragt Zeilen")
+                    if (!neues) proben = -1
                     val abstand = if (fehler > GROB_MS) RUNDE_BALD_MS else RUNDE_MS
                     if (proben < 0 && uhren.versatz() != null && fehler > GENAU_MS && jetzt - letzteRunde > abstand) { proben = PROBEN; letzteRunde = jetzt }
                 }
@@ -228,9 +239,11 @@ class Sender(private val ordner: File, private val buehne: Buehne, private val a
     private fun nachmessen(sofort: Boolean) {
         val b = bild ?: return
         if (b.stand.lied == null || b.stand.restSek != 0) return
-        val ist = buehne.hoerbarJetzt()
+        // Wechselt vorne genau jetzt der Song, ist die Tonspur schon weg. Dann eben beim nächsten Mal.
+        val ist = runCatching { buehne.hoerbarJetzt() }.getOrNull() ?: return
         val soll = b.stand.positionMs + if (b.stand.lage == Lage.LAEUFT) SystemClock.elapsedRealtime() - b.gemessen else 0
         val ab = abs(ist - soll)
+        if (sofort) Log.i(TAG, "Nach dem Start: zu hören $ist ms, gemeldet $soll ms, im Tonpuffer ${Mischpult.unterwegsMs} ms")
         daneben = if (ab > DANEBEN_MS) daneben + 1 else 0
         if (ab > SPRUNG_MS || daneben > 0 && (sofort || daneben >= 2)) { daneben = 0; ablesen(buehne.zustand.value, ablage.jetzt) }
     }
