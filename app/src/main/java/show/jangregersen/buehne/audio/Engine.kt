@@ -122,6 +122,18 @@ class Engine(private val context: Context) {
         p.springen(ziel * p.rate / 1000)
     }
 
+    // ── Eingriffe vom Fußschalter (30.12.) ───────────────────────────────────
+
+    /** Ohne Lücke von [abMs] nach [nachMs], mit [immer] jedes Mal wieder. false = zu spät dafür. */
+    fun naht(abMs: Long, nachMs: Long, immer: Boolean): Boolean = pult?.let { it.naht(abMs * it.rate / 1000, nachMs * it.rate / 1000, immer) } ?: false
+    fun nahtWeg() { pult?.nahtWeg() }
+    val nahtOffen: Boolean get() = pult?.nahtOffen == true
+
+    /** Band an oder aus, der Click läuft weiter. [abMs] = auf dieser Eins, null = sofort. */
+    fun band(an: Boolean, abMs: Long?) { pult?.let { it.band(an, (abMs ?: 0L) * it.rate / 1000) } }
+    val bandDa: Boolean get() = pult?.bandDa != false
+    val gemischtBisMs: Long get() = pult?.let { it.gemischtBis * 1000 / it.rate } ?: 0L
+
     // ── Mixer ────────────────────────────────────────────────────────────────
 
     fun mixSetzen(mix: Map<String, Int>) { aktuell?.let { mixAnwenden(it, mix) } }

@@ -262,15 +262,8 @@ class Sender(private val ordner: File, private val buehne: Buehne, private val a
         listeVon?.takeIf { it.first === b && it.second == setId }?.third ?: Bericht.liste(b, setId).also { listeVon = Triple(b, setId, it) }
     private fun teile(s: Song): List<SongTeil> =
         teileVon?.takeIf { it.first === s }?.second ?: Bericht.teile(s, gemessen()).also { teileVon = s to it }
-    private var gemessenVon: Pair<Long, Map<Long, Bericht.Gemessen>>? = null
-    private fun gemessen(): Map<Long, Bericht.Gemessen> {
-        val f = File(ordner, "mitspieler-teile.txt")
-        val stempel = f.lastModified()
-        gemessenVon?.takeIf { it.first == stempel }?.let { return it.second }
-        val m = if (stempel == 0L) emptyMap() else runCatching { Bericht.ausDatei(f.readText()) }.getOrDefault(emptyMap())
-        gemessenVon = stempel to m
-        return m
-    }
+    private val teiledatei = Teiledatei(ordner)
+    private fun gemessen() = teiledatei.lesen()
 
     private var zaehler = 0L
     private fun ablesen(z: Buehne.Zustand, b: Bestand) {

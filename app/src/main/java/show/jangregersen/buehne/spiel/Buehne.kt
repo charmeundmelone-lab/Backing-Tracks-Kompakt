@@ -37,6 +37,9 @@ import show.jangregersen.buehne.daten.hakenWeg
 import show.jangregersen.buehne.daten.gigAendern
 import show.jangregersen.buehne.daten.spielTag
 import show.jangregersen.buehne.daten.letzterSpieltag
+import show.jangregersen.buehne.fuss.Tat
+import show.jangregersen.buehne.mitspieler.Bericht
+import show.jangregersen.buehne.mitspieler.Teiledatei
 import java.io.File
 
 private const val TAG = "Buehne"
@@ -108,12 +111,28 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
          */
         val danach: Wahl? = null,
         /** Die Pause zwischen zwei Songs wartet, solange Jan im Archiv sucht (18.12., gegen Fehlstarts). */
-        val pauseWartet: Boolean = false
+        val pauseWartet: Boolean = false,
+        /** Vom Fußschalter bestellter Sprung oder Schleife, bis er vorbei ist (30.12.). */
+        val eingriff: Eingriff? = null,
+        /** Band stumm, der Click läuft weiter (30.12.). */
+        val bandWeg: Boolean = false,
+        /** Warum ein Tritt nichts tun konnte, ein paar Sekunden lang. Steht unten, nie über dem Liedtext. */
+        val fussMeldung: String? = null
     ) {
+        /** Steht statt „Danach“, solange etwas davon gilt. */
+        val eingriffText: String? get() = fussMeldung ?: listOfNotNull(if (bandWeg) "Band weg" else null, eingriff?.text).joinToString(" · ").ifEmpty { null }
         /** Song mit dem Schild in [setId] (null = ohne Set, frei aus dem Archiv), sonst null. */
         fun danachIn(setId: Long?): Long? = danach?.takeIf { it.setId == setId }?.songId
         /** Ohne Set: Jan spielt frei aus dem Archiv (18.12.). Probehören zählt nicht. */
         val frei: Boolean get() = setId == null && !probe
+    }
+
+    data class Eingriff(val tat: Tat, val name: String) {
+        val text: String get() = when (tat) {
+            Tat.SCHLEIFE -> "Im Kreis: $name"
+            Tat.NOCHMAL -> "Gleich nochmal: $name"
+            else -> "Gleich: $name"
+        }
     }
 
     /** Song mit dem Schild DANACH; [setId] null = frei aus dem Archiv. */
@@ -237,6 +256,9 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         }
         if (engine.hatSpuren) {
             _position.value = engine.positionMs
+            // Sprung vorbei oder abgebrochen (Stopp, neuer Song), Band wieder da: Anzeige zurück.
+            if (z.eingriff != null && !engine.nahtOffen) _zustand.update { it.copy(eingriff = null) }
+            if (z.bandWeg && engine.bandDa) _zustand.update { it.copy(bandWeg = false) }
             val d = engine.dauerMs
             if (d > 0 && d != z.dauerMs) _zustand.update { it.copy(dauerMs = d) }
         }
@@ -826,6 +848,66 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
     fun hoerbarJetzt(): Long = if (engine.hatSpuren && _zustand.value.spielt) engine.hoerbarMs else _position.value
 
     fun springen(deltaMs: Long) { if (engine.hatSpuren) { engine.seek(engine.positionMs + deltaMs); _position.value = engine.positionMs } }
+
+    // ── Eingriffe vom Fußschalter (30.12.) ───────────────────────────────────
+
+    private val teiledatei = Teiledatei(app.filesDir)
+    private fun gemessen() = ablage.jetzt.song(_zustand.value.songId)?.let { Bericht.gemessen(it, teiledatei.lesen()) }
+    private fun songLaeuft() = _zustand.value.let { it.spielt && it.pause == null } && !engine.blendetAus
+
+    /** Teil im Kreis, Teil nochmal, zum Refrain, zum Schluss. Derselbe Tritt noch einmal nimmt es zurück. */
+    fun eingreifen(tat: Tat) {
+        if (!songLaeuft()) return
+        if (_zustand.value.eingriff?.tat == tat && engine.nahtOffen) {
+            engine.nahtWeg()
+            _zustand.update { it.copy(eingriff = null) }
+            return
+        }
+        val teile = gemessen()?.teile.orEmpty()
+        if (teile.size < 2) { fussMeldung("Geht bei diesem Song nicht"); return }
+        val pos = engine.positionMs
+        val plan = when (tat) {
+            Tat.SCHLEIFE, Tat.NOCHMAL -> Sprungplan.nochmal(teile, pos)
+            Tat.REFRAIN -> Sprungplan.zumLetztenRefrain(teile, pos)
+            Tat.SCHLUSS -> Sprungplan.zumSchluss(teile, pos)
+            else -> return
+        }
+        val s = plan.firstOrNull { engine.naht(it.abMs, it.nachMs, tat == Tat.SCHLEIFE) }
+        if (s == null) {
+            fussMeldung(when (tat) {
+                Tat.REFRAIN -> "Ist schon der letzte Refrain"
+                Tat.SCHLUSS -> "Schluss kommt ohnehin"
+                else -> "Letzter Teil, geht nicht"
+            })
+            return
+        }
+        _zustand.update { it.copy(eingriff = Eingriff(tat, s.name)) }
+    }
+
+    private var fussJob: Job? = null
+    private fun fussMeldung(text: String) {
+        _zustand.update { it.copy(fussMeldung = text) }
+        fussJob?.cancel()
+        fussJob = haupt.launch { delay(3000); _zustand.update { it.copy(fussMeldung = null) } }
+    }
+
+    /** Bei so vielen Songs sind die Teile genau bekannt (Studio One). */
+    fun songsMitTeilen(): Int = teiledatei.lesen().let { m -> ablage.jetzt.songs.count { (Bericht.gemessen(it, m)?.teile?.size ?: 0) > 1 } }
+
+    /** Band stumm oder wieder da, der Click läuft weiter. Auf der nächsten Eins; ohne bekannte Takte sofort. */
+    fun bandSchalten() {
+        if (!songLaeuft()) return
+        val an = !engine.bandDa
+        engine.band(an, gemessen()?.takte?.let { Sprungplan.taktNach(it, engine.gemischtBisMs + 10) })
+        _zustand.update { it.copy(bandWeg = !an) }
+    }
+
+    /** Fehlstart: sofort noch einmal von vorn, mit Einzähler. Liegt der Song nur bereit, startet er. */
+    fun vonVorn() {
+        if (_zustand.value.pause != null || !engine.hatSpuren) return
+        engine.stop(); _position.value = 0
+        abspielen()
+    }
 
     fun mixGeaendert(songId: Long) {
         if (engine.geladeneSongId == songId) ablage.jetzt.song(songId)?.let { engine.mixSetzen(it.mix) }

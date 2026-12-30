@@ -48,9 +48,18 @@ class Mischpult(context: Context, private val quellen: List<Quelle>, val pegel: 
 
     // Nur unter [lock] ändern
     private var sprungZiel = -1L
-    private var basis = 0L
+    private val stellen = Stellenplan()
     private var kopfBasis = 0L
     private var geschrieben = 0L
+
+    // Naht und Band-Schalter (30.12., Fußschalter), nur unter [lock] ändern. Alles in Song-Frames.
+    private var nahtAb = -1L
+    private var nahtNach = 0L
+    private var nahtImmer = false
+    private var bandAb = -1L
+    private var bandZiel = 1f
+    /** Stelle im Song, bis zu der schon gemischt ist (dem Gehörten um den Tonpuffer voraus). */
+    private var gelesen = 0L
 
     private val faden: Thread
 
@@ -98,7 +107,44 @@ class Mischpult(context: Context, private val quellen: List<Quelle>, val pegel: 
     private fun springenIntern(frame: Long) {
         sprungZiel = frame.coerceIn(0L, maxOf(0L, frames))
         zuEnde = false
+        // Wer springt oder stoppt, fängt sauber an: keine Naht mehr offen, Band wieder da.
+        nahtAb = -1; bandAb = -1; bandZiel = 1f
     }
+
+    /**
+     * Ohne Lücke von Songstelle [ab] nach [nach] (30.12.). Der Ton läuft durch, nichts wird geleert.
+     * Die Blende liegt kurz VOR beiden Stellen, damit der Schlag auf der Eins ganz bleibt.
+     * [immer] = jedes Mal wieder (Schleife). false = zu spät, diese Stelle ist schon gemischt.
+     */
+    fun naht(ab: Long, nach: Long, immer: Boolean = false): Boolean = synchronized(lock) {
+        if (sprungZiel >= 0 || quellenLeer || nach < 0 || ab > frames) return false
+        if (ab - vorlauf(nach) < gelesen) return false
+        nahtAb = ab; nahtNach = nach; nahtImmer = immer
+        true
+    }
+
+    fun nahtWeg() { synchronized(lock) { nahtAb = -1 } }
+
+    /** Kommt noch eine Naht? Nach einem Sprung, Stopp oder einer einmaligen Naht nicht mehr. */
+    val nahtOffen: Boolean get() = synchronized(lock) { nahtAb >= 0 }
+
+    /**
+     * Schaltet die Band (links) kurz vor der Songstelle [ab] an oder aus, damit der Schlag dort schon ganz
+     * da bzw. ganz weg ist. Der Click rechts läuft weiter. Schon vorbei = sofort.
+     */
+    fun band(an: Boolean, ab: Long) {
+        synchronized(lock) { bandZiel = if (an) 1f else 0f; bandAb = maxOf(ab - bandVor, gelesen) }
+    }
+
+    /** Soll die Band zu hören sein (auch wenn sie erst auf der nächsten Eins wechselt)? */
+    val bandDa: Boolean get() = synchronized(lock) { bandZiel > 0f }
+
+    /** Bis hierhin ist schon gemischt, früher lässt sich nichts mehr ändern. */
+    val gemischtBis: Long get() = synchronized(lock) { if (sprungZiel >= 0) sprungZiel else gelesen }
+
+    private val bandVor: Long get() = rate * BAND_VOR_MS / 1000L
+
+    private fun vorlauf(nach: Long): Long = minOf(rate * NAHT_VOR_MS / 1000L, nach)
 
     val spielt: Boolean get() = laeuft && !zuEnde
 
@@ -106,7 +152,7 @@ class Mischpult(context: Context, private val quellen: List<Quelle>, val pegel: 
         get() = synchronized(lock) {
             if (sprungZiel >= 0) return sprungZiel
             val kopf = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
-            basis + (kopf - kopfBasis).coerceIn(0L, geschrieben)
+            stellen.stelle((kopf - kopfBasis).coerceIn(0L, geschrieben))
         }
 
     private val stempel = AudioTimestamp()
@@ -152,6 +198,10 @@ class Mischpult(context: Context, private val quellen: List<Quelle>, val pegel: 
         var letzterKopf = -1L
         var letzteMeldung = SystemClock.elapsedRealtime()
         var aussetzerGemeldet = 0
+        val blende = (rate * NAHT_BLENDE_MS / 1000).coerceAtMost(block)
+        val alt = FloatArray(blende * 2)
+        var bandFaktor = 1f
+        val bandSchritt = 1000f / (rate * BAND_RAMPE_MS)
         val mitschnitt = Mitschnitt.starten(name, rate)
         try {
             while (!beendet) {
@@ -167,7 +217,8 @@ class Mischpult(context: Context, private val quellen: List<Quelle>, val pegel: 
                     if (sprungZiel >= 0) {
                         runCatching { track.pause(); track.flush() }
                         quellen.forEach { it.springen(sprungZiel) }
-                        basis = sprungZiel; geschrieben = 0; offen = 0; offenAb = 0
+                        stellen.neu(sprungZiel); gelesen = sprungZiel; geschrieben = 0; offen = 0; offenAb = 0
+                        bandFaktor = 1f
                         kopfBasis = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
                         quellenLeer = false; zuEnde = false; sprungZiel = -1
                         if (laeuft) runCatching { track.play() }
@@ -187,27 +238,46 @@ class Mischpult(context: Context, private val quellen: List<Quelle>, val pegel: 
                     // Angehalten: nur bis zum Puffer vorfüllen
                     // Akku (21.11.): angehalten fast schlafen, play() und Sprünge wecken sofort (notifyAll).
                     if (!laeuft && geschrieben >= pufferFrames - block) { warten(500); continue }
-                    // Einen Block mischen
-                    aus.fill(0f)
-                    var maxGelesen = 0
-                    for (s in quellen.indices) {
-                        val q = quellen[s]
-                        val n = q.lesen(ein[s], block)
-                        if (n <= 0) continue
-                        if (n > maxGelesen) maxGelesen = n
-                        val k = q.kanaele
-                        val p = pegel[s]
-                        val pa = p.a; val pb = p.b; val pc = p.c; val pd = p.d
-                        val e = ein[s]
-                        if (k == 1) {
-                            val l = pa + pb; val r = pc + pd
-                            for (i in 0 until n) { val v = e[i]; aus[2 * i] += v * l; aus[2 * i + 1] += v * r }
-                        } else {
-                            for (i in 0 until n) {
-                                val l = e[i * k]; val r = e[i * k + 1]
-                                aus[2 * i] += l * pa + r * pb
-                                aus[2 * i + 1] += l * pc + r * pd
+                    // Einen Block mischen, höchstens bis zur nächsten Naht bzw. bis zum Schalten der Band
+                    var menge = block
+                    var nahtJetzt = -1L
+                    var bandNach = bandFaktor
+                    synchronized(lock) {
+                        if (nahtAb >= 0) {
+                            val start = nahtAb - vorlauf(nahtNach)
+                            if (gelesen >= start) {
+                                nahtJetzt = nahtNach - vorlauf(nahtNach)
+                                // Wartet die Band auf diese Eins, gilt jetzt die Eins am Ziel.
+                                if (bandAb >= start) bandAb = maxOf(nahtJetzt, nahtNach - bandVor)
+                                if (!nahtImmer) nahtAb = -1
                             }
+                            else menge = minOf(menge.toLong(), start - gelesen).toInt()
+                        }
+                        if (bandAb >= 0 && nahtJetzt < 0) {
+                            if (gelesen >= bandAb) bandAb = -1 else menge = minOf(menge.toLong(), bandAb - gelesen).toInt()
+                        }
+                        if (bandAb < 0) bandNach = bandZiel
+                    }
+                    var maxGelesen: Int
+                    if (nahtJetzt >= 0) {
+                        // Ende des alten Stücks merken, umsetzen, Anfang des neuen darüberblenden.
+                        mischen(aus, ein, blende)
+                        aus.copyInto(alt, 0, 0, blende * 2)
+                        quellen.forEach { it.springen(nahtJetzt) }
+                        maxGelesen = mischen(aus, ein, blende)
+                        for (i in 0 until blende) {
+                            val t = (i + 1f) / (blende + 1f)
+                            aus[2 * i] = alt[2 * i] * (1 - t) + aus[2 * i] * t
+                            aus[2 * i + 1] = alt[2 * i + 1] * (1 - t) + aus[2 * i + 1] * t
+                        }
+                        synchronized(lock) { if (sprungZiel < 0) { stellen.naht(geschrieben, nahtJetzt); gelesen = nahtJetzt } }
+                    } else maxGelesen = mischen(aus, ein, menge)
+                    synchronized(lock) { if (sprungZiel < 0) gelesen += maxGelesen }
+                    if (bandFaktor != bandNach || bandFaktor != 1f) {
+                        for (i in 0 until maxGelesen) {
+                            if (bandFaktor < bandNach) bandFaktor = minOf(bandNach, bandFaktor + bandSchritt)
+                            else if (bandFaktor > bandNach) bandFaktor = maxOf(bandNach, bandFaktor - bandSchritt)
+                            aus[2 * i] *= bandFaktor
                         }
                     }
                     if (maxGelesen == 0) { quellenLeer = true; stillSeit = SystemClock.elapsedRealtime(); continue }
@@ -233,6 +303,33 @@ class Mischpult(context: Context, private val quellen: List<Quelle>, val pegel: 
         }
     }
 
+    /** Mischt die nächsten [n] Frames aller Quellen nach [aus]. Gibt zurück, wie viele es wirklich waren (0 = Ende). */
+    private fun mischen(aus: FloatArray, ein: List<FloatArray>, n: Int): Int {
+        aus.fill(0f)
+        var maxGelesen = 0
+        for (s in quellen.indices) {
+            val q = quellen[s]
+            val m = q.lesen(ein[s], n)
+            if (m <= 0) continue
+            if (m > maxGelesen) maxGelesen = m
+            val k = q.kanaele
+            val p = pegel[s]
+            val pa = p.a; val pb = p.b; val pc = p.c; val pd = p.d
+            val e = ein[s]
+            if (k == 1) {
+                val l = pa + pb; val r = pc + pd
+                for (i in 0 until m) { val v = e[i]; aus[2 * i] += v * l; aus[2 * i + 1] += v * r }
+            } else {
+                for (i in 0 until m) {
+                    val l = e[i * k]; val r = e[i * k + 1]
+                    aus[2 * i] += l * pa + r * pb
+                    aus[2 * i + 1] += l * pc + r * pd
+                }
+            }
+        }
+        return maxGelesen
+    }
+
     private fun warten(ms: Long) { synchronized(lock) { if (!beendet && sprungZiel < 0) lock.wait(ms) } }
 
     companion object {
@@ -243,6 +340,12 @@ class Mischpult(context: Context, private val quellen: List<Quelle>, val pegel: 
             private set
         /** Mehr ist kein Tonpuffer, sondern ein Messfehler. */
         private const val MAX_UNTERWEGS_MS = 500L
+
+        /** Naht: Die Blende beginnt 30 ms vor der Eins und ist 10 ms davor fertig, der Schlag selbst bleibt unberührt. */
+        const val NAHT_VOR_MS = 30
+        const val NAHT_BLENDE_MS = 20
+        private const val BAND_RAMPE_MS = 6
+        private const val BAND_VOR_MS = 10
 
         /**
          * Ausgangspegel der ganzen App in dB. Jan fand den Kompakt am Gig lauter als sein altes
@@ -255,7 +358,8 @@ class Mischpult(context: Context, private val quellen: List<Quelle>, val pegel: 
     }
 }
 
-/** Fehlersuche: liegt files/mitschnitt.an, schreibt jedes Mischpult seine ersten 20 s Ausgabe (float32 LE, stereo) mit. */
+/** Fehlersuche: liegt files/mitschnitt.an, schreibt jedes Mischpult seine ersten 20 s Ausgabe
+ * (float32 LE, stereo) mit. Steht eine Zahl darin, so viele Sekunden. */
 class Mitschnitt private constructor(private val f: FileOutputStream, private var rest: Long) {
     private val buf = ByteBuffer.allocate(8192 * 4).order(ByteOrder.LITTLE_ENDIAN)
 
@@ -280,9 +384,11 @@ class Mitschnitt private constructor(private val f: FileOutputStream, private va
         @Volatile var ordner: File? = null
         fun starten(name: String, rate: Int): Mitschnitt? {
             val o = ordner ?: return null
-            if (!File(o, "mitschnitt.an").exists()) return null
+            val an = File(o, "mitschnitt.an")
+            if (!an.exists()) return null
+            val sek = runCatching { an.readText().trim().toLong() }.getOrDefault(20L)
             val sauber = name.replace(Regex("[^A-Za-z0-9]"), "_")
-            return Mitschnitt(FileOutputStream(File(o, "mitschnitt-$sauber-$rate.f32")), rate * 2L * 20)
+            return Mitschnitt(FileOutputStream(File(o, "mitschnitt-$sauber-$rate.f32")), rate * 2L * sek)
         }
     }
 }

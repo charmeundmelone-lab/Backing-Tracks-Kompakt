@@ -9,7 +9,8 @@
 //
 // Dazu misst es bei jedem Track, wann links die Band einsetzt (davor laufen nur Ansage und Vorzähler rechts).
 //
-// Ausgabe, eine Zeile je Song: <songId>|<dauerMs>|<startMs>=<Name>;<startMs>=<Name>…|<bandMs>
+// Ausgabe, eine Zeile je Song: <songId>|<dauerMs>|<startMs>=<Name>;<startMs>=<Name>…|<bandMs>|<Taktanfänge in ms, mit Komma>
+// Die Taktanfänge (Tempo und Taktart aus Studio One) braucht der Fußschalter: „Band weg“ schaltet auf der Eins.
 // Auf den Mudita: als files/mitspieler-teile.txt. Selbst eingemessene Teile haben in TrikTrak Vorrang.
 // Braucht unzip und ffmpeg im Pfad. Die Ausgabe enthält Jans Daten: nicht einchecken.
 const fs = require("fs"), path = require("path"), cp = require("child_process");
@@ -44,7 +45,18 @@ function arranger(f) {
   const l = tags(block(x, "ArrangerTrack"), "ArrangerEvent").map(t => ({ name: (attr(t, "name") || "").trim(), a: sek(t, z(t, "start")), e: sek(t, z(t, "start") + z(t, "length")) })).sort((p, q) => p.a - q.a);
   if (l.length < 2) return gelesen[f] = [];
   const marker = k => { const m = tags(block(x, "MarkerTrack"), "MarkerEvent").find(t => attr(t, "markerType") === k); return m ? sek(m, z(m, "start")) : null; };
-  const lesart = (a, e) => ({ laenge: e - a, teile: l.filter(t => t.e > a + 0.05 && t.a < e - 0.05).map(t => ({ name: t.name, sek: Math.max(0, t.a - a) })) });
+  // Taktanfänge über den ganzen Song, aus Taktart und Tempo.
+  const arten = tags(x, "TimeSignatureMapSegment").map(t => [+attr(t, "start") || 0, (+attr(t, "numerator") || 4) * 4 / (+attr(t, "denominator") || 4)]);
+  if (!arten.length) arten.push([0, 4]);
+  const takte = (a, e) => {
+    const r = [];
+    for (let i = 0; i < arten.length; i++) {
+      const bis = i + 1 < arten.length ? arten[i + 1][0] : Infinity;
+      for (let v = arten[i][0]; v < bis - 1e-6; v += arten[i][1]) { const s = (tempi.length ? viertel(v) : v * 0.5) - a; if (s > e - a - 0.05) return r; if (s > -0.005) r.push(Math.max(0, s)); }
+    }
+    return r;
+  };
+  const lesart = (a, e) => ({ laenge: e - a, takte: takte(a, e), teile: l.filter(t => t.e > a + 0.05 && t.a < e - 0.05).map(t => ({ name: t.name, sek: Math.max(0, t.a - a) })) });
   const wege = [lesart(l[0].a, Math.max(...l.map(t => t.e)))], a = marker("2"), e = marker("3");
   if (a != null && e != null) wege.push(lesart(a, e));
   return gelesen[f] = wege;
@@ -95,11 +107,12 @@ function name(roh) {
 
 const wavs = fs.readdirSync(TRACKS).filter(f => /\.wav$/i.test(f));
 const zeilen = [], raus = [];
-let mitTeilen = 0, mitBand = 0;
+let mitTeilen = 0, mitBand = 0, mitTakten = 0;
+const ohneTakte = [];
 
 /** Geprüfte Teile des Songs als Text oder "" mit Begründung in [raus]. */
 function teile(s, wav) {
-  const t = norm(s.titel), sek = s.dauerMs / 1000, ohne = grund => { raus.push(`${s.titel}: ${grund}`); return ""; };
+  const t = norm(s.titel), sek = s.dauerMs / 1000, ohne = grund => { raus.push(`${s.titel}: ${grund}`); return ["", ""]; };
   const eigene = dateien.filter(f => f.n === t || f.o === t || (t.length > 5 && (f.n.startsWith(t) || f.o.startsWith(t))) || (f.n.length > 6 && t.startsWith(f.n)));
   const a = eigene.concat(dateien.filter(f => /^neu/.test(f.o))).flatMap(f => arranger(f.pfad)).filter(a => Math.abs(a.laenge - sek) < 0.1 && a.teile.length > 1);
   if (!a.length) return ohne(eigene.length ? "andere Länge" : "keine Datei");
@@ -108,16 +121,20 @@ function teile(s, wav) {
   const gut = a.find(w => daneben(w) === 0);
   if (!gut) return ohne(`${daneben(a[0])} von ${a[0].teile.length} Teilen nicht auf dem Click`);
   const einerlei = new Set(gut.teile.map(p => p.name.toLowerCase())).size === 1; // alles „Vers“ genannt: nur zählen
-  return gut.teile.map((p, i) => `${Math.round(p.sek * 1000)}=${einerlei ? `Teil ${i + 1}` : name(p.name)}`).join(";");
+  // Takte nur, wenn sie zu den Clicks passen (mindestens 9 von 10, manche Songs haben Stellen ohne Click).
+  const drauf = gut.takte.filter(t => c.some(v => Math.abs(v - t) <= 0.04)).length;
+  const takte = drauf >= gut.takte.length * 0.9 ? gut.takte.map(t => Math.round(t * 1000)).join(",") : "";
+  if (takte) mitTakten++; else ohneTakte.push(`${s.titel} (${drauf} von ${gut.takte.length})`);
+  return [gut.teile.map((p, i) => `${Math.round(p.sek * 1000)}=${einerlei ? `Teil ${i + 1}` : name(p.name)}`).join(";"), takte];
 }
 
 for (const s of JSON.parse(fs.readFileSync(BESTAND, "utf8")).songs) {
   const datei = wavs.find(f => f === decodeURIComponent(s.pfad || "").split(/[\/:]/).pop()) || wavs.find(f => norm(f.slice(0, -4)) === norm(s.titel));
   if (!datei) { raus.push(`${s.titel}: Track nicht gefunden`); continue; }
-  const wav = TRACKS + "/" + datei, l = teile(s, wav), b = band(wav);
+  const wav = TRACKS + "/" + datei, [l, t] = teile(s, wav), b = band(wav);
   if (l) mitTeilen++;
   if (b) mitBand++;
-  if (l || b) zeilen.push(`${s.id}|${s.dauerMs}|${l}|${b}`);
+  if (l || b) zeilen.push(`${s.id}|${s.dauerMs}|${l}|${b}|${t}`);
 }
 fs.writeFileSync(AUS, zeilen.join("\n") + "\n");
-console.log(`${mitTeilen} Songs mit geprüften Teilen, ${mitBand} mit Einsatz der Band. Ohne Teile: ${raus.length}\n  ${raus.join("\n  ")}`);
+console.log(`${mitTeilen} Songs mit geprüften Teilen (${mitTakten} mit Takten, ohne: ${ohneTakte.join(", ") || "keiner"}), ${mitBand} mit Einsatz der Band. Ohne Teile: ${raus.length}\n  ${raus.join("\n  ")}`);

@@ -139,7 +139,7 @@ fun BuehneSeite(navi: Navi, zurueckAmEnde: Boolean = true) {
         if (!z.probe || testblick != null) DanachBlock(
             naechster, song, weiterHier && !ohneSet, naechster == null && !ohneSet && z.setDanach != OHNE_SET,
             if (z.setDanach == OHNE_SET) "Ohne Set" else folgeSet?.name, z.rueckgaengig != null, einzeilig = song.lyrics.isNotBlank(),
-            leer = if (ohneSet || z.setDanach == OHNE_SET) "im Archiv wählen" else "–"
+            leer = if (ohneSet || z.setDanach == OHNE_SET) "im Archiv wählen" else "–", eingriff = z.eingriffText
         )
         // Drei Knöpfe, immer an derselben Stelle (15.11.): Liste · Play/Pause · Beenden bzw. Überspringen.
         val knopfH = if (song.lyrics.isNotBlank()) 54.dp else 62.dp // 12.12.: bei Text etwas flacher, mehr Platz für die Zeilen
@@ -284,7 +284,7 @@ fun SetEndeHinweis(text: String) {
 }
 
 @Composable
-private fun DanachBlock(naechster: Song?, aktuell: Song, weiter: Boolean, setEnde: Boolean, folgeSet: String? = null, rueckgaengig: Boolean = false, einzeilig: Boolean = false, leer: String = "–") {
+private fun DanachBlock(naechster: Song?, aktuell: Song, weiter: Boolean, setEnde: Boolean, folgeSet: String? = null, rueckgaengig: Boolean = false, einzeilig: Boolean = false, leer: String = "–", eingriff: String? = null) {
     // Immer sichtbar, immer an derselben Stelle. Der nächste Titel bekommt die volle Breite und
     // bricht lieber um, als abgeschnitten zu werden (Jan: "wirklich gut lesbar").
     Column(Modifier.padding(start = 18.dp, end = 18.dp, bottom = if (einzeilig) 2.dp else 6.dp)) {
@@ -293,13 +293,18 @@ private fun DanachBlock(naechster: Song?, aktuell: Song, weiter: Boolean, setEnd
         // 12.12.: Bei Songs mit Text steht der nächste Titel mit in dieser einen Reihe (mehr Platz für den Text).
         val titelDanach = naechster?.titel ?: if (setEnde) "Set zu Ende" else leer
         Row(Modifier.fillMaxWidth().padding(top = 5.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (einzeilig) {
+            if (eingriff != null) {
+                // 30.12. (Fußschalter): Schleife, Sprung oder „Band weg“ steht dort, wo Jan ohnehin nach „Danach“ schaut.
+                Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(10.dp)).background(Schwarz).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+                    T(eingriff, titelStil(22.sp, Weiss), zeilen = 1)
+                }
+            } else if (einzeilig) {
                 Etikett(if (folgeSet != null) "Danach · $folgeSet" else "Danach")
                 T(titelDanach, titelStil(24.sp), Modifier.weight(1f), zeilen = 1)
             } else Etikett(if (folgeSet != null) "Danach · $folgeSet" else "Danach", Modifier.weight(1f))
             // Nach dem Antippen eines Songs (8 s): Rückgängig genau dort, wo man das Ergebnis sieht.
             if (rueckgaengig) TextKnopf("Rückgängig", Modifier, Art.VOLL, 34.dp, 16.sp, radius = 10.dp) { App.buehne.rueckgaengig() }
-            else if (naechster != null) {
+            else if (naechster != null && eingriff == null) {
                 val (sym, text) = when {
                     !weiter -> Sym.STOP to "hält an"
                     aktuell.ansageNachher.isNotBlank() -> Sym.MIKRO to "Ansage ${zeit(aktuell.ansageNachherMs)}"

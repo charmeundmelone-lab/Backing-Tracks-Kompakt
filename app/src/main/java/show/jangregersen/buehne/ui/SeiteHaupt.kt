@@ -556,6 +556,7 @@ private fun SetKlappe(navi: Navi, onZu: () -> Unit) {
                     if (gig != null) navi.zumGig(gig.id) else { navi.stapel.clear(); navi.stapel.add(Seite.Gigs) }
                 }
             }
+            TextKnopf("Fußschalter", Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp).fillMaxWidth(), hoehe = 48.dp, groesse = 16.sp) { onZu(); navi.zu(Seite.Fuss) }
         }
     }
 }
@@ -674,6 +675,8 @@ private fun PlayerLeiste(navi: Navi) {
         Abstand(3.dp)
         // Zeile 1: Zustand links, Kapo und Tonart des jetzigen Songs rechts.
         Row(Modifier.fillMaxWidth().height(19.dp), verticalAlignment = Alignment.CenterVertically) {
+            val fussStand by App.fuss.stand.collectAsState()
+            val fussDa = fussStand == show.jangregersen.buehne.fuss.FussFunk.Stand.VERBUNDEN
             val wort = when {
                 song == null -> "Nichts bereit"
                 // 18.12. (Jan): in der Pause klar sagen, ob sie von selbst weitergeht.
@@ -681,7 +684,7 @@ private fun PlayerLeiste(navi: Navi) {
                 pause != null -> "${pause.art} · startet von selbst"
                 z.probe -> "Probe"
                 else -> (if (z.spielt) "Läuft" else if (angefangen) "Angehalten" else "Bereit") + (platz?.let { " · $it" } ?: "")
-            }
+            } + if (fussDa && pause == null) " · Fuß" else "" // 30.12.: Fußschalter verbunden
             // 27.11.: Wohin der Ton geht. USB (der Adapter zur PA) steht klein hinter dem Zustand;
             // alles andere als weißes Schild daneben, damit es vor dem Start auffällt. Der Zustand
             // (Bereit/Läuft) bleibt immer stehen (am Gerät gesehen: das Schild hatte ihn verdrängt).
@@ -715,7 +718,7 @@ private fun PlayerLeiste(navi: Navi) {
         Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (song != null) {
                 Etikett("Danach", farbe = Weiss)
-                val text = when {
+                val text = if (z.eingriffText != null) z.eingriffText!! else when {
                     danach == null && (ohneSet || ohneSetDanach) -> "Tipp im Archiv wählt"
                     danach == null -> "Set-Ende"
                     ohneSetDanach -> "Ohne Set: ${danach.titel}"

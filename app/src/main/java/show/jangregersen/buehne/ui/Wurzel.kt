@@ -25,6 +25,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import show.jangregersen.buehne.App
+import show.jangregersen.buehne.fuss.Taste
+import show.jangregersen.buehne.fuss.Tat
 
 // ── Navigation ───────────────────────────────────────────────────────────────
 
@@ -45,6 +47,9 @@ sealed class Seite {
     data class TexteHolen(val ids: List<Long>, val einzeln: Boolean = false) : Seite()
     data class Pruefen(val songId: Long) : Seite()
     data class ProbeBuehne(val songId: Long) : Seite()
+    /** Fußschalter: was tut jeder Taster (30.12.). */
+    data object Fuss : Seite()
+    data class FussWahl(val taste: Taste) : Seite()
     class Eingabe(val titel: String, val start: String, val zahl: Boolean = false, val hinweis: String = "", val ok: (String) -> Unit) : Seite()
     class Frage(val titel: String, val text: String, val ja: String, val aktion: () -> Unit) : Seite()
 }
@@ -110,6 +115,43 @@ fun Lautstaerketasten(handler: (vor: Boolean) -> Unit) {
     }
 }
 
+// ── Fußschalter (30.12.) ─────────────────────────────────────────────────────
+
+/** Seiten mit eigener Belegung (Einmessen) melden sich hier an. */
+object Fuss {
+    var handler: ((Taste) -> Unit)? = null
+}
+
+@Composable
+fun Fusstasten(handler: (Taste) -> Unit) {
+    DisposableEffect(handler) {
+        Fuss.handler = handler
+        onDispose { if (Fuss.handler === handler) Fuss.handler = null }
+    }
+}
+
+/**
+ * Ein Tritt tut, was Jan für den Taster gewählt hat ([show.jangregersen.buehne.fuss.Belegung]). Play, Stopp
+ * und Blättern tun genau das, was der Knopf auf dem Bildschirm bzw. die Lautstärketaste tut.
+ */
+fun fussTritt(navi: Navi, t: Taste) {
+    val b = App.buehne
+    b.beruehrt()
+    Fuss.handler?.let { it(t); return }
+    when (val tat = App.belegung.tat(t)) {
+        Tat.PLAY -> b.playPause()
+        // Wie auf dem Bildschirm: Ohne angefangenen Song ist Stopp ausgegraut und tut nichts.
+        Tat.STOPP -> if ((b.angespielt() || b.zustand.value.pause != null || b.zustand.value.probe) && b.stoppTipp() && navi.oben == Seite.Buehne) navi.zurSetliste()
+        Tat.ZURUECK -> Tasten.handler?.invoke(false)
+        Tat.VOR -> Tasten.handler?.invoke(true)
+        Tat.BAND -> b.bandSchalten()
+        Tat.SCHLEIFE, Tat.NOCHMAL, Tat.REFRAIN, Tat.SCHLUSS -> b.eingreifen(tat)
+        Tat.VON_VORN -> b.vonVorn()
+        Tat.WARTEN -> b.pauseHalten(!b.zustand.value.pauseWartet)
+        Tat.NICHTS -> {}
+    }
+}
+
 // ── Wurzel ───────────────────────────────────────────────────────────────────
 
 @Composable
@@ -132,6 +174,8 @@ fun Wurzel(navi: Navi, beenden: () -> Unit) {
             is Seite.TexteHolen -> TexteHolenSeite(navi, s.ids, s.einzeln)
             is Seite.Pruefen -> PruefenSeite(navi, s.songId)
             is Seite.ProbeBuehne -> ProbeBuehneSeite(navi, s.songId)
+            Seite.Fuss -> FussSeite(navi)
+            is Seite.FussWahl -> FussWahlSeite(navi, s.taste)
             is Seite.Eingabe -> EingabeSeite(navi, s)
             is Seite.Frage -> FrageSeite(navi, s)
         }

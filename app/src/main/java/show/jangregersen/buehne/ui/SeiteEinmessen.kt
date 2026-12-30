@@ -27,6 +27,7 @@ import show.jangregersen.buehne.daten.songAendern
 import show.jangregersen.buehne.lyrics.Abschnitt
 import show.jangregersen.buehne.lyrics.Abschnitte
 import show.jangregersen.buehne.lyrics.Ablauf
+import show.jangregersen.buehne.fuss.Taste
 import show.jangregersen.buehne.lyrics.Einmessung
 import show.jangregersen.buehne.lyrics.Lesefenster
 import show.jangregersen.buehne.lyrics.Teil
@@ -91,6 +92,20 @@ fun EinmessenSeite(navi: Navi, songId: Long, abMs: Long = 0, vonVorn: Boolean = 
         val neu = Einmessung.tippen(abschnitte, ablauf, App.buehne.positionJetzt())
         if (neu != ablauf) setzen(neu)
     }
+    fun nochmal() {
+        val (neu, sprung) = Einmessung.nochmal(abschnitte, ablauf) ?: return
+        App.buehne.springen(sprung - App.buehne.positionJetzt())
+        setzen(neu)
+    }
+    // 30.12.: Einmessen mit dem Fuß, beide Hände an der Gitarre: D = „Zeile beginnt“, C = „Nochmal“.
+    // A und B tun hier nichts, damit kein Fehltritt das Einmessen beendet.
+    Fusstasten { t ->
+        if (!restFrage && wahlAb == null) when (t) {
+            Taste.D -> if (ziel != null) tippen()
+            Taste.C -> nochmal()
+            else -> {}
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(Schwarz).padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -136,11 +151,7 @@ fun EinmessenSeite(navi: Navi, songId: Long, abMs: Long = 0, vonVorn: Boolean = 
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextKnopf("Nochmal", Modifier.weight(0.85f), hoehe = 56.dp, groesse = 16.sp, aktiv = k != null) {
-                    val (neu, sprung) = Einmessung.nochmal(abschnitte, ablauf) ?: return@TextKnopf
-                    App.buehne.springen(sprung - App.buehne.positionJetzt())
-                    setzen(neu)
-                }
+                TextKnopf("Nochmal", Modifier.weight(0.85f), hoehe = 56.dp, groesse = 16.sp, aktiv = k != null) { nochmal() }
                 // Mitte: der nächste ANDERE Teil kommt schon jetzt. Ein Tipp: der geplante fliegt raus, der hier ist gemessen.
                 val alt = Einmessung.alternativen(abschnitte, ablauf).firstOrNull()
                 Knopf(Modifier.weight(1.15f), Art.UMRISS, 56.dp, aktiv = alt != null, onClick = {

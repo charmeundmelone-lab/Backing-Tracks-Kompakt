@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -16,12 +17,14 @@ import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import show.jangregersen.buehne.fuss.FussFunk
 import show.jangregersen.buehne.ui.HauptZustand
 import show.jangregersen.buehne.ui.REITER_ARCHIV
 import show.jangregersen.buehne.ui.Navi
 import show.jangregersen.buehne.ui.Seite
 import show.jangregersen.buehne.ui.Tasten
 import show.jangregersen.buehne.ui.Wurzel
+import show.jangregersen.buehne.ui.fussTritt
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -81,6 +84,21 @@ class MainActivity : ComponentActivity() {
                     delay(400)
                 }
             }
+            // 30.12.: Fußschalter. Zum Testen ohne Gerät (nur mit `test-leise`): `test-fuss` mit den
+            // Bytes eines Bluetooth-MIDI-Pakets, z. B. "80 80 C0 00" für A.
+            LaunchedEffect(Unit) { App.tritte.collect { fussTritt(navi, it) } }
+            LaunchedEffect(Unit) {
+                val leise = java.io.File(filesDir, "test-leise")
+                val datei = java.io.File(filesDir, "test-fuss")
+                while (true) {
+                    if (leise.exists() && datei.exists()) {
+                        val bytes = runCatching { datei.readText().trim().split(Regex("\\s+")).map { it.toInt(16).toByte() }.toByteArray() }.getOrNull()
+                        datei.delete()
+                        bytes?.let { App.fussPaket(it) }
+                    }
+                    delay(if (leise.exists()) 100 else 5000)
+                }
+            }
             // 21.11. (Jan: in langen Pausen kam die Bildschirmsperre): wach, solange die Show läuft,
             // egal welche Seite offen ist. Ohne Set oder eine Stunde nach dem Letzten darf er schlafen (Akku).
             val bildschirmAn = showAn || z.spielt || z.pause != null
@@ -112,9 +130,18 @@ class MainActivity : ComponentActivity() {
         App.buehne.beruehrt()
     }
 
+    /** Fußschalter (30.12.): Android fragt einmal „Geräte in der Nähe finden“. Ohne Ja bleibt alles wie vorher. */
+    private val bluetoothFrage = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { App.fussPruefen() }
+
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        if (savedInstanceState == null && FussFunk.RECHTE.isNotEmpty() && !App.fuss.darf()) bluetoothFrage.launch(FussFunk.RECHTE)
+    }
+
     override fun onStart() {
         super.onStart()
         App.buehne.sichtbar = true
+        App.fussPruefen()
         App.buehne.beruehrt()
         // Kommt sie nicht auf voll (Gehörschutz-Sperre), zeigt die Wurzel einen großen Hinweis mit
         // Knopf "Ton freigeben" (VolleLautstaerke.gedrosselt).
@@ -124,6 +151,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         App.buehne.sichtbar = false
+        App.fussPruefen()
         show.jangregersen.buehne.audio.VolleLautstaerke.sichtbar(false)
         App.ablage.sofortSichern()
     }

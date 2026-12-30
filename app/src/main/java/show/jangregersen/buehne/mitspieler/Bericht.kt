@@ -85,11 +85,11 @@ object Bericht {
     }
 
     /** Am Laptop aus dem fertigen Track gemessen. Gilt nur, solange der Track derselbe ist ([dauerMs]). */
-    data class Gemessen(val dauerMs: Long, val teile: List<SongTeil>, val bandMs: Long)
+    data class Gemessen(val dauerMs: Long, val teile: List<SongTeil>, val bandMs: Long, val takte: List<Long> = emptyList())
 
     /**
      * Liest, was `werkzeug/mitspieler-teile.js` gemessen hat, eine Zeile je Song:
-     * `<songId>|<dauerMs>|<startMs>=<Name>;…|<bandMs>`. Kaputte Zeilen fallen weg.
+     * `<songId>|<dauerMs>|<startMs>=<Name>;…|<bandMs>|<Taktanfang>,…`. Kaputte Zeilen fallen weg.
      */
     fun ausDatei(text: String): Map<Long, Gemessen> = text.lines().mapNotNull { z ->
         val f = z.trim().split('|')
@@ -101,7 +101,8 @@ object Bericht {
             if (ms == null || name.isEmpty()) null else SongTeil(name, ms)
         }.sortedBy { it.startMs }
         val band = f.getOrNull(3)?.toLongOrNull() ?: 0
-        if (teile.isEmpty() && band <= 0) null else id to Gemessen(dauer, teile, band)
+        val takte = f.getOrNull(4).orEmpty().split(',').mapNotNull { it.toLongOrNull() }.sorted()
+        if (teile.isEmpty() && band <= 0) null else id to Gemessen(dauer, teile, band, takte)
     }.toMap()
 
     /** Selbst eingemessene Teile gehen vor. Die aus Studio One gelten nur, solange der Track derselbe ist (gleiche Länge). */
