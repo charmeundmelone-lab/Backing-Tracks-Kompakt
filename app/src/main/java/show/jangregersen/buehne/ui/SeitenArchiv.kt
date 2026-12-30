@@ -2,18 +2,20 @@ package show.jangregersen.buehne.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,11 +25,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -215,54 +222,102 @@ fun buchstabenZiele(posten: List<ArchivPosten>): Map<Char, Pair<Int, Boolean>> {
 
 private val FeldLeer = androidx.compose.ui.graphics.Color(0xFFBDBDBD)
 
+/** Rechteck eines Felds in Pixeln, für [feldTreffer]. */
+class FeldOrt(val links: Float, val oben: Float, val rechts: Float, val unten: Float)
+
+/**
+ * Welches Feld meint der Finger? Das, in dem er liegt; daneben (Lücke, runde Ecke, blasser Nachbar) das
+ * nächste innerhalb von [toleranz]. null = nichts in der Nähe. [orte] enthält nur Felder, die etwas tun.
+ */
+fun feldTreffer(x: Float, y: Float, orte: List<FeldOrt>, toleranz: Float): Int? {
+    var bestes: Int? = null
+    var bisher = Float.MAX_VALUE
+    orte.forEachIndexed { i, o ->
+        val dx = maxOf(o.links - x, 0f, x - o.rechts)
+        val dy = maxOf(o.oben - y, 0f, y - o.unten)
+        val weg = dx * dx + dy * dy
+        if (weg < bisher) { bisher = weg; bestes = i }
+    }
+    return bestes.takeIf { bisher <= toleranz * toleranz }
+}
+
+/** Ein Feld des Buchstabenfelds: [spalte] und [breite] in Sechsteln der Reihe. */
+private class Feld(val text: String, val groesse: Int, val reihe: Int, val spalte: Float, val breite: Float, val beschreibung: String,
+    val ziel: Int?, val blass: Boolean = false, val voll: Boolean = false)
+
 /**
  * A bis Z, jeder Buchstabe immer an derselben Stelle (Jan 18.12.: keine Gruppen). Ohne Song: blass und
  * ohne Rahmen. Sind alle Songs dazu schon gespielt: grau, der Tipp führt zu „Heute gespielt“.
+ *
+ * 30.12.: Eine einzige Berührungsfläche für alles. Mit einem Knopf pro Buchstabe gingen Tipps auf den runden
+ * Ecken, in den Lücken und mit abrollendem Finger verloren. Jetzt zählt, wo der Finger aufsetzt.
  */
 @Composable
 private fun BuchstabenFeld(posten: List<ArchivPosten>, modifier: Modifier, onSprung: (Int) -> Unit) {
-    val ziele = remember(posten) { buchstabenZiele(posten) }
-    val offen = posten.count { it is ArchivPosten.Lied && !it.gespielt }
-    val trenner = posten.indexOfFirst { it is ArchivPosten.Trenner }
-    val gespielt = (posten.getOrNull(trenner) as? ArchivPosten.Trenner)?.zahl ?: 0
-    val abstand = 6.dp
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(abstand)) {
-        val feld = @Composable { m: Modifier, c: Char ->
-            val ziel = ziele[c]
-            FeldKnopf(m, "$c", 34, aktiv = ziel != null, blass = ziel?.second == true, beschreibung = "Buchstabe $c") { ziel?.let { onSprung(it.first) } }
-        }
-        ('A'..'X').chunked(6).forEach { reihe ->
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(abstand)) {
-                reihe.forEach { c -> feld(Modifier.weight(1f), c) }
-            }
-        }
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(abstand)) {
-            feld(Modifier.weight(1f), 'Y')
-            feld(Modifier.weight(1f), 'Z')
+    val felder = remember(posten) {
+        val ziele = buchstabenZiele(posten)
+        val offen = posten.count { it is ArchivPosten.Lied && !it.gespielt }
+        val trenner = posten.indexOfFirst { it is ArchivPosten.Trenner }
+        val gespielt = (posten.getOrNull(trenner) as? ArchivPosten.Trenner)?.zahl ?: 0
+        val buchstabe = { c: Char, reihe: Int, spalte: Int -> Feld("$c", 34, reihe, spalte.toFloat(), 1f, "Buchstabe $c", ziele[c]?.first, ziele[c]?.second == true) }
+        buildList {
+            ('A'..'Z').forEachIndexed { i, c -> add(buchstabe(c, i / 6, i % 6)) }
             // Titel mit Ziffer oder Zeichen am Anfang („99 Luftballons“), nur wenn es welche gibt.
-            if ('#' in ziele) feld(Modifier.weight(1f), '#')
-            val rest = (if ('#' in ziele) 3f else 4f) / (if (gespielt > 0) 2 else 1)
-            FeldKnopf(Modifier.weight(rest), if (offen > 0) "Alle $offen" else "Keine", 24, aktiv = offen > 0, voll = true, beschreibung = "Alle Songs") { onSprung(0) }
-            if (gespielt > 0) FeldKnopf(Modifier.weight(rest), "Gespielt $gespielt", 20, aktiv = true, beschreibung = "Heute gespielt") { onSprung(trenner) }
+            val ab = if ('#' in ziele) { add(buchstabe('#', 4, 2)); 3f } else 2f
+            val breite = (6f - ab) / (if (gespielt > 0) 2 else 1)
+            add(Feld(if (offen > 0) "Alle $offen" else "Keine", 24, 4, ab, breite, "Alle Songs", if (offen > 0) 0 else null, voll = true))
+            if (gespielt > 0) add(Feld("Gespielt $gespielt", 20, 4, ab + breite, breite, "Heute gespielt", trenner))
         }
     }
-}
-
-/** Ein Feld: beim Drücken sofort umgekehrt (auf E-Ink die einzige Rückmeldung, dass der Tipp ankam). */
-@Composable
-private fun FeldKnopf(modifier: Modifier, text: String, groesse: Int, aktiv: Boolean, blass: Boolean = false, voll: Boolean = false, beschreibung: String, onClick: () -> Unit) {
-    val quelle = remember { MutableInteractionSource() }
-    val gedrueckt by quelle.collectIsPressedAsState()
-    val dunkel = (voll && aktiv) != gedrueckt
-    val form = RoundedCornerShape(12.dp)
-    val farbe = when { !aktiv -> FeldLeer; dunkel -> Weiss; blass -> Grau; else -> Schwarz }
-    Box(
-        modifier.fillMaxHeight().clip(form).background(if (dunkel && aktiv) Schwarz else Weiss)
-            .then(if (aktiv) Modifier.border(2.5.dp, if (blass) Grau else Schwarz, form) else Modifier)
-            .clickable(interactionSource = quelle, indication = null, enabled = aktiv, onClick = onClick)
-            .semantics { contentDescription = beschreibung },
-        contentAlignment = Alignment.Center
-    ) { T(text, titelStil(groesse.sp, farbe), zeilen = 1, ueberlauf = TextOverflow.Visible) }
+    val los by rememberUpdatedState(onSprung)
+    var gedrueckt by remember { mutableStateOf<Feld?>(null) }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val luecke = 6.dp
+        val b = (maxWidth - luecke * 5) / 6
+        val h = (maxHeight - luecke * 4) / 5
+        val dichte = LocalDensity.current
+        val aktive = remember(felder) { felder.filter { it.ziel != null } }
+        val orte = remember(aktive, maxWidth, maxHeight) {
+            with(dichte) {
+                aktive.map { f ->
+                    val x = (b + luecke) * f.spalte; val y = (h + luecke) * f.reihe
+                    FeldOrt(x.toPx(), y.toPx(), (x + b * f.breite + luecke * (f.breite - 1f)).toPx(), (y + h).toPx())
+                }
+            }
+        }
+        Box(Modifier.fillMaxSize().pointerInput(aktive, orte) {
+            awaitEachGesture {
+                val runter = awaitFirstDown()
+                val feld = feldTreffer(runter.position.x, runter.position.y, orte, 14.dp.toPx())?.let { aktive[it] } ?: return@awaitEachGesture
+                gedrueckt = feld
+                var gilt = false
+                try {
+                    while (true) {
+                        val c = awaitPointerEvent().changes.firstOrNull { it.id == runter.id } ?: break
+                        if (!c.pressed) { c.consume(); gilt = true; break }
+                        // Weit weggezogen = doch nicht gemeint. Ein abrollender Finger bleibt weit darunter.
+                        if ((c.position - runter.position).getDistance() > 48.dp.toPx()) break
+                    }
+                } finally { gedrueckt = null }
+                if (gilt) feld.ziel?.let { los(it) }
+            }
+        }) {
+            felder.forEach { f ->
+                val aktiv = f.ziel != null
+                // Beim Drücken sofort umgekehrt: auf E-Ink die einzige Rückmeldung, dass der Tipp ankam.
+                val dunkel = aktiv && f.voll != (gedrueckt === f)
+                val form = RoundedCornerShape(12.dp)
+                val farbe = when { !aktiv -> FeldLeer; dunkel -> Weiss; f.blass -> Grau; else -> Schwarz }
+                Box(
+                    Modifier.offset((b + luecke) * f.spalte, (h + luecke) * f.reihe).width(b * f.breite + luecke * (f.breite - 1f)).height(h)
+                        .clip(form).background(if (dunkel) Schwarz else Weiss)
+                        .then(if (aktiv) Modifier.border(2.5.dp, if (f.blass) Grau else Schwarz, form) else Modifier)
+                        .semantics { contentDescription = f.beschreibung; if (aktiv) onClick { los(f.ziel!!); true } else disabled() },
+                    contentAlignment = Alignment.Center
+                ) { T(f.text, titelStil(f.groesse.sp, farbe), zeilen = 1, ueberlauf = TextOverflow.Visible) }
+            }
+        }
+    }
 }
 
 @Composable

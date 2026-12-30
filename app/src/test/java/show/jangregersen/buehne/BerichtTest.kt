@@ -74,6 +74,7 @@ class BerichtTest {
         Bericht.stand(b, z.copy(pause = pause), 5_000).let { assertEquals(Lage.PAUSE, it.lage); assertEquals(18, it.restSek); assertEquals(0, it.positionMs) }
         assertEquals(Lage.SUCHT, Bericht.stand(b, z.copy(pause = pause, pauseWartet = true), 0).lage)
         assertEquals(Lage.SET_ENDE, Bericht.stand(b, z.copy(setDurch = "Set 1 ist durch"), 0).lage)
+        assertEquals(Lage.SET_ENDE, Bericht.stand(b, z.copy(songId = null, setDurch = "Set 1 ist durch"), 0).lage)
         assertEquals(Lage.LEER, Bericht.stand(b, Buehne.Zustand(), 0).lage)
     }
 

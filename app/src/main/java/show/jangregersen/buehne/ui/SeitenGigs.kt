@@ -237,7 +237,7 @@ fun GigSetsSeite(navi: Navi, gigId: Long) {
                 "Umbenennen" to { setMenue = null; navi.zu(Seite.Eingabe("Set umbenennen", offen.name) { n -> if (n.isNotBlank()) App.ablage.aendern { it.setAendern(offen.id) { s -> s.copy(name = n.trim()) } }; navi.zurueck() }) },
                 if (idx > 0) "Nach vorne" to { App.ablage.aendern { it.setSchieben(gigId, offen.id, -1) }; setMenue = null } else null,
                 if (idx < gig.sets.size - 1) "Nach hinten" to { App.ablage.aendern { it.setSchieben(gigId, offen.id, 1) }; setMenue = null } else null,
-                "Alle wieder auf „nicht gespielt“" to { App.ablage.aendern { it.gespieltZuruecksetzen(offen.id) }; setMenue = null },
+                "Alle wieder auf „nicht gespielt“" to { App.buehne.setOrdnen(offen.id, vonVorn = true) { it.gespieltZuruecksetzen(offen.id) }; setMenue = null },
                 "Set löschen" to { setMenue = null; navi.zu(Seite.Frage("Set löschen?", "„${offen.name}“ wird gelöscht. Die Songs bleiben im Archiv.", "Löschen") { App.ablage.aendern { it.ohneSet(offen.id) }; navi.zurueck() }) }
             ), titel = offen.name) { setMenue = null }
             return@Rahmen

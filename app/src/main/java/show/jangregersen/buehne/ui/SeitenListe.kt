@@ -122,6 +122,9 @@ private fun Modifier.seitenWischen(onVor: () -> Unit, onZurueck: () -> Unit): Mo
     val zur by rememberUpdatedState(onZurueck)
     val schwelle = with(LocalDensity.current) { BLAETTER_SCHWELLE.toPx() }
     val slop = LocalViewConfiguration.current.touchSlop
+    // 30.12.: Erst ab hier ist es ein Wischen. Mit dem üblichen Maß (1 mm) ging jeder Tipp auf einen Song
+    // verloren, bei dem der Finger ein wenig abrollte: kein Blättern, aber auch kein Tipp.
+    val wischAb = with(LocalDensity.current) { 20.dp.toPx() }
     return pointerInput(Unit) {
         awaitEachGesture {
             val runter = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -141,8 +144,8 @@ private fun Modifier.seitenWischen(onVor: () -> Unit, onZurueck: () -> Unit): Mo
                 val d = c.positionChange()
                 dx += d.x; dy += d.y
                 if (!senkrecht) {
-                    if (abs(dy) > slop && abs(dy) > abs(dx) * 1.5f) senkrecht = true
-                    else if (abs(dx) > slop * 2) break
+                    if (abs(dy) > wischAb && abs(dy) > abs(dx) * 1.5f) senkrecht = true
+                    else if (abs(dx) > maxOf(slop * 2, wischAb)) break
                 }
                 if (senkrecht) c.consume()
             }

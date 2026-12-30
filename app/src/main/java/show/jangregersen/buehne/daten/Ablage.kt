@@ -30,6 +30,11 @@ class Ablage(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var speicherJob: Job? = null
 
+    /** bestand.json war kaputt, es gilt die Kopie davor: Die darf das nächste Speichern nicht mit der kaputten überschreiben. */
+    private var ausDavor = false
+    /** Dasselbe für den Hinweis an Jan (bleibt an, auch wenn schon wieder gespeichert ist). */
+    var gerettet = false; private set
+
     /** Doppelte Songs in Gigs, die beim Laden aufgeräumt wurden (18.12., ein Song pro Gig). */
     val aufgeraeumt: Int
     private val _stand: MutableStateFlow<Bestand>
@@ -157,7 +162,7 @@ class Ablage(private val context: Context) {
         Log.e(TAG, "Bestand nicht lesbar, sichere Kopie und nehme den Stand davor", e)
         runCatching { datei.copyTo(File(datei.parentFile, "bestand-defekt-${System.currentTimeMillis()}.json")) }
         // 30.12.: Der Stand von einem Speichern vorher. Ohne ihn stünde Jan auf der Bühne vor einer leeren App.
-        runCatching { ausJson(JSONObject(davor.readText())) }.getOrNull() ?: Bestand()
+        runCatching { ausJson(JSONObject(davor.readText())) }.getOrNull()?.also { ausDavor = true; gerettet = true } ?: Bestand()
     }
 
     private val davor: File get() = File(datei.parentFile, "${datei.name}.davor")
@@ -172,8 +177,9 @@ class Ablage(private val context: Context) {
             // Erst sicher auf dem Speicher, dann umbenennen: sonst kann die Datei nach einem leeren Akku leer sein.
             java.io.FileOutputStream(tmp).use { it.write(alsJson(b).toString().toByteArray()); it.fd.sync() }
             // Kopieren statt umbenennen: bestand.json ist so in keinem Moment weg (die Werkstatt liest sie auch).
-            if (datei.length() > 0) runCatching { datei.copyTo(davor, overwrite = true) }
+            if (datei.length() > 0 && !ausDavor) runCatching { datei.copyTo(davor, overwrite = true) }
             if (!tmp.renameTo(datei)) { datei.delete(); tmp.renameTo(datei) }
+            ausDavor = false
         } catch (e: Exception) {
             Log.e(TAG, "Speichern fehlgeschlagen", e)
         }

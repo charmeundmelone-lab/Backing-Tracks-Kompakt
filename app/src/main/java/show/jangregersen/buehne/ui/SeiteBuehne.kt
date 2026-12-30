@@ -104,6 +104,8 @@ fun BuehneSeite(navi: Navi, zurueckAmEnde: Boolean = true) {
     // Die Bühne ist offen: Diesen Start hat der Hauptbildschirm nicht mehr zu beantworten
     // (sonst ginge der Text nach "Liste" sofort wieder auf).
     LaunchedEffect(z.startNr) { HauptZustand.gesehenerStart = z.startNr }
+    // Hierher kommt Jan auch aus „Bearbeiten“ im Archiv: Auf der Textseite wartet keine Pause mehr.
+    LaunchedEffect(Unit) { App.buehne.pauseHalten(false) }
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {

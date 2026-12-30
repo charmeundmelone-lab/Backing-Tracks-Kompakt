@@ -48,7 +48,9 @@ object Bericht {
     ): Stand {
         val song = b.song(z.songId)
         // Probehören und Einmessen zu Hause gehen die Anzeige nichts an.
-        if (song == null || z.probe) return Stand(setId = z.setId)
+        if (z.probe) return Stand(setId = z.setId)
+        // Nach dem letzten Song ist keiner mehr geladen (30.12.): „Set zu Ende“, nicht „Kein Song“.
+        if (song == null) return Stand(lage = if (z.setDurch != null) Lage.SET_ENDE else Lage.LEER, setId = z.setId)
         val folge = folge(b, z)
         val danach = folge.song
         val weiter = folge.weiter

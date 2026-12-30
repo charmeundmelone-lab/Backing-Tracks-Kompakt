@@ -21,6 +21,8 @@ import show.jangregersen.buehne.spiel.OHNE_SET
 import show.jangregersen.buehne.spiel.folge
 import show.jangregersen.buehne.spiel.kapoSchritt
 import show.jangregersen.buehne.ui.ArchivPosten
+import show.jangregersen.buehne.ui.FeldOrt
+import show.jangregersen.buehne.ui.feldTreffer
 import show.jangregersen.buehne.ui.archivPosten
 import show.jangregersen.buehne.ui.buchstabenZiele
 import show.jangregersen.buehne.ui.kapoTonartText
@@ -84,6 +86,14 @@ class FolgeTest {
         folge(b, Zustand(songId = 7, danach = Wahl(null, 2))).let { assertEquals(2L, it.song?.id); assertTrue(it.ohneSet); assertFalse(it.weiter) }
     }
 
+    @Test fun nachDemLetztenSongKommtDasNaechsteSet() {
+        val letzter = Zustand(songId = 3, setId = 100, spielt = true)
+        val b = welt().let { it.copy(gigs = it.gigs.map { g -> g.copy(autoWeiter = true, sets = g.sets.map { s -> if (s.id == 100L) s.copy(eintraege = listOf(Eintrag(1, true), Eintrag(2, true), Eintrag(3))) else s }) }) }
+        folge(b, letzter).let { assertEquals(5L, it.song?.id); assertEquals(103L, it.folgeSet?.id); assertFalse(it.weiter); assertFalse(it.ohneSet) }
+        // Geht der Gig nicht von selbst weiter, ist Schluss.
+        folge(b.copy(gigs = b.gigs.map { it.copy(autoWeiter = false) }), letzter).let { assertNull(it.song); assertNull(it.folgeSet) }
+    }
+
     @Test fun folgeVomFreienSongInsSet() {
         folge(welt(), Zustand(songId = 7, spielt = true, setDanach = 100, danach = Wahl(100, 3))).let {
             assertEquals(3L, it.song?.id); assertEquals(100L, it.folgeSet?.id); assertFalse(it.ohneSet)
@@ -122,6 +132,16 @@ class FolgeTest {
         assertEquals("KAPO 2 · D", kapoTonartText(song(1, kapo = 2, ton = "D")))
         assertEquals("OHNE KAPO · F#m", kapoTonartText(song(1, ton = "F#m")))
         assertEquals("KAPO 5", kapoTonartText(song(1, kapo = 5)))
+    }
+
+    @Test fun fingerTrifftDasNaechsteFeld() {
+        // Zwei Felder nebeneinander (0–70 und 78–148), das dritte darunter.
+        val orte = listOf(FeldOrt(0f, 0f, 70f, 66f), FeldOrt(78f, 0f, 148f, 66f), FeldOrt(0f, 74f, 70f, 140f))
+        assertEquals(0, feldTreffer(1f, 1f, orte, 18f))       // runde Ecke
+        assertEquals(0, feldTreffer(73f, 30f, orte, 18f))     // Lücke, näher am ersten
+        assertEquals(1, feldTreffer(76f, 30f, orte, 18f))     // Lücke, näher am zweiten
+        assertEquals(2, feldTreffer(30f, 72f, orte, 18f))
+        assertNull(feldTreffer(120f, 110f, orte, 18f))        // mitten auf einem blassen Buchstaben
     }
 
     @Test fun buchstabenFuehrenZumErstenOffenen() {

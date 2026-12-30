@@ -3,6 +3,7 @@ package show.jangregersen.buehne.spiel
 import show.jangregersen.buehne.daten.Bestand
 import show.jangregersen.buehne.daten.SetListe
 import show.jangregersen.buehne.daten.Song
+import show.jangregersen.buehne.daten.folgeSet
 import show.jangregersen.buehne.daten.kommtNach
 import show.jangregersen.buehne.daten.weiterNach
 
@@ -17,14 +18,20 @@ class Folge(val song: Song?, val folgeSet: SetListe?, val ohneSet: Boolean, val 
 
 fun folge(b: Bestand, z: Buehne.Zustand): Folge {
     val set = b.set(z.setId)
-    val folgeSet = b.set(z.setDanach)
+    val gewaehlt = b.set(z.setDanach)
     // Ein gewähltes Folge-Set geht vor, auch wenn gerade ein freier Song ohne Set läuft.
-    val ohneSet = folgeSet == null && (z.setId == null || z.setDanach == OHNE_SET)
-    val kommt = when {
+    val ohneSet = gewaehlt == null && (z.setId == null || z.setDanach == OHNE_SET)
+    val imSet = when {
         ohneSet -> b.song(z.danachIn(null))
-        folgeSet != null -> b.kommtNach(folgeSet.id, null, z.danachIn(folgeSet.id))
+        gewaehlt != null -> b.kommtNach(gewaehlt.id, null, z.danachIn(gewaehlt.id))
         else -> b.kommtNach(z.setId, z.songId, z.danachIn(z.setId))
     }
+    // Letzter Song im Set: Danach legt Buehne.setFertig das nächste Set des Gigs bereit. Jan sieht dessen
+    // ersten Song mit Kapo und Tonart also schon jetzt, nicht erst, wenn der letzte verklungen ist.
+    val naechstes = if (imSet != null || ohneSet || gewaehlt != null) null
+        else z.setId?.takeIf { b.gigVonSet(it)?.autoWeiter == true }?.let { b.folgeSet(it) }
+    val folgeSet = gewaehlt ?: naechstes
+    val kommt = imSet ?: naechstes?.let { b.kommtNach(it.id, null, null) }
     return Folge(kommt, folgeSet, ohneSet, kommt != null && !ohneSet && folgeSet == null && set?.weiterNach(b.song(z.songId)) == true)
 }
 

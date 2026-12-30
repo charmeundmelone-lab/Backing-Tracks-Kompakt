@@ -192,8 +192,8 @@ private fun VerschiebenAnsicht(setId: Long, eintraege: List<Eintrag>, songs: Lis
                     Etikett("In der Hand · Platz $pos")
                     T(hand.titel, textStil(22.sp, gewicht = FontWeight.Bold), zeilen = 1)
                 }
-                SymbolKnopf(Sym.HOCH, "Einen Platz nach oben", Modifier.width(48.dp), hoehe = 48.dp, groesse = 18.dp) { App.ablage.aendern { it.schieben(setId, hand.id, -1) } }
-                SymbolKnopf(Sym.RUNTER, "Einen Platz nach unten", Modifier.width(48.dp), hoehe = 48.dp, groesse = 18.dp) { App.ablage.aendern { it.schieben(setId, hand.id, 1) } }
+                SymbolKnopf(Sym.HOCH, "Einen Platz nach oben", Modifier.width(48.dp), hoehe = 48.dp, groesse = 18.dp) { App.buehne.setOrdnen(setId) { it.schieben(setId, hand.id, -1) } }
+                SymbolKnopf(Sym.RUNTER, "Einen Platz nach unten", Modifier.width(48.dp), hoehe = 48.dp, groesse = 18.dp) { App.buehne.setOrdnen(setId) { it.schieben(setId, hand.id, 1) } }
                 SymbolKnopf(Sym.KREUZ, "Loslassen", Modifier.width(48.dp), Art.OHNE, hoehe = 48.dp, groesse = 16.dp) { onNehmen(null) }
             }
             T("Tippe auf den Song, vor den er soll.", textStil(15.sp), Modifier.padding(start = 18.dp, top = 8.dp))
@@ -207,7 +207,7 @@ private fun VerschiebenAnsicht(setId: Long, eintraege: List<Eintrag>, songs: Lis
             fuss = { s, n, _, z, v ->
                 Column {
                     if (hand != null) TextKnopf("Ans Ende vom Set", Modifier.padding(horizontal = 10.dp).fillMaxWidth(), Art.DUENN, hoehe = 48.dp, groesse = 16.sp) {
-                        App.ablage.aendern { it.verschieben(setId, hand.id, null) }; onNehmen(null)
+                        App.buehne.setOrdnen(setId) { it.verschieben(setId, hand.id, null) }; onNehmen(null)
                     }
                     Blaetterleiste(s, n, z, v, mitteKlein = if (hand != null) "Blättern nimmt den Song mit" else null)
                 }
@@ -217,7 +217,7 @@ private fun VerschiebenAnsicht(setId: Long, eintraege: List<Eintrag>, songs: Lis
             val nr = eintraege.indexOf(e) + 1
             Row(
                 Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(56.dp).tipp {
-                    if (hand == null) onNehmen(s.id) else { App.ablage.aendern { it.verschieben(setId, hand.id, s.id) }; onNehmen(null) }
+                    if (hand == null) onNehmen(s.id) else { App.buehne.setOrdnen(setId) { it.verschieben(setId, hand.id, s.id) }; onNehmen(null) }
                 }.padding(start = 6.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {

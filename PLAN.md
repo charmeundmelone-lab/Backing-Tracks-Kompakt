@@ -1232,3 +1232,28 @@ nicht über das Pult.
 - Merken: B und C zusammen 3 s halten schaltet laut Anleitung den Funk am Chocolate aus und ein.
 - Wird der Funk auf der Bühne doch zu schwach: Pedal mit mehr Reichweite (AirTurn QUAD 500, 4 Taster, laut Händlern 60 m).
   Dann `FussFunk.istFussschalter` um den Namen erweitern und die Tasten im Pedal auf F1–F4 legen.
+
+## Arbeitsliste V: Fassung 32, Logikfehler, einfacher, schöner (30.12., Jans Auftrag „lautlos aber perfekt“)
+
+Jans Wünsche dazu, wörtlich: „Ich verpasse manchmal Tonart und Kapo zum nächsten Song“, „Auf die Buchstaben tippen beim
+suchen geht manchmal gut und manchmal nicht“, „Beim Erstellung der Sets will ich immer wissen. Wie lang sie sind“, „keinen
+schwarzen, gut gemeinten Hinweis“ beim Set-Erstellen, „Wenn der danach Song zu lang ist, ist er nicht erkennbar womöglich?“
+
+- [x] V1 Eine Rechnung für „was kommt danach“ (`spiel/Folge.kt`): Leiste, Textseite, große Tafel und Mitspieler-Handy zeigen
+  dasselbe, was `Buehne` dann startet. Beim letzten Song im Set steht schon der erste vom nächsten Set mit Kapo da.
+- [x] V2 Große Tafel zwischen zwei Songs (`ui/Naechster.kt`): Titel, KAPO und TONART riesig, schwarz mit „aufsetzen/umsetzen,
+  war 2/abnehmen“, wenn der Kapo wandert. Kommt schon beim Ausklingen. „Liste“ holt die Setliste.
+- [x] V3 Danach-Titel in Leiste und Textseite über die volle Breite, Kapo·Tonart als Schild (gefüllt = Kapo wandert).
+- [x] V4 Archiv öffnet mit Buchstabenfeld (6×5, jeder Buchstabe ein Feld). Eine Berührungsfläche: Ecken, Lücken und ein
+  abrollender Finger treffen das nächste Feld (`feldTreffer`). Wischen zählt überall erst ab 20 dp, vorher ging der Tipp verloren.
+- [x] V5 „Songs dazu“ und „Set bearbeiten“: Set-Länge immer oben, mit und ohne Pausen. Keine schwarzen Hinweise dort.
+- [x] V6 Logikfehler: falscher Song nach Stopp und schnellem Tipp; Play am Set-Ende startete den letzten neu; Play beim Ausklingen
+  startete den alten neu; gelöschtes Set im Lauf; letzter Tipp gilt gegen Folge-Set; freier Song wurde beim Tipp ins Set
+  abgeschnitten; Pause lief auf „Nochmal spielen?“ ab; Umstellen und Haken-Zurücksetzen legen den neuen ersten bereit; alte
+  Haken eines Folge-Sets vom Vortag; getretene Pause lief beim Öffnen einer Seite weiter.
+- [x] V7 Daten: `bestand.json` mit Kopie `.davor` (wird geladen, wenn die Datei kaputt ist, mit Hinweis), Post vom Laptop ohne lange Sperre.
+- [x] V8 Geprüft: 159 App- und 36 Werkstatt-Tests, 16 Abläufe, Fußschalter-Tasten, Buchstaben-Treffer und 500 Zufallstipps auf dem
+  stummen Emulator. Zweiter Prüfer über den ganzen Unterschied: 10 Funde, alle behoben.
+- [ ] V9 Mit Jans Ja installieren (`.geraet/fassung32-2026-12-30.apk`, Rückweg `fassung31-2026-12-30.apk`), Daten vergleichen, Fotos.
+- [ ] V10 Offen am echten Gerät: E-Ink-Bild der Tafel, Fußschalter mit der neuen Oberfläche, Jans Urteil.
+- Vorschlag, nicht gebaut: In „Set bearbeiten“ Stellen markieren, an denen der Kapo wandert und die Pause unter 30 s liegt.
