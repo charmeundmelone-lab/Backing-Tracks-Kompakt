@@ -1226,7 +1226,9 @@ nicht über das Pult.
 - [x] U5 Fassung 31: Nach einem Abriss verbindet TrikTrak 60 s lang direkt und immer wieder statt zu suchen. Vorher sperrte
   Android die Suche („scanning too frequently“, 16 s ohne Versuch). Fest bleiben: 5 s, bis der Abriss auffällt (Vorgabe des
   Chocolate), und rund 6 s, bis Android die Taster wieder annimmt.
-- [ ] U6 Am Gig-Platz prüfen: Mudita am Mikroständer, Chocolate am Boden, ganzer Song mit Gitarre.
+- [x] U6 Jans Test ohne Kabel (30.12. 21:25–21:27, echte Songs, kurz angespielt): 22 Tritte, laut Jan kam alles an, Verzug 3–8 ms
+  (einmal 42), kein Abriss. Danach weitere 9 min verbunden. Empfang −81 bis −92 dBm, also zeitweise an der Grenze.
+- [ ] U7 Offen: ein ganzer Song bzw. ein Gig-Abend; Wiederverbinden mit Fassung 31 nach einem echten Abriss (kam im Test nicht vor).
 - Merken: B und C zusammen 3 s halten schaltet laut Anleitung den Funk am Chocolate aus und ein.
 - Wird der Funk auf der Bühne doch zu schwach: Pedal mit mehr Reichweite (AirTurn QUAD 500, 4 Taster, laut Händlern 60 m).
   Dann `FussFunk.istFussschalter` um den Namen erweitern und die Tasten im Pedal auf F1–F4 legen.
