@@ -455,7 +455,8 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
                         warnGespielt = true
                         engine.notizSpielen(Warnton.datei(app).absolutePath, 0.5f) { }
                     }
-                    delay(100)
+                    // Genau zur nächsten vollen Sekunde aufwachen (30.12.): Zahl und Start kamen sonst bis zu 0,1 s zu spät.
+                    delay(if (wartet) 100 else minOf(100, (rest - 1) % 1000 + 1))
                 }
             }
             nachPauseStarten()
@@ -820,6 +821,9 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
 
     /** Position in diesem Moment (der 200-ms-Takt wäre fürs Einmessen zu grob). */
     fun positionJetzt(): Long = if (engine.hatSpuren) engine.positionMs else _position.value
+
+    /** Was man in diesem Moment hört, für die Mitspieler-Anzeige. Kurz nach dem Start auch unter 0. */
+    fun hoerbarJetzt(): Long = if (engine.hatSpuren && _zustand.value.spielt) engine.hoerbarMs else _position.value
 
     fun springen(deltaMs: Long) { if (engine.hatSpuren) { engine.seek(engine.positionMs + deltaMs); _position.value = engine.positionMs } }
 

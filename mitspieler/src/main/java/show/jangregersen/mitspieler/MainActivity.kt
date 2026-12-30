@@ -34,6 +34,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -127,16 +128,23 @@ internal fun T(
 private fun Anzeige(bild: Verbindung.Bild, tonarten: (Long) -> Unit, wlanOeffnen: () -> Unit) {
     // Eigene Uhr, damit die Zeit zwischen den Meldungen und bei Funkpausen weiterläuft.
     var jetzt by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    // Steht vorne alles still, reicht einmal pro Sekunde (Akku).
-    val still = bild.stand.lage != Lage.LAEUFT && bild.stand.lage != Lage.PAUSE
-    LaunchedEffect(still) { while (true) { jetzt = SystemClock.elapsedRealtime(); delay(if (still) 1000 else 200) } }
+    // Neu gezeichnet wird genau dann, wenn sich etwas ändert, sonst nicht (Akku).
+    LaunchedEffect(bild.stand, bild.empfangen) {
+        while (true) {
+            jetzt = SystemClock.elapsedRealtime()
+            delay(Ansicht.bisWechsel(bild.stand, jetzt + Ansicht.VORLAUF_MS - bild.empfangen))
+        }
+    }
 
     Box(Modifier.fillMaxSize().background(Grund).safeDrawingPadding()) {
         if (bild.empfangen == 0L && !bild.verbunden) {
             Willkommen(bild, wlanOeffnen)
             return@Box
         }
-        val a = Ansicht.von(bild.stand, maxOf(jetzt, bild.empfangen) - bild.empfangen)
+        // [jetzt] stößt nur an. Gerechnet wird mit der Zeit in diesem Moment, eine frische Meldung zeigt sonst kurz Altes.
+        val a = remember(jetzt, bild.stand, bild.empfangen) {
+            Ansicht.von(bild.stand, SystemClock.elapsedRealtime() + Ansicht.VORLAUF_MS - bild.empfangen)
+        }
         BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
             if (maxWidth > maxHeight) {
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -163,26 +171,25 @@ private fun Anzeige(bild: Verbindung.Bild, tonarten: (Long) -> Unit, wlanOeffnen
                 }
             }
         }
-        Signal(bild.stand, a)
+        Signal(bild.stand, a, bild.verbunden)
     }
 }
 
 /**
  * Der Moment, den man aus dem Augenwinkel sehen muss: Die letzten Sekunden der Pause stehen groß in Gelb da,
  * beim Start wird der ganze Bildschirm kurz grün. Danach zählt [Band] herunter, bis die Musik einsetzt.
+ * Läuft die Pause ab, wird er auf die Sekunde grün, ohne auf die Meldung vom Mudita zu warten.
  */
 @Composable
-private fun Signal(s: Stand, a: Ansicht) {
+private fun Signal(s: Stand, a: Ansicht, verbunden: Boolean) {
     val lied = s.lied ?: return
     val laeuft = a.lage == Lage.LAEUFT
-    var vorher by remember { mutableStateOf(laeuft to lied.id) }
-    var gruen by remember { mutableStateOf(false) }
-    LaunchedEffect(laeuft, lied.id) {
-        val eben = laeuft && vorher != (true to lied.id) && a.positionMs < Ansicht.FRISCH_MS
-        vorher = laeuft to lied.id
-        gruen = eben
-        if (eben) { delay(1800); gruen = false }
-    }
+    val vorher = remember { arrayOf(laeuft to lied.id) }
+    // Schon im selben Bild wie die Meldung, nicht erst im nächsten.
+    var frisch by remember(laeuft, lied.id) { mutableStateOf(laeuft && vorher[0] != (true to lied.id) && a.positionMs < Ansicht.FRISCH_MS) }
+    SideEffect { vorher[0] = laeuft to lied.id }
+    LaunchedEffect(laeuft, lied.id) { if (frisch) { delay(1800); frisch = false } }
+    val gruen = frisch || verbunden && a.startetJetzt
     val zahl = a.startInSek.takeIf { a.lage == Lage.PAUSE && it in 1..Ansicht.COUNTDOWN_SEK }
     if (!gruen && zahl == null) return
     BoxWithConstraints(Modifier.fillMaxSize().background(if (gruen) Gruen else Gelb).padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {

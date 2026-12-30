@@ -38,6 +38,8 @@ class Engine(private val context: Context) {
 
     val spielt: Boolean get() = pult?.spielt == true
     val positionMs: Long get() = pult?.let { p -> p.positionFrames * 1000 / p.rate }.also { fehlerPruefen() } ?: 0L
+    /** Wie [positionMs], aber so, wie man es gerade hört (für die Mitspieler-Anzeige). */
+    val hoerbarMs: Long get() = pult?.let { p -> p.hoerbarFrames * 1000 / p.rate } ?: 0L
     val dauerMs: Long get() = pult?.let { p -> if (p.frames > 0) p.frames * 1000 / p.rate else 0L } ?: 0L
     val istZuEnde: Boolean get() = pult?.zuEnde == true
     /** Wohin Android den geladenen Song leitet (null = nichts geladen). */

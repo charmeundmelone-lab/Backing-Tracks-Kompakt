@@ -5,6 +5,8 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -67,7 +69,12 @@ class Verbindung(app: Context) {
         val lied = _bild.value.liste.archiv.firstOrNull { it.id == songId } ?: return
         offene.eintragen(lied, tonart.trim().take(Wunsch.MAX_TONART))
         offenGeaendert()
+        // Gleich hinaus, nicht erst mit der nächsten Meldung. Klappt es nicht, geht es mit der nächsten mit.
+        val los = wunschRaus ?: return
+        thread(name = "Tonart", isDaemon = true) { runCatching(los) }
     }
+    /** Schickt den nächsten offenen Wunsch sofort. null = keine Verbindung oder ein älteres TrikTrak. */
+    @Volatile private var wunschRaus: (() -> Unit)? = null
 
     private fun offenGeaendert() {
         val alle = offene.alle()
@@ -84,7 +91,8 @@ class Verbindung(app: Context) {
             while (aktiv && Thread.currentThread() === faden) {
                 val gefunden = runCatching { suchen() }.onFailure { Log.w(TAG, "Suche: ${it.message}") }.getOrNull()
                 if (gefunden != null) runCatching { zuhoeren(gefunden) }.onFailure { Log.i(TAG, "Getrennt: ${it.message}") }
-                offen = null
+                offen = null; wunschRaus = null
+                funkWach(false)
                 _bild.update { it.copy(verbunden = false) }
                 try { Thread.sleep(if (gefunden != null) 300 else 1500) } catch (_: InterruptedException) { }
             }
@@ -165,6 +173,7 @@ class Verbindung(app: Context) {
             // Ohne Internet schickt Android sonst alles über den Mobilfunk statt ins WLAN.
             netz?.bindSocket(s)
             s.tcpNoDelay = true
+            runCatching { s.trafficClass = Funk.VORRANG }
             s.connect(InetSocketAddress(host, port), ms)
             s.soTimeout = 1500
             val t = StringBuilder()
@@ -182,28 +191,63 @@ class Verbindung(app: Context) {
             s.soTimeout = Funk.STILLE_MS
             val rein: BufferedReader = s.getInputStream().bufferedReader(Charsets.UTF_8)
             val raus = s.getOutputStream()
+            fun schreiben(t: String) = synchronized(raus) { raus.write((t + "\n").toByteArray()); raus.flush() }
+            fun wunsch() { offene.naechster()?.let { schreiben(it.zeile()) } }
+            /** TrikTrak ab Fassung 28 will Uhrzeiten und liest Tonarten jederzeit, nicht nur als Antwort. */
+            var genau = false
             while (aktiv) {
                 val zeile = rein.readLine() ?: return
                 val da = SystemClock.elapsedRealtime()
-                when (val m = MeldungJson.lesen(zeile)) {
+                val brief = MeldungJson.brief(zeile)
+                // Zuerst antworten: Je schneller, desto genauer der Uhrenabgleich.
+                if (brief != null && brief.uhr > 0) {
+                    schreiben(Quittung(brief.uhr, da, SystemClock.elapsedRealtime()).zeile())
+                    if (!genau) { genau = true; wunschRaus = ::wunsch }
+                }
+                when (val m = brief?.inhalt) {
                     is Liste -> {
                         _bild.update { it.copy(liste = m, verbunden = true, ohneWlan = false) }
                         if (m.sets.isNotEmpty() || m.archiv.isNotEmpty()) runCatching { listenDatei.writeText(zeile) }
                         if (offene.abgleichen(m.archiv)) offenGeaendert()
                     }
-                    is Stand -> _bild.update { it.copy(stand = m, empfangen = da, verbunden = true, ohneWlan = false) }
+                    is Stand -> {
+                        val ab = Uhr.anker(brief.am, da)
+                        _bild.update { it.copy(stand = m, empfangen = ab, verbunden = true, ohneWlan = false) }
+                        funkWach(m.lage in WARTET)
+                    }
                 }
-                val antwort = offene.naechster()?.zeile() ?: Funk.OK
-                raus.write((antwort + "\n").toByteArray()); raus.flush()
+                if (!genau) schreiben(offene.naechster()?.zeile() ?: Funk.OK)
+                else if (brief != null && brief.uhr == 0L) schreiben(Funk.OK)
+                if (genau && brief?.inhalt != null) wunsch()
             }
         }
     }
 
+    private val wlanWach = (app.getSystemService(Context.WIFI_SERVICE) as WifiManager)
+        .createWifiLock(if (Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF, "TrikTrak")
+        .apply { setReferenceCounted(false) }
+
+    /**
+     * Zwischen zwei Songs hält Android das WLAN wach, damit das Startsignal nicht erst mit dem nächsten
+     * Aufwachen ankommt. Läuft der Song, zählt die Anzeige selbst, dann darf der Funk dösen (Akku).
+     */
+    private fun funkWach(an: Boolean) { runCatching { if (an != wlanWach.isHeld) { if (an) wlanWach.acquire() else wlanWach.release() } } }
+
     private companion object {
+        /** Gleich kann vorne jemand auf Play tippen. */
+        val WARTET = setOf(Lage.BEREIT, Lage.PAUSE, Lage.SUCHT, Lage.ANGEHALTEN)
         const val TAG = "Verbindung"
         /** Namen, unter denen Android den eigenen Hotspot führt. */
         val HOTSPOT = Regex("^(ap|swlan|softap|wlan|wifi)", RegexOption.IGNORE_CASE)
     }
+}
+
+object Uhr {
+    /**
+     * Ab wann die Anzeige weiterzählt: ab dem Moment, in dem der Stand vorne galt ([am]), nicht ab der
+     * Ankunft [da]. Aus der Zukunft oder uralt kann er nicht sein, dann stimmt der Abgleich nicht.
+     */
+    fun anker(am: Long, da: Long): Long = if (am in (da - Funk.STILLE_MS)..da) am else da
 }
 
 /** Rechnen mit Adressen, ohne Android, damit es sich testen lässt. */

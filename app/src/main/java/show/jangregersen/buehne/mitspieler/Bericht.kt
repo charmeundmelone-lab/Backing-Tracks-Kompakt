@@ -75,7 +75,8 @@ object Bericht {
             danach = danach?.let { lied(it) },
             weiter = weiter,
             pauseSek = if (weiter) song.pauseDanach else 0,
-            positionMs = if (pause != null) 0 else positionMs.coerceAtLeast(0),
+            // Kurz nach dem Start unter 0: Der Song läuft schon, zu hören ist er erst in ein paar Hundertsteln.
+            positionMs = if (pause != null) 0 else if (z.spielt) positionMs else positionMs.coerceAtLeast(0),
             dauerMs = if (z.dauerMs > 0) z.dauerMs else song.dauerMs,
             restSek = pause?.restSek ?: 0,
             teile = teile(song),

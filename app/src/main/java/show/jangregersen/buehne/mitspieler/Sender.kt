@@ -17,8 +17,10 @@ import show.jangregersen.mitspieler.Funk
 import show.jangregersen.mitspieler.Lage
 import show.jangregersen.mitspieler.Liste
 import show.jangregersen.mitspieler.MeldungJson
+import show.jangregersen.mitspieler.Quittung
 import show.jangregersen.mitspieler.SongTeil
 import show.jangregersen.mitspieler.Stand
+import show.jangregersen.mitspieler.Uhrenabgleich
 import show.jangregersen.mitspieler.Wunsch
 import java.io.File
 import java.net.Inet4Address
@@ -40,6 +42,9 @@ import kotlin.math.abs
  *
  * Akku: Gesendet wird bei Änderungen, sonst nur alle [Funk.TAKT_MS] ein Lebenszeichen. Kein WifiLock:
  * TrikTrak schickt hinaus, das geht auch aus dem Stromsparen heraus sofort.
+ *
+ * Genaue Zeit (30.12.): Zu jedem Stand steht dabei, wann er galt, nach der Uhr der Anzeige ([Uhrenabgleich]).
+ * Ein eigener Faden liest die Antworten, damit eine Änderung nie auf die Antwort zur letzten Zeile wartet.
  */
 class Sender(private val ordner: File, private val buehne: Buehne, private val ablage: Ablage) {
     private class Bild(val liste: Liste, val stand: Stand, val gemessen: Long, val nr: Long)
@@ -81,37 +86,56 @@ class Sender(private val ordner: File, private val buehne: Buehne, private val a
         try {
             s.use {
                 s.tcpNoDelay = true
+                runCatching { s.trafficClass = Funk.VORRANG }
                 s.soTimeout = Funk.STILLE_MS
                 val raus = s.getOutputStream()
-                val rein = s.getInputStream()
                 fun zeile(t: String) { raus.write((t + "\n").toByteArray(Charsets.UTF_8)); raus.flush() }
-                /** Wartet auf „ok“ oder eine Tonart. Alles andere, zu viel oder zu spät: Verbindung zu. */
-                fun ok(): Boolean {
-                    val t = StringBuilder()
-                    while (t.length <= Wunsch.MAX_ZEILE) {
-                        val c = rein.read()
-                        if (c < 0) return false
-                        if (c == '\n'.code) {
-                            if (t.toString().trim() == Funk.OK) return true
-                            eintragen(Wunsch.lesen(t.toString()) ?: return false)
-                            return true
-                        }
-                        t.append(c.toChar())
-                    }
-                    return false
-                }
+                val uhren = Uhrenabgleich()
+                var gefragt = 0
+                val beantwortet = AtomicInteger()
                 zeile(Funk.GRUSS)
+                thread(name = "Mitspieler-Antwort", isDaemon = true) {
+                    runCatching { antworten(s, uhren, beantwortet) }.onFailure { Log.i(TAG, "Keine Antwort: ${it.message}") }
+                    runCatching { s.close() }
+                    // Damit auch der schreibende Faden gleich merkt, dass Schluss ist.
+                    schloss.withLock { neu.signalAll() }
+                }
                 var liste: Liste? = null
                 var nr = -1L
-                while (true) {
-                    val b = warten(nr) ?: continue
+                /**
+                 * So viele kurze Zeilen zum Uhrenabgleich gehen höchstens noch hinaus, -1 = keine Runde. Immer erst die
+                 * Antwort abwarten: Dicht hintereinander stauen sie sich alle hinter der ersten langsamen.
+                 */
+                var proben = PROBEN
+                var letzteRunde = SystemClock.elapsedRealtime()
+                while (!s.isClosed) {
+                    val b = warten(nr, if (proben >= 0) PROBE_MS else Funk.TAKT_MS) { s.isClosed || proben >= 0 && beantwortet.get() >= gefragt } ?: continue
+                    val neues = b.nr != nr
+                    val erste = nr < 0
                     nr = b.nr
-                    if (b.liste != liste) { liste = b.liste; zeile(MeldungJson.liste(b.liste)); if (!ok()) return }
-                    // Seit dem Ablesen läuft der Song weiter: Stelle auf jetzt nachführen.
-                    val alter = SystemClock.elapsedRealtime() - b.gemessen
-                    val st = if (b.stand.lage == Lage.LAEUFT) b.stand.copy(positionMs = b.stand.positionMs + alter) else b.stand
-                    zeile(MeldungJson.stand(st))
-                    if (!ok()) return
+                    // Eine ältere Anzeige sagt nur „ok“, dann bringt Fragen nichts.
+                    val stumm = gefragt >= 3 && beantwortet.get() == 0
+                    if (!neues && proben > 0 && !stumm && uhren.fehler(SystemClock.elapsedRealtime()) > FEIN_MS) {
+                        proben--; gefragt++
+                        zeile(MeldungJson.uhr(SystemClock.elapsedRealtime()))
+                        continue
+                    }
+                    gefragt++
+                    // Was gerade passiert geht vor. Nur beim Verbinden kommt die Setliste zuerst.
+                    if (!erste) stand(b, uhren, ::zeile)
+                    if (b.liste != liste) {
+                        liste = b.liste
+                        // Eine Tonart vom zweiten Handy gilt dort als angekommen, sobald sie in der Liste steht: erst gespeichert, dann gesendet.
+                        synchronized(vonAnzeige) { }
+                        zeile(MeldungJson.liste(b.liste))
+                    }
+                    if (erste) stand(b, uhren, ::zeile)
+                    // Sind die Uhren noch oder wieder ungenau, die nächste Runde, aber nicht pausenlos (Akku).
+                    val jetzt = SystemClock.elapsedRealtime()
+                    if (!neues) proben = -1
+                    val fehler = uhren.fehler(jetzt)
+                    val abstand = if (fehler > GROB_MS) RUNDE_BALD_MS else RUNDE_MS
+                    if (proben < 0 && uhren.versatz() != null && fehler > GENAU_MS && jetzt - letzteRunde > abstand) { proben = PROBEN; letzteRunde = jetzt }
                 }
             }
         } catch (e: Throwable) {
@@ -121,9 +145,42 @@ class Sender(private val ordner: File, private val buehne: Buehne, private val a
         }
     }
 
-    /** Das nächste Bild nach [nr], spätestens nach einem Takt das aktuelle noch einmal. */
-    private fun warten(nr: Long): Bild? = schloss.withLock {
-        if ((bild?.nr ?: -1L) <= nr || bild == null) neu.await(Funk.TAKT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+    private fun stand(b: Bild, uhren: Uhrenabgleich, zeile: (String) -> Unit) {
+        val jetzt = SystemClock.elapsedRealtime()
+        // Seit dem Ablesen läuft der Song weiter: Stelle auf jetzt nachführen. Die Pause zählt ab dem Ablesen.
+        val laeuft = b.stand.lage == Lage.LAEUFT
+        val st = if (laeuft) b.stand.copy(positionMs = b.stand.positionMs + jetzt - b.gemessen) else b.stand
+        val galt = if (b.stand.lage == Lage.PAUSE) b.gemessen else jetzt
+        zeile(MeldungJson.stand(st, jetzt, uhren.versatz()?.let { galt + it }))
+    }
+
+    /** Liest „ok“, Uhrzeiten und Tonarten, bis die Verbindung endet. Alles andere, zu viel oder zu lange still: Verbindung zu. */
+    private fun antworten(s: Socket, uhren: Uhrenabgleich, beantwortet: AtomicInteger) {
+        val rein = s.getInputStream().buffered(1024)
+        val t = StringBuilder()
+        while (t.length <= Wunsch.MAX_ZEILE) {
+            val c = rein.read()
+            if (c < 0) return
+            if (c != '\n'.code) { t.append(c.toChar()); continue }
+            val da = SystemClock.elapsedRealtime()
+            val zeile = t.toString().trim()
+            t.clear()
+            if (zeile == Funk.OK) continue
+            val q = Quittung.lesen(zeile)
+            if (q == null) { eintragen(Wunsch.lesen(zeile) ?: return); continue }
+            uhren.probe(q.raus, q.da, q.zurueck, da)
+            schloss.withLock { beantwortet.incrementAndGet(); neu.signalAll() }
+        }
+    }
+
+    /** Das nächste Bild nach [nr], spätestens nach [ms] oder wenn [genug] das aktuelle noch einmal. */
+    private fun warten(nr: Long, ms: Long, genug: () -> Boolean): Bild? = schloss.withLock {
+        var rest = ms * 1_000_000
+        while (rest > 0) {
+            val b = bild
+            if (b != null && (b.nr > nr || genug())) break
+            rest = neu.awaitNanos(rest)
+        }
         bild
     }
 
@@ -147,15 +204,35 @@ class Sender(private val ordner: File, private val buehne: Buehne, private val a
     private fun an() {
         if (gaeste.get() == 0 || beobachter != null) return
         beobachter = haupt.launch {
-            launch { combine(buehne.zustand, ablage.stand) { z, b -> z to b }.collect { (z, b) -> ablesen(z, b) } }
-            // Springt vorne jemand im Song, ändert sich nur die Stelle. Das hier ist nur ein Vergleich, kein Funk.
-            while (true) {
-                delay(1000)
-                val b = bild ?: continue
-                val soll = b.stand.positionMs + if (b.stand.lage == Lage.LAEUFT) SystemClock.elapsedRealtime() - b.gemessen else 0
-                if (b.stand.lied != null && b.stand.restSek == 0 && abs(buehne.position.value - soll) > 500) ablesen(buehne.zustand.value, ablage.jetzt)
+            launch {
+                var lief: Pair<Long?, Int>? = null
+                var anfang: Job? = null
+                combine(buehne.zustand, ablage.stand) { z, b -> z to b }.collect { (z, b) ->
+                    ablesen(z, b)
+                    val laeuft = if (z.spielt) z.songId to z.startNr else null
+                    if (laeuft != lief) {
+                        lief = laeuft
+                        anfang?.cancel()
+                        // Wie lange der Ton nach Play bis zum Lautsprecher braucht, steht erst kurz danach fest.
+                        if (laeuft != null) anfang = launch { for (ms in NACHMESSEN) { delay(ms); nachmessen(sofort = true) } }
+                    }
+                }
             }
+            // Springt vorne jemand im Song, ändert sich nur die Stelle. Das hier ist nur ein Vergleich, kein Funk.
+            while (true) { delay(1000); nachmessen(sofort = false) }
         }
+    }
+
+    private var daneben = 0
+    /** Meldet die Stelle neu, wenn die Anzeige danebenliegt. Kleine Abweichungen erst beim zweiten Mal, die Messung schwankt. */
+    private fun nachmessen(sofort: Boolean) {
+        val b = bild ?: return
+        if (b.stand.lied == null || b.stand.restSek != 0) return
+        val ist = buehne.hoerbarJetzt()
+        val soll = b.stand.positionMs + if (b.stand.lage == Lage.LAEUFT) SystemClock.elapsedRealtime() - b.gemessen else 0
+        val ab = abs(ist - soll)
+        daneben = if (ab > DANEBEN_MS) daneben + 1 else 0
+        if (ab > SPRUNG_MS || daneben > 0 && (sofort || daneben >= 2)) { daneben = 0; ablesen(buehne.zustand.value, ablage.jetzt) }
     }
 
     private fun aus() {
@@ -185,10 +262,15 @@ class Sender(private val ordner: File, private val buehne: Buehne, private val a
     private var zaehler = 0L
     private fun ablesen(z: Buehne.Zustand, b: Bestand) {
         runCatching {
-            val stand = Bericht.stand(b, z, buehne.position.value, ::teile) { Bericht.gemessen(it, gemessen())?.bandMs ?: 0 }
+            // Stelle und Uhr direkt hintereinander, alles Langsame danach.
+            val stelle = buehne.hoerbarJetzt()
+            val jetzt = SystemClock.elapsedRealtime()
+            val stand = Bericht.stand(b, z, stelle, ::teile) { Bericht.gemessen(it, gemessen())?.bandMs ?: 0 }
             val liste = liste(b, z.setId)
+            // Ändert sich mitten in einer Pausen-Sekunde etwas anderes, hat diese Sekunde trotzdem schon früher angefangen.
+            val um = bild?.takeIf { stand.lage == Lage.PAUSE && it.stand.lage == Lage.PAUSE && it.stand.restSek == stand.restSek && it.stand.lied?.id == stand.lied?.id }?.gemessen ?: jetzt
             schloss.withLock {
-                bild = Bild(liste, stand, SystemClock.elapsedRealtime(), ++zaehler)
+                bild = Bild(liste, stand, um, ++zaehler)
                 neu.signalAll()
             }
         }.onFailure { Log.w(TAG, "Ablesen: ${it.message}") }
@@ -197,5 +279,20 @@ class Sender(private val ordner: File, private val buehne: Buehne, private val a
     private companion object {
         const val TAG = "Mitspieler"
         const val MAX_GAESTE = 4
+        /** Uhrenabgleich: kurze Zeilen hin und her, bis höchstens [FEIN_MS] unklar sind. */
+        const val PROBEN = 20
+        const val FEIN_MS = 4.0
+        /** So lange auf eine Antwort warten, dann trotzdem die nächste. */
+        const val PROBE_MS = 300L
+        /** Ab hier eine neue Runde, spätestens alle halbe Minute, ab [GROB_MS] schon nach 4 Sekunden. */
+        const val GENAU_MS = 12.0
+        const val GROB_MS = 20.0
+        const val RUNDE_MS = 30_000L
+        const val RUNDE_BALD_MS = 4_000L
+        /** Abstände der Nachmessungen nach dem Start. */
+        val NACHMESSEN = longArrayOf(120, 180, 400)
+        /** Ab hier sieht man es: Die Stelle wird neu gemeldet. */
+        const val DANEBEN_MS = 25L
+        const val SPRUNG_MS = 200L
     }
 }

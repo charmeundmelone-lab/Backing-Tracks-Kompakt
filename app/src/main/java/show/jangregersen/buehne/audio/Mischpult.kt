@@ -3,6 +3,7 @@ package show.jangregersen.buehne.audio
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioTimestamp
 import android.media.AudioTrack
 import android.os.PowerManager
 import android.os.Process
@@ -106,6 +107,26 @@ class Mischpult(context: Context, private val quellen: List<Quelle>, val pegel: 
             if (sprungZiel >= 0) return sprungZiel
             val kopf = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
             basis + (kopf - kopfBasis).coerceIn(0L, geschrieben)
+        }
+
+    private val stempel = AudioTimestamp()
+
+    /**
+     * Was in diesem Moment wirklich zu hören ist: [positionFrames] ohne das, was noch auf dem Weg zum
+     * Lautsprecher ist. Kurz nach dem Start auch unter 0. Nur für die Mitspieler-Anzeige, ändert nichts am Ton.
+     */
+    val hoerbarFrames: Long
+        get() = synchronized(lock) {
+            val pos = positionFrames
+            if (!spielt || sprungZiel >= 0) return pos
+            if (runCatching { track.getTimestamp(stempel) }.getOrDefault(false)) {
+                val kopf = track.playbackHeadPosition.toLong() and 0xFFFFFFFFL
+                val gehoert = (stempel.framePosition and 0xFFFFFFFFL) + (System.nanoTime() - stempel.nanoTime) * rate / 1_000_000_000L
+                // Gleich nach Start oder Sprung meldet Android manchmal Unsinn, dann gilt der letzte gute Wert.
+                val unterwegs = (kopf - gehoert) * 1000 / rate
+                if (unterwegs in 0L..MAX_UNTERWEGS_MS) unterwegsMs = unterwegs
+            }
+            pos - unterwegsMs * rate / 1000
         }
 
     fun freigeben() {
@@ -216,6 +237,11 @@ class Mischpult(context: Context, private val quellen: List<Quelle>, val pegel: 
 
     companion object {
         private const val TAG = "Mischpult"
+
+        /** Weg vom Mischpult zum Lautsprecher in ms, zuletzt gemessen. Gilt für alle Songs, es ist derselbe Ausgang. */
+        @Volatile private var unterwegsMs = 0L
+        /** Mehr ist kein Tonpuffer, sondern ein Messfehler. */
+        private const val MAX_UNTERWEGS_MS = 500L
 
         /**
          * Ausgangspegel der ganzen App in dB. Jan fand den Kompakt am Gig lauter als sein altes

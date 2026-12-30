@@ -39,6 +39,8 @@ data class Ansicht(
     val teilAnteil: Float,
     /** Sekunden, bis die Band vom Track einsetzt. 0 = spielt schon oder unbekannt. */
     val bandInSek: Int = 0,
+    /** Die Pause ist in diesem Moment abgelaufen, der Song startet. Die Meldung dazu ist noch unterwegs. */
+    val startetJetzt: Boolean = false,
 ) {
     /** Der nächste Teil steht vor der Tür: Zeile hervorheben. */
     val teilNah: Boolean get() = teilGleich != null && lage == Lage.LAEUFT && teilInSek <= NAH_SEK
@@ -52,12 +54,39 @@ data class Ansicht(
         const val FRISCH_MS = 4_000L
         /** Die letzten Sekunden der Pause stehen groß über allem. */
         const val COUNTDOWN_SEK = 3
+        /** So lange nach Ablauf der Pause wird auf die Bestätigung gewartet, danach zeigt die Anzeige wieder, was sie weiß. */
+        const val START_WARTEN_MS = 600L
 
-        /** [seitMs] = Zeit, seit [s] angekommen ist. */
+        /** So lange dauert es vom Ausrechnen, bis das Bild leuchtet: am Nothing Phone 14 ms Zeichnen (gemessen) und das nächste Bild abwarten. */
+        const val VORLAUF_MS = 25L
+        /** So oft rücken die Balken beim Spielen weiter. */
+        private const val BALKEN_MS = 250L
+
+        /**
+         * Millisekunden, bis sich die nächste Zahl ändert oder der nächste Teil beginnt. Genau dann wird neu
+         * gezeichnet, statt mehrmals pro Sekunde auf gut Glück nachzusehen.
+         */
+        fun bisWechsel(s: Stand, seitMs: Long): Long {
+            val seit = seitMs.coerceAtLeast(0)
+            return when (s.lage) {
+                Lage.PAUSE -> 1000 - seit % 1000
+                Lage.LAEUFT -> {
+                    val pos = s.positionMs + seit
+                    // Die Restzeit springt gleich nach der vollen Sekunde, „Band in“ und „dann …“ genau auf ihr.
+                    val rest = if (s.dauerMs > pos) (s.dauerMs - pos) % 1000 + 1 else BALKEN_MS
+                    val ziele = listOf(s.bandMs, s.teile.firstOrNull { it.startMs > pos }?.startMs ?: 0L)
+                    ziele.filter { it > pos }.map { (it - pos - 1) % 1000 + 1 }.plus(rest).min().coerceAtMost(BALKEN_MS)
+                }
+                else -> 1000L
+            }.coerceIn(1L, 1000L)
+        }
+
+        /** [seitMs] = Zeit, seit [s] galt. */
         fun von(s: Stand, seitMs: Long): Ansicht {
             val seit = seitMs.coerceAtLeast(0)
             val pos = when (s.lage) {
-                Lage.LAEUFT -> (s.positionMs + seit).let { if (s.dauerMs > 0) it.coerceAtMost(s.dauerMs) else it }
+                // Unter 0 ist der Ton noch auf dem Weg zum Lautsprecher.
+                Lage.LAEUFT -> (s.positionMs + seit).coerceAtLeast(0).let { if (s.dauerMs > 0) it.coerceAtMost(s.dauerMs) else it }
                 else -> s.positionMs
             }
             val rest = if (s.lage == Lage.PAUSE) (s.restSek - (seit / 1000).toInt()).coerceAtLeast(0) else s.restSek
@@ -77,6 +106,7 @@ data class Ansicht(
                 teilInSek = if (gleich != null) ((gleich.startMs - pos + 999) / 1000).toInt() else 0,
                 teilAnteil = if (ende > anfang) ((pos - anfang).toFloat() / (ende - anfang)).coerceIn(0f, 1f) else 0f,
                 bandInSek = if (vorBand) ((s.bandMs - pos + 999) / 1000).toInt() else 0,
+                startetJetzt = s.lage == Lage.PAUSE && s.restSek > 0 && seit - s.restSek * 1000L in 0 until START_WARTEN_MS,
             )
         }
 

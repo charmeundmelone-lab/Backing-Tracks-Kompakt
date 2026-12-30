@@ -11,7 +11,12 @@ import org.json.JSONObject
  * schickt zuerst [Funk.GRUSS], danach je eine Zeile JSON: „liste“ (Setliste, nur bei Änderung) und
  * „stand“ (was gerade passiert, bei jeder Änderung, sonst alle paar Sekunden als Lebenszeichen). Nach jeder Zeile
  * antwortet die Anzeige [Funk.OK]. Einziger Wunsch, den sie äußern kann: die Tonart eines Songs
- * eintragen ([Wunsch], statt „ok“). Auf die Wiedergabe hat sie keinen Einfluss.
+ * eintragen ([Wunsch], jederzeit als eigene Zeile). Auf die Wiedergabe hat sie keinen Einfluss.
+ *
+ * Genaue Zeit (30.12.): Trägt eine Zeile die Uhrzeit des Mudita („uhr“), antwortet die Anzeige mit einer
+ * [Quittung]. Daraus rechnet TrikTrak den Versatz der Uhren aus ([Uhrenabgleich]) und schickt zum Stand
+ * dazu, wann er galt („am“, nach der Uhr der Anzeige). Eine Zeile „uhr“ ist nur dafür da. Fehlen die
+ * Felder, gilt wie früher der Moment der Ankunft.
  */
 object Funk {
     const val PORT = 47820
@@ -24,6 +29,24 @@ object Funk {
     const val TAKT_MS = 3000L
     /** So lange darf es still sein, bevor eine Seite die Verbindung aufgibt. */
     const val STILLE_MS = 8000
+    /** Vorfahrt im WLAN, wie bei einem Telefongespräch („Expedited Forwarding“). */
+    const val VORRANG = 0xB8
+}
+
+/**
+ * Antwort der Anzeige mit Uhrzeiten: [raus] kommt unverändert aus der Zeile zurück (Uhr des Mudita), [da] und
+ * [zurueck] sind ihre eigene Uhr bei Ankunft und Antwort.
+ */
+data class Quittung(val raus: Long, val da: Long, val zurueck: Long) {
+    fun zeile(): String = "${Funk.OK} $raus $da $zurueck"
+
+    companion object {
+        fun lesen(t: String): Quittung? {
+            val w = t.trim().split(" ")
+            if (w.size != 4 || w[0] != Funk.OK) return null
+            return Quittung(w[1].toLongOrNull() ?: return null, w[2].toLongOrNull() ?: return null, w[3].toLongOrNull() ?: return null)
+        }
+    }
 }
 
 data class Lied(
@@ -127,8 +150,14 @@ object MeldungJson {
         put("archiv", JSONArray().apply { l.archiv.forEach { put(lied(it)) } })
     }.toString()
 
-    fun stand(s: Stand): String = JSONObject().apply {
+    /** Nur zum Abgleichen der Uhren, möglichst kurz. */
+    fun uhr(jetzt: Long): String = "{\"art\":\"uhr\",\"uhr\":$jetzt}"
+
+    /** [uhr] = Uhr des Mudita beim Absenden, [am] = wann [s] galt, nach der Uhr der Anzeige (null = unbekannt). */
+    fun stand(s: Stand, uhr: Long = 0, am: Long? = null): String = JSONObject().apply {
         put("art", "stand")
+        if (uhr > 0) put("uhr", uhr)
+        am?.let { put("am", it) }
         put("lage", s.lage.name)
         s.setId?.let { put("set", it) }
         s.lied?.let { put("lied", lied(it)) }
@@ -145,8 +174,17 @@ object MeldungJson {
     }.toString()
 
     /** [Liste], [Stand] oder null (unbekannt, z. B. von einer neueren Fassung). */
-    fun lesen(zeile: String): Any? {
+    fun lesen(zeile: String): Any? = brief(zeile)?.inhalt
+
+    /** Eine Zeile mit ihren Uhrzeiten. [uhr] und [am] sind 0, wenn sie fehlen. */
+    class Brief(val inhalt: Any?, val uhr: Long, val am: Long)
+
+    fun brief(zeile: String): Brief? {
         val o = runCatching { JSONObject(zeile) }.getOrNull() ?: return null
+        return Brief(inhalt(o), o.optLong("uhr"), o.optLong("am"))
+    }
+
+    private fun inhalt(o: JSONObject): Any? {
         return when (o.optString("art")) {
             "liste" -> Liste(o.optString("gig"), objekte(o.optJSONArray("sets")).map { s ->
                 SetInfo(s.optLong("id"), s.optString("name"), objekte(s.optJSONArray("lieder")).map(::liedAus))
