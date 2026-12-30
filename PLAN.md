@@ -1170,7 +1170,13 @@ nicht über das Pult.
   Mitspieler 1 auf dem Nothing Phone. Daten vorher/nachher gleich, „Bitte nicht stören“ aus. Im Heim-WLAN bekommt das
   Nothing Phone Gruß, Liste (65 Songs) und Stand vom Mudita (per `nc`, die App selbst war dabei nicht offen).
   Rückweg `.geraet/fassung26-2026-12-26.apk`.
-- [ ] T5b Echter Test mit Jan: App öffnen, Suche, Hotspot, Reichweite, Störgeräusche an der Anlage, Akku.
+- [x] T5b Test auf den echten Geräten im Heim-WLAN (30.12. ~09:30, Jan: „Teste du“; Testmodus mit Kopie, danach aufgeräumt,
+  Daten gleich): finden sich in ~3 s, Restzeit auf beiden sekundengleich, Startsignal, Band-Countdown, Songende → Pause →
+  3-2-1 → nächster Song, Stopp, Tonart während des Songs eingetragen und am Mudita gespeichert, WLAN aus/an: zählt weiter,
+  nach ~4 s wieder verbunden.
+- [ ] T5c Offen: Hotspot, Reichweite, Störgeräusche an der Anlage, Akku über einen Abend.
+- [ ] T13 Mitteilungen auf dem Nothing Phone klappen über den Songtitel der Anzeige (30.12. gesehen). Vorschlag: „Bitte nicht
+  stören“, solange die Mitspieler-App vorne ist, wie bei TrikTrak. Braucht Jans Wahl und einmal seine Erlaubnis am Handy.
 - [x] T6 Tonarten auf dem zweiten Handy eintragen (`mitspieler/…/TonartenSeite.kt`, `Tonarten.kt`): Liste, 24 Tasten,
   springt zum nächsten Song ohne Tonart, geht auch ohne Verbindung und gleicht sich später ab. Hat Jan am Mudita selbst
   etwas geändert, gilt seins. Die 36 fehlenden trägt Jan mit dem Pianisten von Hand ein (seine Wahl, nichts vorschlagen).
