@@ -1212,3 +1212,21 @@ nicht über das Pult.
   hintereinander, 2 ohne Verbindung, Eingriffe am Mudita (Song antippen, wischen, Spontan-Song, Start, Stopp).
 - Bekannt: Liegt TrikTrak im Hintergrund und nichts läuft, meldet die Anzeige „Keine Verbindung“ (vermutlich friert
   Android die App ein). Sobald TrikTrak vorne ist, kommt sie wieder.
+
+## Arbeitsliste U: Fußschalter M-Vave Chocolate Plus (30.12., Jans Auftrag, kabellos)
+
+- [x] U1 Menü „Fußschalter“ in TrikTrak: jeder Taster (A–D) frei belegbar (`fuss/Fussschalter.kt`, `ui/SeiteFuss.kt`).
+- [x] U2 Chocolate umgestellt: MIDI über Funk kommt am Mudita nie an (auch nicht in einem eigenen Horch-Programm). Darum
+  im Hersteller-Programm „Midi Suite“ (USB, Laptop) auf „Custom Keyboard“, Seite 1, A=F1, B=F2, C=F3, D=F4. Rückweg:
+  Midi Suite → „Program Switch A“. F-Tasten statt Pfeile, weil Android einen Pfeildruck nach einer Berührung verschluckt.
+- [x] U3 Fassung 30: Tritte kommen als Tasten an, nur vom Gerät „FootCtrl…“, nur wenn TrikTrak vorn ist. 3–9 ms.
+- [x] U4 Funk gemessen. Der Chocolate funkt schwach: aufeinander −60, bei 1 m −79 bis −86, bei 1,2 m bis −93 dBm. Bis −86
+  kamen 1.485 von 1.485 Antworten an (längste 83 ms), WLAN am Mudita stört nicht. Ab etwa −92 reißt es ab. Drehen bringt
+  nichts Verlässliches, Langstrecken-Funk (Coded PHY) lehnt der Chocolate ab (status 6).
+- [x] U5 Fassung 31: Nach einem Abriss verbindet TrikTrak 60 s lang direkt und immer wieder statt zu suchen. Vorher sperrte
+  Android die Suche („scanning too frequently“, 16 s ohne Versuch). Fest bleiben: 5 s, bis der Abriss auffällt (Vorgabe des
+  Chocolate), und rund 6 s, bis Android die Taster wieder annimmt.
+- [ ] U6 Am Gig-Platz prüfen: Mudita am Mikroständer, Chocolate am Boden, ganzer Song mit Gitarre.
+- Merken: B und C zusammen 3 s halten schaltet laut Anleitung den Funk am Chocolate aus und ein.
+- Wird der Funk auf der Bühne doch zu schwach: Pedal mit mehr Reichweite (AirTurn QUAD 500, 4 Taster, laut Händlern 60 m).
+  Dann `FussFunk.istFussschalter` um den Namen erweitern und die Tasten im Pedal auf F1–F4 legen.

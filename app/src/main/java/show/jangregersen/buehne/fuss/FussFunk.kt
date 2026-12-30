@@ -23,6 +23,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
+import android.os.SystemClock
 import android.util.Log
 import android.view.InputDevice
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +63,8 @@ class FussFunk(private val app: Context, ordner: File, private val paket: (ByteA
     private var gatt: BluetoothGatt? = null
     /** Die eigene Verbindung [gatt] steht. */
     private var funk = false
+    /** Bis dahin (elapsedRealtime) verbindet TrikTrak direkt und immer wieder, siehe [eilig]. */
+    private var eiligBis = 0L
     private var suche: ScanCallback? = null
     private var empfaengerDa = false
 
@@ -76,13 +79,23 @@ class FussFunk(private val app: Context, ordner: File, private val paket: (ByteA
     fun wollen(an: Boolean) {
         if (an == gewollt && (an == (_stand.value != Stand.AUS))) return
         gewollt = an
-        if (an) starten() else beenden()
+        if (an) { eilig(); starten() } else beenden()
     }
 
-    /** Die Seite „Fußschalter“ ist offen: gleich noch einmal suchen, falls er gerade erst eingeschaltet wurde. */
+    /** Die Seite „Fußschalter“ ist offen: gleich noch einmal versuchen, falls er gerade erst eingeschaltet wurde. */
     fun nochmal() {
-        if (gewollt && _stand.value == Stand.SUCHT) suchen()
+        if (!gewollt || _stand.value != Stand.SUCHT || funk) return
+        val warEilig = eiligBis > SystemClock.elapsedRealtime()
+        eilig()
+        if (gatt == null) { if (!bekannt) suchen(); return }
+        if (warEilig) return
+        gatt?.let { runCatching { it.close() } }
+        gatt = null
+        starten()
     }
+
+    /** Die nächste Minute mit voller Kraft verbinden statt stromsparend. */
+    private fun eilig() { eiligBis = SystemClock.elapsedRealtime() + EILIG_MS }
 
     private fun starten() {
         if (!gewollt || !darf()) return
@@ -99,11 +112,11 @@ class FussFunk(private val app: Context, ordner: File, private val paket: (ByteA
         // Ist die Kopplung gelöscht, wie beim ersten Mal suchen.
         val d = adresse?.let { adapter!!.getRemoteDevice(it) }?.takeIf { it.bondState == BluetoothDevice.BOND_BONDED }
             ?: adapter!!.bondedDevices.firstOrNull { istFussschalter(it.name, false) }
-        if (d != null) {
-            runCatching { merkDatei.writeText(d.address) }
-            verbinden(d, warten = true)
-        } else merkDatei.delete()
-        suchen()
+        if (d == null) { merkDatei.delete(); suchen(); return }
+        // Gekoppelt: nicht suchen. Android sperrt nach fünf Suchen in 30 s still („scanning too frequently“),
+        // nach einem Abriss am 30.12. stand TrikTrak dadurch 16 s ohne Versuch da.
+        runCatching { merkDatei.writeText(d.address) }
+        verbinden(d, warten = SystemClock.elapsedRealtime() >= eiligBis)
     }
 
     private fun beenden() {
@@ -159,7 +172,7 @@ class FussFunk(private val app: Context, ordner: File, private val paket: (ByteA
                     _signal.value = null
                     _stand.value = Stand.AUS
                 }
-                BluetoothAdapter.STATE_ON -> h.postDelayed({ starten() }, 500)
+                BluetoothAdapter.STATE_ON -> h.postDelayed({ eilig(); starten() }, 500)
             }
         }
     }
@@ -170,7 +183,7 @@ class FussFunk(private val app: Context, ordner: File, private val paket: (ByteA
         val neu = i.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, -1)
         Log.i(TAG, "Koppeln: $neu")
         when (neu) {
-            BluetoothDevice.BOND_BONDED -> h.postDelayed({ starten() }, 500)
+            BluetoothDevice.BOND_BONDED -> h.postDelayed({ eilig(); starten() }, 500)
             BluetoothDevice.BOND_NONE -> if (gatt?.device?.address == d.address) {
                 gatt?.let { runCatching { it.disconnect(); it.close() } }
                 gatt = null
@@ -200,8 +213,7 @@ class FussFunk(private val app: Context, ordner: File, private val paket: (ByteA
     // ── Suchen ───────────────────────────────────────────────────────────────
 
     /**
-     * Ist der Fußschalter schon bekannt, hilft die Suche nur beim schnellen Verbinden und endet nach
-     * [SUCHE_MS]; danach wartet Android stromsparend auf ihn. Sonst alle [PAUSE_MS] noch einmal.
+     * Nur solange kein Fußschalter gekoppelt ist: [SUCHE_MS] lang suchen, alle [PAUSE_MS] noch einmal.
      */
     private fun suchen() {
         if (!gewollt || suche != null || _stand.value == Stand.VERBUNDEN) return
@@ -260,11 +272,13 @@ class FussFunk(private val app: Context, ordner: File, private val paket: (ByteA
             _signal.value = null
             runCatching { g.close() }
             gatt = null
+            if (funk) eilig()
             funk = false
             if (!gewollt) return
             stellen()
-            // Kurz Luft lassen, dann wieder warten, bis er auftaucht.
-            h.postDelayed({ if (gatt == null) starten() }, NEUVERSUCH_MS)
+            // Kurz Luft lassen, dann der nächste Versuch.
+            val luft = if (SystemClock.elapsedRealtime() < eiligBis) EILIG_PAUSE_MS else NEUVERSUCH_MS
+            h.postDelayed({ if (gatt == null) starten() }, luft)
         }
 
         override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) {
@@ -305,6 +319,8 @@ class FussFunk(private val app: Context, ordner: File, private val paket: (ByteA
         private const val SUCHE_MS = 20_000L
         private const val PAUSE_MS = 25_000L
         private const val NEUVERSUCH_MS = 1_000L
+        private const val EILIG_MS = 60_000L
+        private const val EILIG_PAUSE_MS = 300L
         private const val TASTATUR_MS = 5_000L
         private const val SIGNAL_MS = 5_000L
         const val SCHWACH = -82
