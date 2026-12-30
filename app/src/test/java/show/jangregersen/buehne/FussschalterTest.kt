@@ -10,6 +10,7 @@ import show.jangregersen.buehne.fuss.Meldung
 import show.jangregersen.buehne.fuss.MidiLeser
 import show.jangregersen.buehne.fuss.Taste
 import show.jangregersen.buehne.fuss.Tastenwahl
+import show.jangregersen.buehne.fuss.tasteVonCode
 
 class FussschalterTest {
     private fun paket(vararg b: Int) = ByteArray(b.size) { b[it].toByte() }
@@ -58,6 +59,20 @@ class FussschalterTest {
         assertEquals(Taste.A, w.taste(Meldung(Tastenwahl.NOTE_AN, 0, 60, 100), 0))
         assertNull(w.taste(Meldung(Tastenwahl.NOTE_AN, 0, 60, 0), 900))
         assertNull(w.taste(Meldung(0x80, 0, 60, 0), 900))
+    }
+
+    @Test fun tastenF1BisF4() {
+        assertEquals(Taste.entries, listOf(131, 132, 133, 134).map { tasteVonCode(it) })
+        // F5, Pfeil hoch, Lautstärke leiser: nicht vom Fußschalter.
+        for (code in listOf(135, 19, 25)) assertNull(tasteVonCode(code))
+    }
+
+    @Test fun tasteUndMidiZusammenZaehlenEinmal() {
+        val w = Tastenwahl()
+        assertTrue(w.frei(Taste.A, 1_000))
+        assertNull(w.taste(Meldung(Tastenwahl.PC, 0, 0), 1_010))
+        assertTrue(w.frei(Taste.B, 1_020))
+        assertTrue(w.frei(Taste.A, 1_250))
     }
 
     @Test fun nurDerChocolateWirdGenommen() {

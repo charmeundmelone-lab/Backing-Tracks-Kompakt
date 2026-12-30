@@ -1,5 +1,7 @@
 package show.jangregersen.buehne.ui
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -42,17 +45,22 @@ private const val TRITT_ZEIGEN_MS = 2500L
 fun FussSeite(navi: Navi) {
     val belegung by App.belegung.stand.collectAsState()
     val stand by App.fuss.stand.collectAsState()
+    val signal by App.fuss.signal.collectAsState()
+    val ctx = LocalContext.current
     var tritt by remember { mutableStateOf<Taste?>(null) }
     var nr by remember { mutableStateOf(0) }
     Fusstasten { t -> tritt = t; nr++ }
+    LaunchedEffect(Unit) { App.fuss.nochmal() }
     LaunchedEffect(nr) { if (nr > 0) { delay(TRITT_ZEIGEN_MS); tritt = null } }
 
     Rahmen(navi, "TrikTrak", "Fußschalter") {
         Column(Modifier.padding(horizontal = 14.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(26.dp).tipp { if (stand == FussFunk.Stand.KOPPELN) ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, verticalAlignment = Alignment.CenterVertically) {
                 T(
                     when (stand) {
-                        FussFunk.Stand.VERBUNDEN -> "Verbunden. Tritt drauf zum Ausprobieren."
+                        FussFunk.Stand.VERBUNDEN -> if ((signal ?: 0) < FussFunk.SCHWACH) "Verbunden, Empfang schwach. Näher ran." else "Verbunden. Tritt drauf zum Ausprobieren."
+                        FussFunk.Stand.OHNE_TASTER -> "Taster fehlen. Schalte ihn aus und wieder ein."
+                        FussFunk.Stand.KOPPELN -> "Gefunden. Hier tippen, dann „FootCtrlPlus“."
                         FussFunk.Stand.SUCHT -> "Nicht verbunden. Schalte ihn ein."
                         FussFunk.Stand.AUS -> "Nicht verbunden. Ist Bluetooth am Mudita an?"
                     }, textStil(17.sp, gewicht = FontWeight.Bold), zeilen = 1

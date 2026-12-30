@@ -80,6 +80,13 @@ class App : Application() {
             }
         }
 
+        /** Ein Tritt als Tastendruck. [alterMs] = so lange war er in Android schon unterwegs. */
+        fun fussTaste(t: Taste, alterMs: Long) {
+            val zaehlt = wahl.frei(t, SystemClock.elapsedRealtime())
+            Log.i("Fussschalter", "Taste $t, $alterMs ms${if (zaehlt) "" else ", doppelt"}")
+            if (zaehlt) tritte.tryEmit(t)
+        }
+
         fun fussPruefen() = fuss.wollen(buehne.sichtbar || buehne.showLaeuft.value)
 
         lateinit var ablage: Ablage; private set

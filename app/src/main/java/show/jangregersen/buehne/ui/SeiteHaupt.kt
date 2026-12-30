@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -506,7 +507,14 @@ private fun SetKlappe(navi: Navi, onZu: () -> Unit) {
     val gig = b.gigVonSet(z.setId) ?: b.gig(App.buehne.gigVorFrei) ?: b.gigs.firstOrNull { it.datum == heuteTag }
     val set = b.set(z.setId)
     val form = RoundedCornerShape(14.dp)
-    Box(Modifier.fillMaxSize().background(Weiss.copy(alpha = 0.8f)).tipp(onClick = onZu)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Weiss.copy(alpha = 0.8f)).tipp(onClick = onZu)) {
+        // 30.12.: Bei drei Sets lagen die Knöpfe unten außerhalb. Die Zeilen teilen sich jetzt, was da ist;
+        // wird es eng (viele Sets), fällt die kleine Zeile weg, nie ein Knopf.
+        val zeilen = (gig?.sets?.size ?: 0) + 1
+        val zeileH = ((maxHeight - 122.dp) / zeilen - 5.dp).coerceIn(22.dp, 56.dp)
+        val zweizeilig = zeileH >= 43.dp
+        val eng = zeileH < 54.dp
+        val titelSp = if (zeileH < 30.dp) 18.sp else if (eng) 21.sp else 24.sp
         Column(
             Modifier.padding(10.dp).fillMaxWidth().clip(form).background(Weiss).border(3.dp, Schwarz, form).tipp { }.padding(vertical = 6.dp)
         ) {
@@ -522,13 +530,13 @@ private fun SetKlappe(navi: Navi, onZu: () -> Unit) {
                 }
                 val f = if (aktiv) Weiss else Schwarz
                 Row(
-                    Modifier.padding(horizontal = 8.dp, vertical = 2.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(10.dp))
+                    Modifier.padding(horizontal = 8.dp, vertical = 2.dp).fillMaxWidth().height(zeileH).clip(RoundedCornerShape(10.dp))
                         .background(if (aktiv) Schwarz else Weiss).tipp { App.buehne.setWaehlen(s.id); HauptZustand.folgeZeigen = App.buehne.zustand.value.setDanach == s.id; onZu() }.padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Column(Modifier.weight(1f)) {
-                        T(s.name, titelStil(24.sp, f), zeilen = 1)
-                        T(text, textStil(14.sp, f), zeilen = 1)
+                        T(s.name, titelStil(titelSp, f).knapp(), zeilen = 1)
+                        if (zweizeilig) T(text, textStil(14.sp, f).knapp(), zeilen = 1)
                     }
                     if (aktiv) Symbol(Sym.HAKEN, Weiss, 18.dp)
                 }
@@ -538,25 +546,25 @@ private fun SetKlappe(navi: Navi, onZu: () -> Unit) {
             if (gig != null && z.setId != null) {
                 val ohne = z.setDanach == OHNE_SET
                 Row(
-                    Modifier.padding(horizontal = 8.dp, vertical = 2.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(10.dp))
+                    Modifier.padding(horizontal = 8.dp, vertical = 2.dp).fillMaxWidth().height(zeileH).clip(RoundedCornerShape(10.dp))
                         .tipp { App.buehne.ohneSet(); if (!App.buehne.zustand.value.spielt) HauptZustand.reiter = REITER_ARCHIV; onZu() }.padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Column(Modifier.weight(1f)) {
-                        T("Ohne Set spielen", titelStil(24.sp), zeilen = 1)
-                        T(if (ohne) "beginnt nach diesem Song" else "frei aus dem Archiv", textStil(14.sp), zeilen = 1)
+                        T("Ohne Set spielen", titelStil(titelSp).knapp(), zeilen = 1)
+                        if (zweizeilig) T(if (ohne) "beginnt nach diesem Song" else "frei aus dem Archiv", textStil(14.sp).knapp(), zeilen = 1)
                     }
                     Symbol(Sym.RECHTS, Schwarz, 16.dp)
                 }
             }
             Row(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (set != null) TextKnopf("Set bearbeiten", Modifier.weight(1f), hoehe = 48.dp, groesse = 16.sp) { onZu(); navi.zu(Seite.SetBearbeiten(set.id)) }
-                TextKnopf("Alle Gigs", Modifier.weight(1f), hoehe = 48.dp, groesse = 16.sp) {
+                if (set != null) TextKnopf("Bearbeiten", Modifier.weight(1f), hoehe = 48.dp, groesse = 15.sp) { onZu(); navi.zu(Seite.SetBearbeiten(set.id)) }
+                TextKnopf("Fußschalter", Modifier.weight(1.1f), hoehe = 48.dp, groesse = 15.sp) { onZu(); navi.zu(Seite.Fuss) }
+                TextKnopf("Alle Gigs", Modifier.weight(0.9f), hoehe = 48.dp, groesse = 15.sp) {
                     onZu()
                     if (gig != null) navi.zumGig(gig.id) else { navi.stapel.clear(); navi.stapel.add(Seite.Gigs) }
                 }
             }
-            TextKnopf("Fußschalter", Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp).fillMaxWidth(), hoehe = 48.dp, groesse = 16.sp) { onZu(); navi.zu(Seite.Fuss) }
         }
     }
 }

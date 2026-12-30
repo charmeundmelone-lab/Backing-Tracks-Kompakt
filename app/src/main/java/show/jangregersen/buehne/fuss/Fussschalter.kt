@@ -1,9 +1,24 @@
 package show.jangregersen.buehne.fuss
 
+import android.view.KeyEvent
+
 /** Die vier Taster des Chocolate, von links nach rechts. */
 enum class Taste { A, B, C, D }
 
-/** Eine MIDI-Meldung: [art] ist 0x80 bis 0xE0, [kanal] 0 bis 15. */
+/**
+ * Der Chocolate als Tastatur: A bis D schicken F1 bis F4 (30.12. im Programm „Midi Suite“ eingestellt,
+ * „Custom Keyboard“). MIDI über Funk kommt vom Chocolate Plus an Android nicht an. F-Tasten statt Pfeile:
+ * Einen Pfeil verschluckt Android, wenn vorher der Bildschirm berührt wurde.
+ */
+fun tasteVonCode(code: Int): Taste? = when (code) {
+    KeyEvent.KEYCODE_F1 -> Taste.A
+    KeyEvent.KEYCODE_F2 -> Taste.B
+    KeyEvent.KEYCODE_F3 -> Taste.C
+    KeyEvent.KEYCODE_F4 -> Taste.D
+    else -> null
+}
+
+/** Eine MIDI-Meldung:[art] ist 0x80 bis 0xE0, [kanal] 0 bis 15. */
 data class Meldung(val art: Int, val kanal: Int, val d1: Int, val d2: Int = 0)
 
 /**
@@ -61,11 +76,14 @@ class Tastenwahl(private val sperreMs: Long = SPERRE_MS) {
             NOTE_AN -> if (m.d2 > 0) m.d1 else return null
             else -> return null
         }
-        val t = Taste.entries[nummer % 4]
-        val vorher = zuletzt[t.ordinal]
-        if (jetztMs - vorher < sperreMs) return null
+        return Taste.entries[nummer % 4].takeIf { frei(it, jetztMs) }
+    }
+
+    /** Zählt dieser Tritt? Nein, wenn derselbe Taster gerade erst dran war (Prellen, zwei Meldungen, zwei Wege). */
+    fun frei(t: Taste, jetztMs: Long): Boolean {
+        if (jetztMs - zuletzt[t.ordinal] < sperreMs) return false
         zuletzt[t.ordinal] = jetztMs
-        return t
+        return true
     }
 
     companion object {

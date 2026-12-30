@@ -1,6 +1,7 @@
 package show.jangregersen.buehne
 
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -18,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import show.jangregersen.buehne.fuss.FussFunk
+import show.jangregersen.buehne.fuss.tasteVonCode
 import show.jangregersen.buehne.ui.HauptZustand
 import show.jangregersen.buehne.ui.REITER_ARCHIV
 import show.jangregersen.buehne.ui.Navi
@@ -115,6 +117,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        tasteVonCode(event.keyCode)?.takeIf { FussFunk.istFussschalter(event.device?.name, false) }?.let {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) App.fussTaste(it, SystemClock.uptimeMillis() - event.eventTime)
+            return true
+        }
         val vor = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_DOWN -> true
             KeyEvent.KEYCODE_VOLUME_UP -> false
