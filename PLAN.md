@@ -1166,10 +1166,11 @@ nicht über das Pult.
   zeigt Lage, Song, Tonart, Restzeit, Songteil mit Vorwarnung, Danach, ganze Setliste. Läuft ohne Verbindung weiter.
 - [x] T4 Tests: 124 App, 7 Mitspieler, 36 Werkstatt grün. Emulator (Android 15): Song → Pause → nächster Song, Abriss
   und Wiederverbinden, 12 Störverbindungen, SMS während und nach der Show, Hoch- und Querformat.
-- [ ] T5 Installieren (Jan am 30.12. allgemein: „selbstverständlich darfst du Zugriff haben“; direkt davor kurz sein Ja holen):
-  `.geraet/fassung27-2026-12-30.apk` (Mudita), `.geraet/mitspieler1-2026-12-30.apk` (Nothing) und
-  `.geraet/mitspieler-teile-2026-12-30.txt` per run-as nach `files/mitspieler-teile.txt` (Mudita). Dann echter Test:
-  Hotspot, Suche, Reichweite, Störgeräusche an der Anlage, Akku. Der Emulator hat keinen Hotspot.
+- [x] T5 INSTALLIERT 30.12. ~09:27 (Jans Ja „Ja, installieren“): Fassung 27 + `files/mitspieler-teile.txt` auf dem Mudita,
+  Mitspieler 1 auf dem Nothing Phone. Daten vorher/nachher gleich, „Bitte nicht stören“ aus. Im Heim-WLAN bekommt das
+  Nothing Phone Gruß, Liste (65 Songs) und Stand vom Mudita (per `nc`, die App selbst war dabei nicht offen).
+  Rückweg `.geraet/fassung26-2026-12-26.apk`.
+- [ ] T5b Echter Test mit Jan: App öffnen, Suche, Hotspot, Reichweite, Störgeräusche an der Anlage, Akku.
 - [x] T6 Tonarten auf dem zweiten Handy eintragen (`mitspieler/…/TonartenSeite.kt`, `Tonarten.kt`): Liste, 24 Tasten,
   springt zum nächsten Song ohne Tonart, geht auch ohne Verbindung und gleicht sich später ab. Hat Jan am Mudita selbst
   etwas geändert, gilt seins. Die 36 fehlenden trägt Jan mit dem Pianisten von Hand ein (seine Wahl, nichts vorschlagen).
