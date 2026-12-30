@@ -10,7 +10,7 @@ import java.io.File
  */
 enum class Tat(val kurz: String, val titel: String, val text: String, val genau: Boolean = false) {
     PLAY("Play", "Play / Pause", "Startet, hält an, spielt weiter"),
-    STOPP("Stopp", "Stopp", "Blendet aus und hält an"),
+    STOPP("Stopp", "Stopp", "Hält an, zurück zum Anfang"),
     VOR("weiter", "Weiterblättern", "Im Text und in der Setliste"),
     ZURUECK("zurück", "Zurückblättern", "Im Text und in der Setliste"),
     BAND("Band weg", "Band weg / wieder da", "Publikum singt, nur Click läuft"),

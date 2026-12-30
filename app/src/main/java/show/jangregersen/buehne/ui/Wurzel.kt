@@ -249,10 +249,11 @@ private fun Meldungen(navi: Navi) {
 
 /**
  * Liegt ein Song bereit oder läuft, zeigt das schwarze Band oben immer ihn (Tipp = Bühne).
- * Sonst steht dort der Seitentitel.
+ * Sonst steht dort der Seitentitel. [kopf] = false: Liegt ein Song bereit, steht unter dem schwarzen Band
+ * keine Überschrift (31.12., bei den Gigs sagen es schon die Reiter).
  */
 @Composable
-fun Rahmen(navi: Navi, ober: String, titel: String, rechts: (@Composable () -> Unit)? = null, inhalt: @Composable ColumnScope.() -> Unit) {
+fun Rahmen(navi: Navi, ober: String, titel: String, rechts: (@Composable () -> Unit)? = null, kopf: Boolean = true, inhalt: @Composable ColumnScope.() -> Unit) {
     val z by App.buehne.zustand.collectAsState()
     val b by App.ablage.stand.collectAsState()
     val song = b.song(z.songId)
@@ -261,7 +262,7 @@ fun Rahmen(navi: Navi, ober: String, titel: String, rechts: (@Composable () -> U
     Column(Modifier.fillMaxSize()) {
         if (song != null) {
             JetztBand(navi, song.titel)
-            Row(
+            if (kopf) Row(
                 Modifier.fillMaxWidth().padding(start = if (zurueck != null) 10.dp else 18.dp, end = 10.dp, top = 8.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {

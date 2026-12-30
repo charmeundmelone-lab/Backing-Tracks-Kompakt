@@ -178,7 +178,7 @@ private fun BuehnenKopf(song: Song, ober: String, dauerMs: Long, spielt: Boolean
     if (kompakt) {
         Column(Modifier.fillMaxWidth().background(Schwarz).padding(start = 18.dp, end = 18.dp, top = 3.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
-                T(song.titel, titelStil(28.sp, Weiss).copy(lineHeight = 30.sp), Modifier.weight(1f).padding(end = 10.dp), zeilen = 1)
+                Box(Modifier.weight(1f).padding(end = 10.dp).offset(y = (-3).dp)) { PassenderTitel(song.titel, { titelStil(it, Weiss).knapp() }, 27) }
                 Box(Modifier.width(zeitBreite), contentAlignment = Alignment.BottomEnd) {
                     T(zeit(if (spielt || pos > 0) rest else dauer), zeitStil, zeilen = 1)
                 }

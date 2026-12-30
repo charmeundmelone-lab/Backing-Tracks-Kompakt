@@ -205,9 +205,8 @@ fun HauptSeite(navi: Navi) {
                     Lautstaerketasten { }
                     // Hat gerade ein anderes Set angefangen, steht dessen Name dabei.
                     val neuesSet = tafelSet != null && vorherSong != null && (if (z.klingtAus) z.setId else z.nachSet) != tafelSet.id
-                    NaechsterTafel(bereit, vorherSong, ((if (neuesSet) "${tafelSet?.name} beginnt" else "") + platz).removePrefix(" · ")) {
-                        if (set != null) SymbolKnopf(Sym.LISTE, "Liste", Modifier.width(60.dp), hoehe = 40.dp, groesse = 22.dp) { HauptZustand.listeStatt = moment }
-                    }
+                    NaechsterTafel(bereit, vorherSong, ((if (neuesSet) "${tafelSet?.name} beginnt" else "") + platz).removePrefix(" · "),
+                        rechts = if (set == null) null else ({ SymbolKnopf(Sym.LISTE, "Liste", Modifier.width(60.dp), hoehe = 40.dp, groesse = 22.dp) { HauptZustand.listeStatt = moment } }))
                 }
                 set == null -> KeinSet(navi) { HauptZustand.zumArchiv() }
                 else -> SetBereich(navi, set.id)
@@ -436,9 +435,9 @@ private fun SetZeile(nr: String, s: Song, e: Eintrag, art: SetArt, mitAutomatik:
             Column(Modifier.weight(1f).offset(y = (-1).dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 PassenderTitel(s.titel, { titelStil(it, vorne).knapp() }, 26)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // 27.11.: Hat der Song, der jetzt dran ist, eine Notiz, steht sie hier statt Kapo/Tonart/Länge
-                    // (die stehen unten in der Leiste ohnehin).
+                    // 27.11.: Hat der Song, der jetzt dran ist, eine Notiz, steht sie hier; Kapo und Tonart davor nur kurz.
                     val notizHier = jetzt && s.notiz.isNotBlank()
+                    if (notizHier) KapoKurz(s, vorne, 18)
                     T(if (notizHier) s.notiz else metaZeile(s), textStil(17.sp, vorne, if (notizHier) FontWeight.Bold else FontWeight.SemiBold), Modifier.weight(1f, fill = false), zeilen = 1)
                     if (!gespielt) {
                         if (ansage) Symbol(Sym.MIKRO, vorne, 15.dp)
@@ -728,6 +727,12 @@ private fun PlayerLeiste(navi: Navi) {
         angefangen -> "ANGEHALTEN"
         else -> "BEREIT"
     }
+    // Nichts bereit und nichts zu starten: ein Satz in der Mitte statt eines fast leeren Balkens (31.12.).
+    val leer = song == null && pause == null && set?.eintraege?.any { !it.gespielt } != true
+    if (leer) return Box(Modifier.fillMaxWidth().height(PLAYER_HOEHE).background(Schwarz).semantics { contentDescription = zustand }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+        T(when { z.setDurch != null -> "Set zu Ende"; set == null -> "Song im Archiv wählen"; set.eintraege.isEmpty() -> "Set ist leer"; else -> "Alle Songs gespielt" },
+            titelStil(28.sp, Weiss).knapp(), zeilen = 1)
+    }
     Column(Modifier.fillMaxWidth().height(PLAYER_HOEHE).background(Schwarz).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)) {
         // Fortschritt als dünne Linie (nur solange der Song läuft; sonst bleibt der Platz leer).
         Box(Modifier.fillMaxWidth().height(5.dp)) {
@@ -736,7 +741,7 @@ private fun PlayerLeiste(navi: Navi) {
         // Zeile 1: der Song, rechts seine Restzeit (bereit: Länge, Pause: Countdown).
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f).semantics { contentDescription = zustand }) {
-                val ohneSong = when { z.setDurch != null -> "Set zu Ende"; set != null && set.eintraege.isNotEmpty() && set.eintraege.none { !it.gespielt } -> "Alle Songs gespielt"; set != null && set.eintraege.isEmpty() -> "Set ist leer"; set != null -> "Song antippen"; else -> "Song im Archiv wählen" }
+                val ohneSong = if (z.setDurch != null) "Set zu Ende" else "Song antippen"
                 PassenderTitel(song?.titel ?: ohneSong, { titelStil(it, Weiss).knapp() }, 28)
             }
             if (song != null && pause != null) T(zeit(pause.restSek * 1000L), zeitStil(34.sp), zeilen = 1)

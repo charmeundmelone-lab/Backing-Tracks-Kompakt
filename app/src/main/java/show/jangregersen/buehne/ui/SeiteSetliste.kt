@@ -118,7 +118,7 @@ fun SetBearbeitenSeite(navi: Navi, setId: Long) {
             AutomatikSchalter(set.automatik, Schwarz, Weiss) { App.ablage.aendern { it.automatikUmschalten(set.id) } }
         }
         SeitenListe(
-            eintraege = set.eintraege, zeilenHoehe = 60.dp, modifier = Modifier.weight(1f), schluessel = "bearb$setId",
+            eintraege = set.eintraege, zeilenHoehe = 58.dp, modifier = Modifier.weight(1f), schluessel = "bearb$setId",
             fussHoehe = AKTIONSLEISTE_HOEHE,
             fuss = { s, n, _, zur, vor ->
                 AktionsLeiste(s, n, zur, vor, listOf(
@@ -143,15 +143,16 @@ fun SetBearbeitenSeite(navi: Navi, setId: Long) {
 @Composable
 private fun BearbeitenZeile(nr: Int, s: Song, e: Eintrag, automatik: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(59.dp).tipp(onClick = onClick).padding(start = 8.dp, end = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(57.dp).tipp(onClick = onClick).padding(start = 4.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) {
             if (e.gespielt) Box(Modifier.size(22.dp).clip(RoundedCornerShape(11.dp)).background(Schwarz), contentAlignment = Alignment.Center) { Symbol(Sym.HAKEN, Weiss, 13.dp) }
             else T("$nr", titelStil(22.sp))
         }
         Column(Modifier.weight(1f)) {
-            PassenderTitel(s.titel, { titelStil(it).knapp() }, 24)
+            // 22 statt 24 (31.12.): So stehen alle Titel bis auf einen ganz da, der Pausen-Kasten daneben braucht seinen Platz.
+            PassenderTitel(s.titel, { titelStil(it).knapp() }, 22)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (s.ansageVorher.isNotBlank() || s.ansageNachher.isNotBlank()) Symbol(Sym.MIKRO, Schwarz, 14.dp)
                 // 30.12.: Kapo, Tonart und Länge statt „dann weiter“ (das sagt schon der Kasten rechts): So sieht Jan
@@ -164,7 +165,7 @@ private fun BearbeitenZeile(nr: Int, s: Song, e: Eintrag, automatik: Boolean, on
         val form = RoundedCornerShape(12.dp)
         val f = if (automatik) Schwarz else Grau
         Box(
-            Modifier.width(78.dp).height(48.dp).clip(form).border(2.5.dp, f, form)
+            Modifier.width(66.dp).height(46.dp).clip(form).border(2.5.dp, f, form)
                 .semantics { contentDescription = "Pause umschalten" }
                 .tipp { pauseWeiter(s.id) },
             contentAlignment = Alignment.Center

@@ -109,7 +109,7 @@ fun GigsSeite(navi: Navi) {
     val heute = LocalDate.now().toEpochDay()
     val gigs = b.gigs.sortedWith(compareBy({ if (it.datum <= 0) Long.MAX_VALUE else it.datum }, { it.name.lowercase() }))
     val naechster = gigs.firstOrNull { it.datum >= heute }?.id
-    Rahmen(navi, "TrikTrak", "Gigs") {
+    Rahmen(navi, "TrikTrak", "Gigs", kopf = false) {
         Segmente(listOf("Gigs", "Archiv"), 0, Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) { if (it == 1) navi.zumArchiv() }
         RuheErlauben()
         SeitenListe(

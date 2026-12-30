@@ -1254,6 +1254,90 @@ schwarzen, gut gemeinten Hinweis“ beim Set-Erstellen, „Wenn der danach Song 
 - [x] V7 Daten: `bestand.json` mit Kopie `.davor` (wird geladen, wenn die Datei kaputt ist, mit Hinweis), Post vom Laptop ohne lange Sperre.
 - [x] V8 Geprüft: 159 App- und 36 Werkstatt-Tests, 16 Abläufe, Fußschalter-Tasten, Buchstaben-Treffer und 500 Zufallstipps auf dem
   stummen Emulator. Zweiter Prüfer über den ganzen Unterschied: 10 Funde, alle behoben.
-- [ ] V9 Mit Jans Ja installieren (`.geraet/fassung32-2026-12-30.apk`, Rückweg `fassung31-2026-12-30.apk`), Daten vergleichen, Fotos.
+- [x] V9 Fassung 32 mit Jans Ja installiert (30.12. 23:21), Daten Byte für Byte gleich, „Bitte nicht stören“ aus, Bildschirme angesehen.
+  Rückweg `.geraet/fassung31-2026-12-30.apk`. Am Gerät waren nur 4 statt 5 Songs zu sehen: Statuszeile (36 dp) im Emulator vergessen.
 - [ ] V10 Offen am echten Gerät: E-Ink-Bild der Tafel, Fußschalter mit der neuen Oberfläche, Jans Urteil.
 - Vorschlag, nicht gebaut: In „Set bearbeiten“ Stellen markieren, an denen der Kapo wandert und die Pause unter 30 s liegt.
+
+## Arbeitsliste W: Fassung 33, schlanker (30.12. nachts)
+
+Jan nach Fassung 32: „Der Kontrast der unteren Knöpfe am Rand im Player ist nicht gut“, „Statt danach würde auch ein Pfeil reichen. Prüfe
+generell wo Symbole besser sein würden … Nicht so vollgepackt“, „Ich finde den Player Balken generell unübersichtlich und zu groß“,
+„teilweise schlecht lesbar“, „Bitte technisch und optisch perfekt lösen“.
+
+- [x] W1 Mudita-Höhe (752 px): wieder 5 Songs pro Seite, 4 Textzeilen oben, unten jetzt 5.
+- [x] W2 Kein Grau auf Schwarz. Knöpfe, die gerade nichts tun können, sind weg; die Plätze der anderen bleiben.
+- [x] W3 Zeichen statt Wörter: Pfeil statt DANACH, Haken und Uhr im Kopf, Ton-Ausgang und Fußschalter oben im Kopf, Undo, Knöpfe.
+- [x] W4 Player-Leiste neu, 201 statt 255 px: Song mit Zeit, eine Zeile für den nächsten Griff, Knöpfe. „KAPO 0“ statt „OHNE KAPO“.
+- [x] W5 Textseite: dieselbe Danach-Zeile (`DanachZeile` in `ui/Naechster.kt`). „Songs dazu“ zeigt 6 statt 5 Songs, Archiv 5 statt 4.
+- [x] W6 Titel möglichst vollständig (Jan, 31.12.): Zu lange Titel rücken bis 21 % enger zusammen, gleich hoch, erst dann „…“
+  (`PassenderTitel`, `ENGSTE`). An allen Songs gerechnet: 65 von 66 stehen überall ganz da.
+- [x] W7 Kapo-Zeichen statt „KAPO“ beim nächsten Song (`Sym.KAPO`, `KapoKurz`), kurz „2 · Am“.
+- [x] W8 Stopp heißt immer „anhalten und an den Anfang“, auch nach der Hälfte (Jan, 31.12.). Vorher galt der Song ab der Hälfte als
+  gespielt und der nächste lag bereit. Den Haken bekommt er jetzt, sobald Jan danach einen anderen Song nimmt (`Gestoppt` in
+  `spiel/Buehne.kt`); „Rückgängig“ nimmt ihn wieder weg. Früh gestoppt = Fehlstart, nie ein Haken.
+- [x] W9 Aufgeräumt: Fußschalter-Seiten nicht mehr gequetscht, Song bearbeiten mit schwarzem Kopf wie alle Seiten, Gigs ohne doppelte
+  Überschrift, leere Leiste mit einem Satz in der Mitte, kein schwarzer Hinweis mehr, wenn nichts bereitliegt.
+- [ ] W10 Mit Jans Ja installieren (`.geraet/fassung33-2026-12-31.apk`, Rückweg `fassung32-2026-12-30.apk`), Daten vergleichen, Fotos.
+
+## Arbeitsliste X: Chocolate frei belegbar, kurz und lang (geplant 31.12., noch nichts gebaut)
+
+Jan: „Das alles soll highly customisable werden. Also die Treter meine ich. Gerne auch long und shortpress.“ Entwurf:
+`entwuerfe/fussschalter/bilder/` (`node entwurf.js` baut die Seiten neu). Reihenfolge einhalten: X1 entscheidet, wie X3 gebaut wird.
+
+**Was feststeht (Recherche 31.12.)**
+- In der Betriebsart „Custom Keyboard“ kennt der Chocolate Plus pro Taster genau eine Taste. Eigenes kurz/lang hat er nur in den
+  MIDI-Betriebsarten, und MIDI kommt am Mudita nie an (U). TrikTrak muss kurz und lang also selbst aus „Taste runter“ und „Taste
+  hoch“ erkennen. Quelle: github.com/jonpikereally/ChocoEdit, PROTOCOL.md.
+- Ob er die Taste beim Halten wirklich unten lässt, steht nirgends. TrikTrak hat bisher nur „runter“ mitgeschrieben.
+- Zwei Taster zusammen haben eigene Aufgaben: A+B und C+D wechseln die Tastengruppe (sechs Gruppen), B+C 3 s schaltet den Funk ab,
+  A+D 5 s setzt zurück. Kombinationen kommen darum nicht in die Belegung.
+- Risiko, das heute schon besteht: Nur Gruppe 1 schickt F1–F4. Tritt Jan auf der Bühne aus Versehen A+B, schickt der Chocolate
+  womöglich andere Tasten, und alle vier Taster wirken tot. X2 schließt das.
+
+**Regeln, nach denen gebaut wird**
+1. Hat ein Taster nur eine kurze Aufgabe, wirkt er sofort beim Auftreten, wie heute. Nur wo auch „lang“ belegt ist, wartet „kurz“ aufs Loslassen.
+2. „Lang“ wirkt in dem Moment, in dem die Zeit um ist, nicht erst beim Loslassen. So merkt Jan am Fuß, wann er loslassen kann.
+3. Ein Tritt löst höchstens eine Sache aus. Reißt der Funk mitten im Halten ab, passiert nichts.
+4. Alte Belegung bleibt: Die Datei `fussbelegung.txt` behält `A=PLAY`, dazu kommen `A.lang=…` und `lang=600`. Fassung 33 liest sie weiter.
+5. Eingestellt wird nur am Mudita. Solange die Seite offen ist, löst kein Tritt etwas aus, das Feld wird schwarz.
+
+**Grundbelegung (Vorschlag)**
+
+| Taster | kurz | lang |
+|---|---|---|
+| A | Play / Pause | frei, damit Play sofort reagiert |
+| B | Stopp, zurück zum Anfang | Fertig, nächster Song liegt bereit |
+| C | Zurück | Band weg / wieder da |
+| D | Weiter | Nächsten Griff groß zeigen |
+
+**Auswahl in vier Gruppen** (fett = neu)
+- Spielen: Play / Pause, Stopp, **Fertig, nächster Song** (blendet aus, Haken, nächster bereit), Von vorn, Pause anhalten, Frei
+- Anzeige: Weiter, Zurück, **Nächsten Griff groß zeigen** (Tafel mit Kapo und Tonart, 5 s, auch mitten im Song), **Text / Setliste**
+- Band: Band weg / wieder da, **Click weg / wieder da**
+- Teile: Teil im Kreis, Teil einmal mehr, Zum letzten Refrain, Zum Schluss (nur Songs mit Teilen aus Studio One)
+
+„Weiter“ und „Zurück“ blättern beim Spielen im Text. Zwischen den Songs wählen sie den nächsten oder vorigen Song, statt nur die Seite
+umzublättern: Dann kommt Jan ohne Hand zum richtigen Song. Vorher fragen, das ändert heutiges Verhalten.
+
+**Schritte**
+- [ ] X1 Messen, mit Jan, etwa 3 Minuten, nichts installieren: `adb shell getevent -lt` am Mudita. Je Taster zehnmal normal treten, dann
+  dreimal 2 s halten, am Platz, wo er beim Gig steht. Fertig, wenn für jeden Taster die Zeit zwischen runter und hoch bekannt ist.
+  - Taste bleibt unten: kurz/lang wie geplant. „Lang“ muss mindestens doppelt so lang sein wie der längste kurze Tritt (Start 0,6 s).
+  - Runter und hoch kommen sofort: kein Halten möglich. Dann „doppelt treten“ statt „lang“ (zwei Tritte in 0,4 s), gleiche Seite, gleiche
+    Belegung. „Kurz“ wartet dann 0,4 s, aber nur bei Tastern mit zweiter Aufgabe.
+  - Hoch kommt bei schwachem Funk deutlich verspätet: „Lang“ auf 1 s, und auf „lang“ nur Aufgaben, die nichts kaputt machen.
+- [ ] X2 Schutz gegen Gruppenwechsel, mit Jan und USB-Kabel am Laptop: in der Midi Suite alle sechs Gruppen auf F1–F4. Vorher die
+  jetzige Einstellung sichern. Fertig, wenn nach A+B und nach C+D alle vier Taster weiter ankommen. Der Schutz hilft auch ohne kurz/lang.
+- [ ] X3 Erkennung als eigene, reine Klasse (runter/hoch/Uhrzeit rein, kurz/lang raus), dazu `ACTION_UP` in `MainActivity`. Unit-Tests:
+  kurz, lang, genau an der Grenze, Prellen, Dauer-Wiederholung von Android, zwei Taster gleichzeitig, hoch fehlt (Abriss), hoch ohne
+  runter, Belegung ohne „lang“ wirkt sofort. Die Sperre von 250 ms muss bei „doppelt“ weg.
+- [ ] X4 Neue Aufgaben: Fertig + nächster Song, Nächster Griff, Text / Setliste, Click weg. Jede mit einem Ablauf auf dem stummen Emulator.
+- [ ] X5 Seite „Fußschalter“ nach dem Entwurf: vier Taster, zwei Spalten, darunter die Zeit für „lang“. Alte Belegungen einlesen testen.
+- [ ] X6 Rückmeldung beim Spielen: Aufgaben, die man nicht sofort sieht (Band weg, Kreis, Pause anhalten), stehen wie heute in der
+  Pfeil-Zeile. Kein schwarzer Hinweis über Text oder Liste.
+- [ ] X7 Abnahme mit Jan am Mikroständer: je Taster zehnmal kurz und zehnmal lang, 80 von 80 richtig, im Protokoll gezählt. Danach ein
+  ganzes Set nur mit dem Fuß. Erst dann gilt es als gig-fest. Rückweg: Fassung 33.
+
+**Bewusst nicht dabei:** Taster-Kombinationen (siehe oben), eine zweite Ebene über die Gruppen (auf der Bühne sieht Jan nicht, in welcher er
+ist), eigene Belegung pro Gig oder Set (erst, wenn ihm mit acht Plätzen etwas fehlt).

@@ -122,22 +122,32 @@ fun T(text: String, stil: TextStyle, modifier: Modifier = Modifier, zeilen: Int 
     )
 }
 
+private const val ENGSTE = 0.79f
+private fun TextStyle.eng(f: Float) = if (f < 1f) copy(textGeometricTransform = androidx.compose.ui.text.style.TextGeometricTransform(scaleX = f)) else this
+
 /**
  * Ein Songtitel in einer Zeile, immer in derselben Schriftgröße [gross] (21.11., Jan: dass die
  * Schrift je nach Titellänge kleiner wird, ist "total doof"; die alte App hatte feste Größen).
- * Ist er zu lang, wird er mit "…" gekürzt. [klein] gibt es nur noch aus Verträglichkeit.
+ * Passt er nicht, rücken die Buchstaben zusammen, gleich hoch und bis zu 21 % schmaler (31.12., Jan: „Titel
+ * möchte ich gerne möglichst vollständig haben“); so passen 65 seiner 66 Titel. Erst danach kürzt „…“.
+ * [klein] gibt es nur noch aus Verträglichkeit.
  */
 @Composable
 fun PassenderTitel(text: String, stil: (TextUnit) -> TextStyle, gross: Int, @Suppress("UNUSED_PARAMETER") klein: Int = gross, modifier: Modifier = Modifier, durchgestrichen: Boolean = false) {
     val messer = rememberTextMeasurer()
     BoxWithConstraints(modifier, contentAlignment = Alignment.CenterStart) {
         val breite = constraints.maxWidth
-        val s = stil(gross.sp)
-        val hoehe = with(androidx.compose.ui.platform.LocalDensity.current) { s.lineHeight.toDp() }
-        val passt = { t: String ->
-            !messer.measure(t, s, maxLines = 1, softWrap = false,
-                constraints = androidx.compose.ui.unit.Constraints(maxWidth = breite)).hasVisualOverflow
+        val basis = stil(gross.sp)
+        val hoehe = with(androidx.compose.ui.platform.LocalDensity.current) { basis.lineHeight.toDp() }
+        val enge = remember(text, breite, gross) {
+            val voll = messer.measure(text, basis, maxLines = 1, softWrap = false).size.width
+            var e = if (voll <= breite) 1f else (breite.toFloat() / voll).coerceIn(ENGSTE, 1f)
+            // Die Breite wächst nicht ganz gleichmäßig mit, darum nachmessen statt nur rechnen.
+            while (e < 1f && e > ENGSTE && messer.measure(text, basis.eng(e), maxLines = 1, softWrap = false).size.width > breite) e = (e - 0.01f).coerceAtLeast(ENGSTE)
+            e
         }
+        val s = basis.eng(enge)
+        val passt = { t: String -> messer.measure(t, s, maxLines = 1, softWrap = false).size.width <= breite }
         val anzeige = remember(text, breite, gross) {
             if (passt(text)) text
             else {
@@ -237,7 +247,7 @@ fun Linie(modifier: Modifier = Modifier, dicke: Dp = 1.dp) =
 
 enum class Sym { PLAY, PAUSE, STOP, WEITER, LISTE, MIKRO, HAKEN, PLUS, MINUS, KREUZ, LINKS, RECHTS, HOCH, RUNTER, ORDNER, PUNKTE, ZEILEN, AUFNAHME, ZURUECK10,
     // 30.12. (Jan: „Statt danach würde auch ein Pfeil reichen … Nicht so vollgepackt“)
-    PFEIL, UNDO, UHR, FUSS, LAUTSPRECHER, KOPFHOERER, BLUETOOTH, STECKER }
+    PFEIL, UNDO, UHR, KAPO, FUSS, LAUTSPRECHER, KOPFHOERER, BLUETOOTH, STECKER }
 
 @Composable
 fun Symbol(sym: Sym, farbe: Color, groesse: Dp = 22.dp) {
@@ -285,6 +295,15 @@ private fun DrawScope.zeichne(sym: Sym, f: Color) {
         }
         Sym.UHR -> { drawCircle(f, 0.42f * w, Offset(0.5f * w, 0.5f * h), style = strich); pfad(0.5f to 0.26f, 0.5f to 0.52f, 0.68f to 0.62f) }
         // Fußschalter: flacher Kasten mit drei Tastern.
+        // Kapo (31.12., Jans Idee): der Balken quer über den Saiten, wie im Griffbild. Etwas Luft um den Balken,
+        // sonst sieht es klein wie ein Gitter aus.
+        Sym.KAPO -> {
+            for (x in listOf(0.17f, 0.5f, 0.83f)) {
+                drawLine(f, Offset(x * w, 0f), Offset(x * w, 0.13f * h), 0.1f * w)
+                drawLine(f, Offset(x * w, 0.62f * h), Offset(x * w, h), 0.1f * w)
+            }
+            drawRoundRect(f, Offset(0f, 0.21f * h), Size(w, 0.33f * h), androidx.compose.ui.geometry.CornerRadius(0.14f * w))
+        }
         Sym.FUSS -> {
             drawRoundRect(f, Offset(0.06f * w, 0.24f * h), Size(0.88f * w, 0.52f * h), androidx.compose.ui.geometry.CornerRadius(0.1f * w), style = Stroke(0.1f * w))
             for (x in listOf(0.28f, 0.5f, 0.72f)) drawCircle(f, 0.075f * w, Offset(x * w, 0.5f * h))

@@ -66,10 +66,11 @@ fun FussSeite(navi: Navi) {
                     }, textStil(17.sp, gewicht = FontWeight.Bold), zeilen = 1
                 )
             }
-            Taste.entries.forEach { t -> TasterKarte(t, belegung.getValue(t), t == tritt) { navi.zu(Seite.FussWahl(t)) } }
+            Taste.entries.forEach { t -> TasterKarte(t, belegung.getValue(t), t == tritt, Modifier.weight(1f)) { navi.zu(Seite.FussWahl(t)) } }
         }
         FussZeile {
-            TextKnopf("Grundbelegung", Modifier.fillMaxWidth(), aktiv = belegung != Belegung.GRUND) {
+            // Gilt sie schon, gibt es nichts zurückzusetzen: kein Knopf, der Platz bleibt.
+            if (belegung == Belegung.GRUND) Abstand(56.dp) else TextKnopf("Grundbelegung", Modifier.fillMaxWidth()) {
                 navi.zu(Seite.Frage("Grundbelegung?", "Dann gilt wieder: ${Belegung.kurz(Belegung.GRUND)}.", "Ja, zurücksetzen") {
                     App.belegung.grundbelegung(); navi.zurueck()
                 })
@@ -79,11 +80,11 @@ fun FussSeite(navi: Navi) {
 }
 
 @Composable
-private fun TasterKarte(t: Taste, tat: Tat, getreten: Boolean, onClick: () -> Unit) {
+private fun TasterKarte(t: Taste, tat: Tat, getreten: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val form = RoundedCornerShape(14.dp)
     val f = if (getreten) Weiss else Schwarz
     Row(
-        Modifier.fillMaxWidth().height(74.dp).clip(form).background(if (getreten) Schwarz else Weiss).border(2.5.dp, Schwarz, form)
+        modifier.fillMaxWidth().clip(form).background(if (getreten) Schwarz else Weiss).border(2.5.dp, Schwarz, form)
             .tipp(onClick = onClick).padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -108,7 +109,7 @@ fun FussWahlSeite(navi: Navi, taste: Taste) {
     Fusstasten { }
     Rahmen(navi, "Fußschalter", "Taster $taste tut …") {
         SeitenListe(
-            eintraege = Tat.entries, zeilenHoehe = 53.dp, modifier = Modifier.weight(1f), schluessel = "fusswahl-$taste", oben = 6.dp,
+            eintraege = Tat.entries, zeilenHoehe = 64.dp, modifier = Modifier.weight(1f), schluessel = "fusswahl-$taste", oben = 6.dp,
             zeige = remember(taste) { Zeige(jetzt.ordinal, nurWennVerdeckt = true) }
         ) { _, tat ->
             val auchAuf = Taste.entries.filter { it != taste && belegung[it] == tat }
@@ -128,16 +129,16 @@ private fun TatZeile(tat: Tat, an: Boolean, schild: String?, onClick: () -> Unit
     val form = RoundedCornerShape(12.dp)
     val f = if (an) Weiss else Schwarz
     Row(
-        Modifier.padding(horizontal = 14.dp, vertical = 2.dp).fillMaxWidth().height(49.dp).clip(form).background(if (an) Schwarz else Weiss)
+        Modifier.padding(horizontal = 14.dp, vertical = 3.dp).fillMaxWidth().height(58.dp).clip(form).background(if (an) Schwarz else Weiss)
             .border(1.5.dp, Schwarz, form).tipp(onClick = onClick).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                T(tat.titel, titelStil(19.sp, f).knapp(1f), Modifier.weight(1f), zeilen = 1)
+                T(tat.titel, titelStil(21.sp, f).knapp(1f), Modifier.weight(1f), zeilen = 1)
                 if (schild != null) Etikett(schild, farbe = f)
             }
-            T(tat.text, textStil(14.sp, f).knapp(1f), zeilen = 1)
+            T(tat.text, textStil(16.sp, f).knapp(1.1f), zeilen = 1)
         }
         if (an) Symbol(Sym.HAKEN, f, 20.dp)
     }

@@ -112,7 +112,7 @@ fun SongKarteSeite(navi: Navi, setId: Long, songId: Long) {
                 Etikett(if (song.ansageVorher.isNotBlank()) "Ansage vorher · ${zeit(song.ansageVorherMs)}" else "Keine Ansage vorher")
                 Abstand(4.dp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TextKnopf(if (hoert) "Stopp" else "Anhören", Modifier.weight(1f), hoehe = 50.dp, groesse = 16.sp, symbol = if (hoert) Sym.STOP else Sym.PLAY, aktiv = song.ansageVorher.isNotBlank()) {
+                    if (song.ansageVorher.isNotBlank()) TextKnopf(if (hoert) "Stopp" else "Anhören", Modifier.weight(1f), hoehe = 50.dp, groesse = 16.sp, symbol = if (hoert) Sym.STOP else Sym.PLAY) {
                         if (hoert) { App.buehne.notizStoppen(); hoert = false } else { hoert = true; App.buehne.notizAnhoeren(song.ansageVorher) { hoert = false } }
                     }
                     TextKnopf(if (song.ansageVorher.isBlank()) "Aufnehmen" else "Neu", Modifier.weight(1f), hoehe = 50.dp, groesse = 16.sp, symbol = Sym.AUFNAHME) {
@@ -129,9 +129,10 @@ fun SongKarteSeite(navi: Navi, setId: Long, songId: Long) {
             }
             // 27.11. (aus dem StageTraxx-Vergleich, Jans Ja): kurze Notiz für die Bühne, steht dann in
             // der „Jetzt dran“-Zeile, vor dem Start in der Textansicht und in der Pause davor.
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                T("Notiz", etikettStil(), Modifier.width(64.dp), zeilen = 1)
-                TextKnopf(song.notiz.ifBlank { "Notiz schreiben" }, Modifier.weight(1f), if (song.notiz.isBlank()) Art.GESTRICHELT else Art.UMRISS, 50.dp, 17.sp) {
+            Column {
+                Etikett("Notiz")
+                Abstand(4.dp)
+                TextKnopf(song.notiz.ifBlank { "Notiz schreiben" }, Modifier.fillMaxWidth(), if (song.notiz.isBlank()) Art.GESTRICHELT else Art.UMRISS, 50.dp, 17.sp) {
                     navi.zu(Seite.Eingabe("Notiz für „${song.titel}“", song.notiz, hinweis = "Kurz, z. B. „Drop D“ oder „Einsatz nach 2 Takten“. Leer = keine Notiz.") { t ->
                         songAendern(songId) { it.copy(notiz = t.trim().take(NOTIZ_MAX)) }
                         navi.zurueck()
@@ -198,11 +199,10 @@ fun EditorSeite(navi: Navi, songId: Long, startReiter: Int, setId: Long? = null)
     var reiter by remember { mutableStateOf(startReiter) }
     Column(Modifier.fillMaxSize()) {
         // "Fertig" ist seit 14.11. weg: Es sah nach Speichern aus, gespeichert wird aber sofort.
-        Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ZurueckKnopf(aufSchwarz = false) { navi.zurueck() }
-            PassenderTitel(song.titel, { titelStil(it) }, 26, 16, Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().background(Schwarz).padding(start = 10.dp, end = 10.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ZurueckKnopf(aufSchwarz = true) { navi.zurueck() }
+            PassenderTitel(song.titel, { titelStil(it, Weiss) }, 26, 16, Modifier.weight(1f))
         }
-        Linie(dicke = 2.5.dp)
         SongPfeile(navi, songId, setId, Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp), hoehe = 46.dp)
         Segmente(listOf("Daten", "Lyrics", "Ansage"), reiter, Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp), hoehe = 42.dp) {
             reiter = it

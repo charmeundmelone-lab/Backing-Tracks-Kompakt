@@ -44,9 +44,18 @@ fun DanachPfeil(farbe: androidx.compose.ui.graphics.Color, groesse: Dp = 20.dp) 
     Box(Modifier.semantics { contentDescription = "DANACH" }) { Symbol(Sym.PFEIL, farbe, groesse) }
 }
 
-/** „KAPO 2 · D“; „KAPO 0“ statt „OHNE KAPO“: gleich breit wie die anderen, so bleibt Platz für den Titel daneben. */
+/** „KAPO 2 · D“, ohne Kapo „KAPO 0 · D“. Auf dem Schild steht statt des Worts das Zeichen, dieser Text beschreibt es. */
 fun kapoTonartText(s: Song): String =
     "KAPO ${s.kapo.coerceAtLeast(0)}" + (s.tonart.trim().takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "")
+
+/** Kapo und Tonart kurz: Kapo-Zeichen, Bund, Tonart (31.12., Jan: „reichen mir abgekürzt … Vielleicht kaposymbol?“). */
+@Composable
+fun KapoKurz(song: Song, farbe: androidx.compose.ui.graphics.Color, groesse: Int) {
+    Row(Modifier.semantics { contentDescription = kapoTonartText(song) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Symbol(Sym.KAPO, farbe, (groesse * 0.86f).dp)
+        T("${song.kapo.coerceAtLeast(0)}" + (song.tonart.trim().takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""), titelStil(groesse.sp, farbe).knapp(), zeilen = 1, ueberlauf = TextOverflow.Visible)
+    }
+}
 
 /** Kleines Schild mit Kapo und Tonart. [auffaellig] = gefüllt. */
 @Composable
@@ -58,7 +67,7 @@ fun KapoSchild(song: Song, auffaellig: Boolean, aufSchwarz: Boolean, hoehe: Dp, 
         modifier.height(hoehe).clip(form).background(if (auffaellig) vorne else grund).border(2.dp, vorne, form)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
-    ) { T(kapoTonartText(song), titelStil(groesse.sp, if (auffaellig) grund else vorne).knapp(), zeilen = 1, ueberlauf = TextOverflow.Visible) }
+    ) { KapoKurz(song, if (auffaellig) grund else vorne, groesse) }
 }
 
 /** Rückgängig, 8 s nach dem Antippen eines Songs. */
@@ -80,15 +89,15 @@ fun DanachZeile(folge: show.jangregersen.buehne.spiel.Folge, aktuell: Song, aufS
     val vorne = if (aufSchwarz) Weiss else Schwarz
     val grund = if (aufSchwarz) Schwarz else Weiss
     val kommt = folge.song
-    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         // Fußschalter: Schleife, Sprung oder „Band weg“ steht dort, wo Jan ohnehin nach dem Nächsten schaut.
         if (eingriff != null) Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(8.dp)).background(vorne).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
             T(eingriff, titelStil(22.sp, grund).knapp(), zeilen = 1)
         } else {
-            DanachPfeil(vorne, 22.dp)
+            DanachPfeil(vorne, 20.dp)
             val name = kommt?.titel ?: if (folge.ohneSet) "im Archiv wählen" else "Set zu Ende"
             // Die Schrift sitzt tief in ihrer Zeile, deshalb etwas höher.
-            Box(Modifier.weight(1f).offset(y = (-2).dp)) { PassenderTitel(if (kommt != null && folge.folgeSet != null) "${folge.folgeSet.name}: $name" else name, { titelStil(it, vorne).knapp() }, 23) }
+            Box(Modifier.weight(1f).offset(y = (-2).dp)) { PassenderTitel(if (kommt != null && folge.folgeSet != null) "${folge.folgeSet.name}: $name" else name, { titelStil(it, vorne).knapp() }, 22) }
             // Solange „Rückgängig“ dasteht (8 s), steht es statt des Kapo-Schilds: So bleibt der Titel ganz.
             if (kommt != null && undo == null) {
                 if (mitHalt) {
@@ -114,7 +123,9 @@ fun NaechsterTafel(song: Song, vorher: Song?, ober: String, modifier: Modifier =
             .semantics { contentDescription = "Als Nächstes" },
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Ohne Set steht hier nichts dazu, dann rückt der Pfeil vor den Titel und die Werte werden größer.
+        val oben = ober.isNotEmpty() || rechts != null
+        if (oben) Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.weight(1f).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DanachPfeil(Schwarz, 26.dp)
                 Etikett(ober)
@@ -122,7 +133,10 @@ fun NaechsterTafel(song: Song, vorher: Song?, ober: String, modifier: Modifier =
             rechts?.invoke()
         }
         // Hier darf ein langer Titel zwei Zeilen haben, abgeschnitten nützt er nichts (Jan, 30.12.).
-        T(song.titel, titelStil(36.sp).copy(lineHeight = 37.sp), Modifier.padding(start = 4.dp), zeilen = 2)
+        Row(Modifier.padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!oben) DanachPfeil(Schwarz, 26.dp)
+            T(song.titel, titelStil(36.sp).copy(lineHeight = 37.sp), zeilen = 2)
+        }
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GrosserWert("Kapo", if (song.kapo > 0) "${song.kapo}" else "ohne", schritt, Modifier.weight(1f))
             GrosserWert("Tonart", song.tonart.trim().ifEmpty { "–" }, null, Modifier.weight(1f))

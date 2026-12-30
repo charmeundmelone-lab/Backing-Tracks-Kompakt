@@ -11,7 +11,7 @@ private const val TAG = "Engine"
 
 /** So lange blendet Stopp einen laufenden Song aus (Fehlstart, vor der Hälfte). */
 const val AUSBLENDEN_MS = 1500L
-/** So lange blendet Stopp aus, wenn Jan den Song absichtlich beendet (nach der Hälfte), wie ein Fade-out. */
+/** So lange blendet Stopp nach der Hälfte aus, wie ein Fade-out: Da kürzt Jan meist das Ende ab. */
 const val AUSBLENDEN_ENDE_MS = 3000L
 private const val AUSBLENDEN_TAKT_MS = 40L
 
