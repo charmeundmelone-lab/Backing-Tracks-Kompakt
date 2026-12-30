@@ -1,8 +1,9 @@
 # Backing-Tracks Kompakt (TrikTrak) — Projektkontext für Claude
 
-Zwei Programme in einem Repo: die App **TrikTrak** für den Mudita Kompakt (`app/`) und das
-Laptop-Programm **TrikTrak Werkstatt** (`werkstatt/`). Beide benutzen denselben Text- und
-Ablauf-Code.
+Drei Programme in einem Repo: die App **TrikTrak** für den Mudita Kompakt (`app/`), das
+Laptop-Programm **TrikTrak Werkstatt** (`werkstatt/`) und seit 30.12. die Anzeige-App **TrikTrak
+Mitspieler** für ein zweites Handy (`mitspieler/`, Meldungsformat in `gemeinsam/`). TrikTrak und
+Werkstatt benutzen denselben Text- und Ablauf-Code.
 
 ## Session-Start
 
@@ -51,6 +52,8 @@ Ablauf-Code.
   Datei leer). Für Code das Edit-Werkzeug nehmen.
 
 ## Übergabe an die nächste Session (geschrieben 2026-11-15, ca. 00:55; Nachträge D, E, F unten drüber)
+
+**Stand 30.12.: Fassung 27 und die neue App „TrikTrak Mitspieler“ GEBAUT, NICHT INSTALLIERT (Arbeitsliste T).** Auf dem Mudita läuft weiter Fassung 26. Neu: Nachrichten kommen sofort zurück, wenn Jan TrikTrak verlässt; TrikTrak schickt Setliste und Spielstand per WLAN an ein zweites Handy (Nothing Phone macht den Hotspot, Mudita verbindet sich einmal). Nur auf dem Emulator geprüft. APKs in `.geraet/` (`fassung27-2026-12-30.apk`, `mitspieler1-2026-12-30.apk`). Testen auf einem einzigen Emulator geht: `adb forward tcp:47820 tcp:47820`, beide Apps installieren, Bildschirmgröße mit `wm size`/`wm density` wechseln.
 
 **Stand 26.12. ~02:10: Fassung 26 INSTALLIERT (Arbeitsliste S, Jans Ja: „installiere bitte sofort auf mudita“).** Jan: „wenn ich schließe, dann bleibt die Lautstärke immer voll aufgerissen“. TrikTrak hielt sie nach einem Song im Set noch 15 min fest, auch auf dem Startbildschirm. Jetzt lässt es beim Verlassen sofort los, wenn nichts läuft (`audio/LautstaerkeMerker.kt`, Stufe pro Ausgang in `files/lautstaerke-vorher.txt`, übersteht hartes Ende). Song/Pause und gesperrter Bildschirm in der Set-Pause halten weiter voll. „Bitte nicht stören“ unverändert. 119 App-Tests grün, Ablauf mit Set auf dem Emulator geprüft (8 von 8 Werten). NICHT gelaufen: Werkstatt-Tests (Akku), `testlauf.sh ablauf` und ein Test am Mudita selbst. Rückweg `.geraet/fassung25-2026-12-26.apk`.
 

@@ -103,8 +103,9 @@ object VolleLautstaerke {
         val c = ctx ?: return true
         if (!sichtbar && !gesperrt(c)) verlassen = true
         val halten = LautstaerkeMerker.halten(sichtbar, spielt(), showLaeuft(), verlassen)
-        // „Bitte nicht stören“ bleibt wie bisher auch nach dem Verlassen bis zum Ende der Show an.
-        val ruhe = sichtbar || spielt() || showLaeuft()
+        // 30.12. (Jan: „sobald ich rausgehe, dass ich dann wieder Nachrichten bekomme“): Die Ruhe folgt
+        // derselben Regel wie die Lautstärke. Vorher blieb sie nach dem Verlassen noch bis zu 15 min an.
+        val ruhe = halten
         val testLeise = File(c.filesDir, "test-leise").exists()
         // Testläufe (test-leise) schalten "Bitte nicht stören" nie ein (27.11.): Das Testskript beendet
         // die App am Ende hart, dann blieb die Ruhe an, und Anrufe kamen stumm an.

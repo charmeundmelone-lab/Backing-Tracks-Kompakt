@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">TrikTrak Mitspieler</string>
+    <color name="grund">#0B0C0E</color>
+    <style name="Thema" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/grund</item>
+        <item name="android:statusBarColor">@color/grund</item>
+        <item name="android:navigationBarColor">@color/grund</item>
+    </style>
+</resources>

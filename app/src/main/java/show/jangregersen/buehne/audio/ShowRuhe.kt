@@ -21,6 +21,24 @@ import java.io.File
 object ShowRuhe {
     private const val TAG = "ShowRuhe"
     private const val MERKER = "ruhe-vorher.txt"
+
+    /**
+     * Stumme Mitteilungen auch nicht zeigen (30.12., Jan will während der Show keine Nachrichten auf dem
+     * Bildschirm): nicht aufklappen, kein Anruf-Vollbild, kein Symbol, nicht in der Liste. Sie gehen nicht
+     * verloren, nach der Show stehen sie in der Liste. Vor Android 9 kennt das System nur Bildschirm an/aus.
+     */
+    private val UNSICHTBAR: Int = if (Build.VERSION.SDK_INT >= 28) {
+        NotificationManager.Policy.SUPPRESSED_EFFECT_FULL_SCREEN_INTENT or
+            NotificationManager.Policy.SUPPRESSED_EFFECT_LIGHTS or
+            NotificationManager.Policy.SUPPRESSED_EFFECT_PEEK or
+            NotificationManager.Policy.SUPPRESSED_EFFECT_STATUS_BAR or
+            NotificationManager.Policy.SUPPRESSED_EFFECT_BADGE or
+            NotificationManager.Policy.SUPPRESSED_EFFECT_AMBIENT or
+            NotificationManager.Policy.SUPPRESSED_EFFECT_NOTIFICATION_LIST
+    } else {
+        @Suppress("DEPRECATION")
+        (NotificationManager.Policy.SUPPRESSED_EFFECT_SCREEN_ON or NotificationManager.Policy.SUPPRESSED_EFFECT_SCREEN_OFF)
+    }
     /** Schon eingeschaltet: [an] wird sehr oft aufgerufen (bei jeder Zustandsänderung), dann nichts tun. */
     @Volatile private var ist = false
 
@@ -45,8 +63,8 @@ object ShowRuhe {
             }
             // Nur Medien dürfen durch (ab Android 9 eigene Kategorie; davor gehen Medien immer durch).
             val nurMedien = if (Build.VERSION.SDK_INT >= 28) NotificationManager.Policy.PRIORITY_CATEGORY_MEDIA else 0
-            if (p.priorityCategories != nurMedien) {
-                nm.notificationPolicy = NotificationManager.Policy(nurMedien, 0, 0, p.suppressedVisualEffects)
+            if (p.priorityCategories != nurMedien || p.suppressedVisualEffects != UNSICHTBAR) {
+                nm.notificationPolicy = NotificationManager.Policy(nurMedien, 0, 0, UNSICHTBAR)
             }
             if (nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_PRIORITY) {
                 nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)

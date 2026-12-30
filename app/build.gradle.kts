@@ -13,7 +13,7 @@ android {
         minSdk = 26
         targetSdk = 35
         // 2 = liest eingang.json (Zum Mudita senden), 3 = auch ganzer Bestand (Wiederherstellen).
-        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 26
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 27
         versionName = "0.1"
     }
 
@@ -40,6 +40,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    // Meldungen an die Mitspieler-Anzeige: derselbe Code in beiden Apps.
+    sourceSets["main"].java.srcDir("../gemeinsam/src")
     buildFeatures { compose = true }
     packaging {
         resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }

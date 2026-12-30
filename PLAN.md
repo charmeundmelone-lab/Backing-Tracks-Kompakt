@@ -1152,3 +1152,22 @@ Anlass: Lautstärke blieb nach dem Schließen auf voll, die leiser-Taste wurde z
 - [x] S2 Alte Stufe pro Ausgang in einer Datei, damit sie ein hartes Ende übersteht. 10 neue Tests, 119 App-Tests grün.
 - [x] S3 Fassung 26 installiert (26.12. ~02:10), Daten danach gleich. Rückweg `.geraet/fassung25-2026-12-26.apk`.
 - [ ] S4 Jans Test am Mudita. Die Stufe steht einmalig noch auf 15 (die alte war schon verloren), Jan stellt sie einmal selbst ein.
+
+## Arbeitsliste T – Fassung 27 und „TrikTrak Mitspieler“ (30.12.)
+
+Anlass: Mitspieler sollen auf einem zweiten Handy (Nothing Phone) sehen, was TrikTrak gerade tut. Jan: „super
+Überblick über alles, was gerade bei mir vorne passiert“, „einfach einzurichten“. Direkt Mudita ↔ Nothing Phone,
+nicht über das Pult.
+- [x] T1 `audio/VolleLautstaerke.kt`: „Bitte nicht stören“ geht beim Verlassen sofort aus (vorher bis 15 min später),
+  gleiche Regel wie die Lautstärke. `audio/ShowRuhe.kt`: stumme Mitteilungen klappen während der Show auch nicht auf.
+- [x] T2 TrikTrak sendet Setliste und Spielstand (`mitspieler/Sender.kt`, `Bericht.kt`, Port 47820, gemeinsames Format
+  in `gemeinsam/src/…/Meldung.kt`). Ohne Knopf, nur lesend, eigene Fäden, höchstens 4 Geräte aus dem eigenen Netz.
+- [x] T3 Neue App `mitspieler/` (Paket show.jangregersen.mitspieler): sucht TrikTrak im WLAN oder im eigenen Hotspot,
+  zeigt Lage, Song, Tonart, Restzeit, Songteil mit Vorwarnung, Danach, ganze Setliste. Läuft ohne Verbindung weiter.
+- [x] T4 Tests: 124 App, 7 Mitspieler, 36 Werkstatt grün. Emulator (Android 15): Song → Pause → nächster Song, Abriss
+  und Wiederverbinden, 12 Störverbindungen, SMS während und nach der Show, Hoch- und Querformat.
+- [ ] T5 Mit Jans Ja installieren: `.geraet/fassung27-2026-12-30.apk` (Mudita), `.geraet/mitspieler1-2026-12-30.apk`
+  (Nothing). Dann echter Test: Hotspot, Suche, Reichweite, Störgeräusche an der Anlage, Akku. Der Emulator hat keinen Hotspot.
+- [ ] T6 36 Songs ohne Tonart. Jans Idee: auf dem Nothing Phone eintragen, gleicht sich mit TrikTrak ab. Vorschlag offen.
+- Bekannt: Liegt TrikTrak im Hintergrund und nichts läuft, meldet die Anzeige „Keine Verbindung“ (vermutlich friert
+  Android die App ein). Sobald TrikTrak vorne ist, kommt sie wieder.

@@ -15,3 +15,4 @@ dependencyResolutionManagement {
 rootProject.name = "BackingTracksKompakt"
 include(":app")
 include(":werkstatt")
+include(":mitspieler")
