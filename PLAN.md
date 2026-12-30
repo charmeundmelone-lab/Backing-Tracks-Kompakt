@@ -1166,7 +1166,7 @@ nicht über das Pult.
   zeigt Lage, Song, Tonart, Restzeit, Songteil mit Vorwarnung, Danach, ganze Setliste. Läuft ohne Verbindung weiter.
 - [x] T4 Tests: 124 App, 7 Mitspieler, 36 Werkstatt grün. Emulator (Android 15): Song → Pause → nächster Song, Abriss
   und Wiederverbinden, 12 Störverbindungen, SMS während und nach der Show, Hoch- und Querformat.
-- [ ] T5 Installieren (Jans Ja für diese Aufgabe am 30.12.: „selbstverständlich darfst du Zugriff haben“):
+- [ ] T5 Installieren (Jan am 30.12. allgemein: „selbstverständlich darfst du Zugriff haben“; direkt davor kurz sein Ja holen):
   `.geraet/fassung27-2026-12-30.apk` (Mudita), `.geraet/mitspieler1-2026-12-30.apk` (Nothing) und
   `.geraet/mitspieler-teile-2026-12-30.txt` per run-as nach `files/mitspieler-teile.txt` (Mudita). Dann echter Test:
   Hotspot, Suche, Reichweite, Störgeräusche an der Anlage, Akku. Der Emulator hat keinen Hotspot.
