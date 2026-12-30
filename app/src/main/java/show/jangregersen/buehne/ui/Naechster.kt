@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -34,6 +35,12 @@ import show.jangregersen.buehne.spiel.kapoSchritt
 // Jan: „Ich verpasse manchmal Tonart und Kapo zum nächsten Song während des Gigs.“ Zwei Bausteine,
 // überall gleich: das kleine Schild (Leiste, Textseite) und die große Tafel zwischen zwei Songs.
 // Schwarz auf hellem bzw. weiß auf schwarzem Grund gefüllt = der Kapo wandert, Jan muss umgreifen.
+
+/** Stopp-Zeichen, solange es nichts zu stoppen gibt: nur der Umriss, aber in voller Farbe (kein Grau). */
+@Composable
+fun StoppLeer(farbe: androidx.compose.ui.graphics.Color) {
+    Box(Modifier.height(18.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(14.dp).border(2.dp, farbe, RoundedCornerShape(2.dp))) }
+}
 
 /** „KAPO 2 · D“ bzw. „OHNE KAPO · D“. */
 fun kapoTonartText(s: Song): String =

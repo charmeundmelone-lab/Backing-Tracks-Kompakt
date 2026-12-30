@@ -353,7 +353,8 @@ private fun SetBereich(navi: Navi, setId: Long) {
 // 5 Songs pro Seite (Jan: lieber weniger Songs, dafür lesbar).
 
 /** Höhe jeder Zeile im Reiter „Set“ (SeitenListe braucht eine feste Höhe). */
-private val SET_ZEILE = 63.dp
+// 30.12.: 60 statt 63, gleiche Schrift. Über der Liste steht am Mudita noch die Statuszeile (36 dp), mit 63 passten nur noch vier Songs.
+private val SET_ZEILE = 60.dp
 
 private enum class SetArt { OFFEN, JETZT, GESPIELT, DANACH }
 
@@ -385,7 +386,7 @@ private fun SetZeile(nr: String, s: Song, e: Eintrag, art: SetArt, mitAutomatik:
             Modifier.fillMaxSize()
                 .then(when {
                     jetzt -> Modifier.padding(start = 6.dp, end = 12.dp, top = 1.dp, bottom = 1.dp).clip(form).background(Schwarz).semantics { contentDescription = "Jetzt dran" }
-                    danach -> Modifier.padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 0.dp).clip(form).border(3.dp, Schwarz, form).semantics { contentDescription = "Danach dran" }
+                    danach -> Modifier.padding(start = 6.dp, end = 12.dp, top = 1.dp, bottom = 1.dp).clip(form).border(3.dp, Schwarz, form).semantics { contentDescription = "Danach dran" }
                     else -> Modifier.padding(horizontal = 10.dp)
                 })
                 .combinedClickable(interactionSource = quelle, indication = null, onClick = onTipp, onLongClick = onLang)
@@ -402,7 +403,8 @@ private fun SetZeile(nr: String, s: Song, e: Eintrag, art: SetArt, mitAutomatik:
                     else -> T("$nr", titelStil(24.sp).knapp(), zeilen = 1, ueberlauf = TextOverflow.Visible)
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            // Etwas nach oben gerückt, damit die Schilder unten nicht an den Rahmen stoßen.
+            Column(Modifier.weight(1f).offset(y = (-1.5).dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 PassenderTitel(s.titel, { titelStil(it, vorne).knapp() }, 26)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     // 27.11.: Hat der Song, der jetzt dran ist, eine Notiz, steht sie hier statt Kapo/Tonart/Länge
@@ -694,12 +696,12 @@ private fun PlayerLeiste(navi: Navi) {
 
     // 21.11. wie die alte App: oben der jetzige Song groß mit seiner Zeit, darunter "Danach: …".
     // Feste Schriftgrößen, feste Höhen, immer dieselben drei Knöpfe an derselben Stelle.
-    Column(Modifier.fillMaxWidth().background(Schwarz).padding(start = 12.dp, end = 12.dp, top = 5.dp, bottom = 8.dp)) {
+    Column(Modifier.fillMaxWidth().background(Schwarz).padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp)) {
         // Fortschritt als dünne Linie (nur solange der Song läuft; sonst bleibt der Platz leer).
         Box(Modifier.fillMaxWidth().height(5.dp)) {
             if (song != null && angespielt && pause == null) Fortschritt(song, z.dauerMs)
         }
-        Abstand(3.dp)
+        Abstand(2.dp)
         // Zeile 1: Zustand links, bei laufendem Song sein Kapo und seine Tonart klein rechts.
         Row(Modifier.fillMaxWidth().height(19.dp), verticalAlignment = Alignment.CenterVertically) {
             val fussStand by App.fuss.stand.collectAsState()
@@ -729,7 +731,7 @@ private fun PlayerLeiste(navi: Navi) {
             if (song != null && angespielt && pause == null) T(kapoTonartText(song), titelStil(15.sp, Weiss).knapp(), Modifier.padding(start = 6.dp), zeilen = 1)
         }
         // Zeile 2: der jetzige Song groß, rechts seine Restzeit (bzw. Länge, in der Pause der Countdown).
-        Row(Modifier.fillMaxWidth().height(37.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f).offset(y = (-2).dp)) {
                 val ohneSong = when { z.setDurch != null -> "Set zu Ende"; set != null && set.eintraege.isNotEmpty() && set.eintraege.none { !it.gespielt } -> "Alle Songs gespielt"; set != null && set.eintraege.isEmpty() -> "Set ist leer"; set != null -> "Song antippen"; else -> "Song im Archiv wählen" }
                 PassenderTitel(song?.titel ?: ohneSong, { titelStil(it, Weiss).knapp() }, 26)
@@ -768,7 +770,7 @@ private fun PlayerLeiste(navi: Navi) {
                 if (z.rueckgaengig != null) TextKnopf("Rückgängig", Modifier, Art.UMRISS, 48.dp, 16.sp, radius = 12.dp) { App.buehne.rueckgaengig() }
             }
         }
-        Abstand(5.dp)
+        Abstand(4.dp)
         // Immer dieselben drei Knöpfe: Text · Play/Pause · Stopp. In der Pause zwischen zwei Songs
         // startet Play sofort und Stopp hält die Automatik an.
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -796,10 +798,11 @@ private fun PlayerLeiste(navi: Navi) {
             }
             // Stopp: anhalten und an den Anfang, der Song bleibt dran (20.11.); in der Pause: Automatik anhalten.
             // 12.12. (Jan): ein Tipp genügt (vorher seit 27.11. zwei Tipps mit „Nochmal tippen“).
-            LeistenKnopf(Modifier.weight(1f), voll = false, aktiv = angespielt || pause != null || z.probe,
+            val stoppbar = angespielt || pause != null || z.probe
+            LeistenKnopf(Modifier.weight(1f), voll = false, aktiv = stoppbar,
                 beschreibung = if (pause != null) "Anhalten" else "Stopp",
                 onClick = { App.buehne.stoppTipp() }) { f ->
-                Symbol(Sym.STOP, f, 18.dp)
+                if (stoppbar) Symbol(Sym.STOP, f, 18.dp) else StoppLeer(f)
                 T(if (pause != null) "Anhalten" else "Stopp", textStil(15.sp, f, FontWeight.Bold), zeilen = 1)
             }
         }
@@ -830,14 +833,13 @@ private fun LeistenKnopf(modifier: Modifier, voll: Boolean = false, aktiv: Boole
     val quelle = remember { MutableInteractionSource() }
     val gedrueckt by quelle.collectIsPressedAsState()
     val hell = voll != gedrueckt
-    val rand = if (aktiv) Weiss else Weiss.copy(alpha = 0.4f)
-    // Ausgegraut immer hellgrau auf Schwarz (vorher war das Zeichen im gefüllten Knopf unsichtbar).
-    val vorne = if (aktiv) (if (hell) Schwarz else Weiss) else Weiss.copy(alpha = 0.4f)
+    // 30.12. (Jan: „Der Kontrast der unteren Knöpfe am Rand im Player ist nicht gut“): kein Grau mehr auf
+    // Schwarz. Was gerade nichts tut, ist genauso weiß beschriftet und hat nur einen dünnen Rand.
     val form = RoundedCornerShape(13.dp)
     Column(
-        modifier.height(54.dp).clip(form).background(if (hell && aktiv) Weiss else Schwarz).border(2.5.dp, rand, form)
+        modifier.height(54.dp).clip(form).background(if (hell && aktiv) Weiss else Schwarz).border(if (aktiv) 3.dp else 1.5.dp, Weiss, form)
             .clickable(interactionSource = quelle, indication = null, enabled = aktiv, onClickLabel = beschreibung, onClick = onClick)
             .semantics { contentDescription = beschreibung },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center
-    ) { inhalt(if (hell && aktiv) Schwarz else vorne) }
+    ) { inhalt(if (hell && aktiv) Schwarz else Weiss) }
 }
