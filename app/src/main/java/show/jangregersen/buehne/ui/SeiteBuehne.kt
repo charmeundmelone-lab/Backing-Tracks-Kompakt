@@ -124,35 +124,18 @@ fun BuehneSeite(navi: Navi, zurueckAmEnde: Boolean = true) {
         val testblick by Testblick.position.collectAsState()
         if (!z.probe || testblick != null) DanachBlock(folge(b, z), song, z.rueckgaengig != null, z.eingriffText)
         // Drei Knöpfe, immer an derselben Stelle (15.11.): Liste · Play/Pause · Beenden bzw. Überspringen.
-        val knopfH = if (song.lyrics.isNotBlank()) 54.dp else 62.dp // 12.12.: bei Text etwas flacher, mehr Platz für die Zeilen
-        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = if (song.lyrics.isNotBlank()) 7.dp else 14.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Knopf(Modifier.weight(1f), hoehe = knopfH, beschreibung = "Zur Setliste", onClick = { if (z.probe) navi.zurueck() else navi.vomText() }) { f ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Symbol(Sym.LISTE, f, 20.dp)
-                    T(if (z.probe) "Zurück" else "Liste", textStil(15.sp, f, FontWeight.Bold), zeilen = 1)
-                }
-            }
-            SymbolKnopf(if (z.spielt) Sym.PAUSE else Sym.PLAY, if (z.spielt) "Pause" else "Abspielen", Modifier.weight(1.5f), Art.VOLL, hoehe = knopfH, groesse = 26.dp) { App.buehne.playPause() }
+        val knopfH = if (song.lyrics.isNotBlank()) 52.dp else 62.dp // 12.12.: bei Text etwas flacher, mehr Platz für die Zeilen
+        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = if (song.lyrics.isNotBlank()) 8.dp else 14.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SymbolKnopf(if (z.probe) Sym.LINKS else Sym.LISTE, "Zur Setliste", Modifier.weight(1f), hoehe = knopfH, groesse = 26.dp) { if (z.probe) navi.zurueck() else navi.vomText() }
+            SymbolKnopf(if (z.spielt) Sym.PAUSE else Sym.PLAY, if (z.spielt) "Pause" else "Abspielen", Modifier.weight(1.5f), Art.VOLL, hoehe = knopfH, groesse = 28.dp) { App.buehne.playPause() }
             when {
-                z.probe -> SymbolKnopf(Sym.STOP, "Stopp", Modifier.weight(1f), hoehe = knopfH, groesse = 20.dp) { App.buehne.stopp() }
+                z.probe -> SymbolKnopf(Sym.STOP, "Stopp", Modifier.weight(1f), hoehe = knopfH, groesse = 27.dp) { App.buehne.stopp() }
                 // 20.11. (Jan): Stopp = anhalten, an den Anfang, zurück zur Set-Ansicht. Der Song bleibt dran.
                 // 12.12. (Jan): ein Tipp genügt, dann blendet er aus und es geht zur Set-Ansicht
                 // (vorher seit 27.11. zwei Tipps mit „Nochmal tippen“).
-                angespielt -> Knopf(Modifier.weight(1f), Art.UMRISS, knopfH, beschreibung = "Stopp", onClick = {
-                    if (App.buehne.stoppTipp()) navi.vomText()
-                }) { f ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Symbol(Sym.STOP, f, 18.dp)
-                        T("Stopp", textStil(15.sp, f, FontWeight.Bold), zeilen = 1)
-                    }
-                }
-                // 21.11.: immer dieselben Knöpfe wie in der Leiste; vor dem Start hat Stopp nur einen dünnen Rand.
-                else -> Knopf(Modifier.weight(1f), Art.DUENN, knopfH, aktiv = false, beschreibung = "Stopp", onClick = { }) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        StoppLeer(Schwarz)
-                        T("Stopp", textStil(15.sp, Schwarz, FontWeight.Bold), zeilen = 1)
-                    }
-                }
+                angespielt -> SymbolKnopf(Sym.STOP, "Stopp", Modifier.weight(1f), hoehe = knopfH, groesse = 27.dp) { if (App.buehne.stoppTipp()) navi.vomText() }
+                // Wie in der Leiste: Vor dem Start gibt es nichts zu stoppen, der Platz bleibt frei.
+                else -> Box(Modifier.weight(1f))
             }
         }
     }
@@ -193,7 +176,7 @@ private fun BuehnenKopf(song: Song, ober: String, dauerMs: Long, spielt: Boolean
     // 4.12. (Lesezeile, "Platz bestens nutzen"): Bei Songs mit Text Titel und Restzeit in EINER
     // Reihe, gleiche Größen; zu lange Titel enden mit "…". Das bringt eine Textzeile mehr.
     if (kompakt) {
-        Column(Modifier.fillMaxWidth().background(Schwarz).padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.fillMaxWidth().background(Schwarz).padding(start = 18.dp, end = 18.dp, top = 3.dp, bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 T(song.titel, titelStil(28.sp, Weiss).copy(lineHeight = 30.sp), Modifier.weight(1f).padding(end = 10.dp), zeilen = 1)
                 Box(Modifier.width(zeitBreite), contentAlignment = Alignment.BottomEnd) {
@@ -234,46 +217,15 @@ fun SetEndeHinweis(text: String) {
 }
 
 /**
- * Unter dem Text: was danach kommt, immer an derselben Stelle. 30.12. (Jan: „Ich verpasse manchmal Tonart
- * und Kapo zum nächsten Song“): Kapo und Tonart stehen jetzt schon während des Songs als Schild dabei,
- * schwarz gefüllt, wenn der Kapo wandert. Feste Höhen, nichts verschiebt sich. Die Höhe ist knapp gerechnet:
- * Am Mudita (Statuszeile 36 dp) kostet jedes dp mehr eine Textzeile pro Hälfte, deshalb dort nachmessen.
+ * Unter dem Text: was danach kommt, in derselben Zeile wie in der Player-Leiste ([DanachZeile]). Die Höhe ist
+ * knapp gerechnet: Am Mudita (Statuszeile 36 dp) kostet jedes dp mehr eine Textzeile pro Hälfte, dort nachmessen.
  */
 @Composable
 private fun DanachBlock(folge: Folge, aktuell: Song, rueckgaengig: Boolean, eingriff: String?) {
-    val naechster = folge.song
-    Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 2.dp)) {
+    Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp)) {
         Linie(dicke = 2.5.dp)
-        Row(Modifier.fillMaxWidth().padding(top = 1.dp).height(53.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Column(Modifier.weight(1f)) {
-                Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Etikett(if (folge.folgeSet != null) "Danach · ${folge.folgeSet.name}" else "Danach", Modifier.weight(1f, fill = false).padding(end = 3.dp))
-                        if (naechster != null && !rueckgaengig) {
-                            val (sym, text) = when {
-                                !folge.weiter -> Sym.STOP to "hält an"
-                                aktuell.ansageNachher.isNotBlank() -> Sym.MIKRO to "Ansage ${zeit(aktuell.ansageNachherMs)}"
-                                naechster.ansageVorher.isNotBlank() -> Sym.MIKRO to "Ansage ${zeit(naechster.ansageVorherMs)}"
-                                aktuell.pauseDanach > 0 -> null to "Pause ${pauseText(aktuell.pauseDanach)}"
-                                else -> null to "ohne Pause"
-                            }
-                            if (sym != null) Symbol(sym, Schwarz, 13.dp)
-                            T(text, textStil(15.sp).knapp(), zeilen = 1)
-                        }
-                    }
-                    if (naechster != null) KapoSchild(naechster, auffaellig = kapoSchritt(aktuell, naechster)?.wechsel == true, aufSchwarz = false, hoehe = 26.dp, groesse = 20)
-                }
-                // Der Titel hat die ganze Breite für sich (Jan, 30.12.: „Wenn der Danach-Song zu lang ist, ist er nicht erkennbar“).
-                Box(Modifier.fillMaxWidth().height(27.dp).offset(y = (-5).dp), contentAlignment = Alignment.CenterStart) {
-                    // 30.12. (Fußschalter): Schleife, Sprung oder „Band weg“ steht dort, wo Jan ohnehin nach „Danach“ schaut.
-                    if (eingriff != null) Box(Modifier.fillMaxWidth().height(26.dp).clip(RoundedCornerShape(10.dp)).background(Schwarz).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
-                        T(eingriff, titelStil(20.sp, Weiss), zeilen = 1)
-                    } else PassenderTitel(naechster?.titel ?: if (folge.ohneSet) "im Archiv wählen" else "Set zu Ende", { titelStil(it).knapp() }, 25)
-                }
-            }
-            // Nach dem Antippen eines Songs (8 s): Rückgängig genau dort, wo man das Ergebnis sieht.
-            if (rueckgaengig) TextKnopf("Rückgängig", Modifier, Art.VOLL, 48.dp, 16.sp, radius = 12.dp) { App.buehne.rueckgaengig() }
-        }
+        Abstand(3.dp)
+        DanachZeile(folge, aktuell, aufSchwarz = false, eingriff = eingriff, undo = if (rueckgaengig) ({ App.buehne.rueckgaengig() }) else null, mitHalt = true)
     }
 }
 

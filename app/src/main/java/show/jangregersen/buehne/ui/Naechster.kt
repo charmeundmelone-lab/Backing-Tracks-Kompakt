@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -36,15 +38,15 @@ import show.jangregersen.buehne.spiel.kapoSchritt
 // überall gleich: das kleine Schild (Leiste, Textseite) und die große Tafel zwischen zwei Songs.
 // Schwarz auf hellem bzw. weiß auf schwarzem Grund gefüllt = der Kapo wandert, Jan muss umgreifen.
 
-/** Stopp-Zeichen, solange es nichts zu stoppen gibt: nur der Umriss, aber in voller Farbe (kein Grau). */
+/** Der Pfeil „kommt danach“ (30.12., Jan: „Statt danach würde auch ein Pfeil reichen“), überall derselbe. */
 @Composable
-fun StoppLeer(farbe: androidx.compose.ui.graphics.Color) {
-    Box(Modifier.height(18.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(14.dp).border(2.dp, farbe, RoundedCornerShape(2.dp))) }
+fun DanachPfeil(farbe: androidx.compose.ui.graphics.Color, groesse: Dp = 20.dp) {
+    Box(Modifier.semantics { contentDescription = "DANACH" }) { Symbol(Sym.PFEIL, farbe, groesse) }
 }
 
-/** „KAPO 2 · D“ bzw. „OHNE KAPO · D“. */
+/** „KAPO 2 · D“; „KAPO 0“ statt „OHNE KAPO“: gleich breit wie die anderen, so bleibt Platz für den Titel daneben. */
 fun kapoTonartText(s: Song): String =
-    (if (s.kapo > 0) "KAPO ${s.kapo}" else "OHNE KAPO") + (s.tonart.trim().takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "")
+    "KAPO ${s.kapo.coerceAtLeast(0)}" + (s.tonart.trim().takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "")
 
 /** Kleines Schild mit Kapo und Tonart. [auffaellig] = gefüllt. */
 @Composable
@@ -57,6 +59,47 @@ fun KapoSchild(song: Song, auffaellig: Boolean, aufSchwarz: Boolean, hoehe: Dp, 
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) { T(kapoTonartText(song), titelStil(groesse.sp, if (auffaellig) grund else vorne).knapp(), zeilen = 1, ueberlauf = TextOverflow.Visible) }
+}
+
+/** Rückgängig, 8 s nach dem Antippen eines Songs. */
+@Composable
+fun UndoKnopf(aufSchwarz: Boolean, onClick: () -> Unit) {
+    val form = RoundedCornerShape(9.dp)
+    Box(
+        Modifier.width(58.dp).height(34.dp).clip(form).background(if (aufSchwarz) Weiss else Schwarz).tipp(onClick = onClick).semantics { contentDescription = "Rückgängig" },
+        contentAlignment = Alignment.Center
+    ) { Symbol(Sym.UNDO, if (aufSchwarz) Schwarz else Weiss, 21.dp) }
+}
+
+/**
+ * Was nach dem laufenden Song kommt, in EINER Zeile: Pfeil, Titel, Kapo und Tonart. Gleich in der Player-Leiste
+ * und auf der Textseite (30.12.). [mitHalt] = auch zeigen, dass danach eine Ansage kommt oder angehalten wird.
+ */
+@Composable
+fun DanachZeile(folge: show.jangregersen.buehne.spiel.Folge, aktuell: Song, aufSchwarz: Boolean, eingriff: String?, undo: (() -> Unit)?, mitHalt: Boolean = false) {
+    val vorne = if (aufSchwarz) Weiss else Schwarz
+    val grund = if (aufSchwarz) Schwarz else Weiss
+    val kommt = folge.song
+    Row(Modifier.fillMaxWidth().height(34.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Fußschalter: Schleife, Sprung oder „Band weg“ steht dort, wo Jan ohnehin nach dem Nächsten schaut.
+        if (eingriff != null) Box(Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(8.dp)).background(vorne).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+            T(eingriff, titelStil(22.sp, grund).knapp(), zeilen = 1)
+        } else {
+            DanachPfeil(vorne, 22.dp)
+            val name = kommt?.titel ?: if (folge.ohneSet) "im Archiv wählen" else "Set zu Ende"
+            // Die Schrift sitzt tief in ihrer Zeile, deshalb etwas höher.
+            Box(Modifier.weight(1f).offset(y = (-2).dp)) { PassenderTitel(if (kommt != null && folge.folgeSet != null) "${folge.folgeSet.name}: $name" else name, { titelStil(it, vorne).knapp() }, 23) }
+            // Solange „Rückgängig“ dasteht (8 s), steht es statt des Kapo-Schilds: So bleibt der Titel ganz.
+            if (kommt != null && undo == null) {
+                if (mitHalt) {
+                    if (!folge.weiter) Box(Modifier.semantics { contentDescription = "hält an" }) { Symbol(Sym.STOP, vorne, 16.dp) }
+                    else if (aktuell.ansageNachher.isNotBlank() || kommt.ansageVorher.isNotBlank()) Box(Modifier.semantics { contentDescription = "Ansage" }) { Symbol(Sym.MIKRO, vorne, 18.dp) }
+                }
+                KapoSchild(kommt, auffaellig = kapoSchritt(aktuell, kommt)?.wechsel == true, aufSchwarz = aufSchwarz, hoehe = 32.dp, groesse = 22)
+            }
+        }
+        if (undo != null) UndoKnopf(aufSchwarz, undo)
+    }
 }
 
 /**
@@ -72,7 +115,10 @@ fun NaechsterTafel(song: Song, vorher: Song?, ober: String, modifier: Modifier =
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Etikett(ober, Modifier.weight(1f).padding(start = 4.dp))
+            Row(Modifier.weight(1f).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DanachPfeil(Schwarz, 26.dp)
+                Etikett(ober)
+            }
             rechts?.invoke()
         }
         // Hier darf ein langer Titel zwei Zeilen haben, abgeschnitten nützt er nichts (Jan, 30.12.).

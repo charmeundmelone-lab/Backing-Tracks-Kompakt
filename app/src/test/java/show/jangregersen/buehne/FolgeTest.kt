@@ -130,7 +130,7 @@ class FolgeTest {
 
     @Test fun kapoSchild() {
         assertEquals("KAPO 2 · D", kapoTonartText(song(1, kapo = 2, ton = "D")))
-        assertEquals("OHNE KAPO · F#m", kapoTonartText(song(1, ton = "F#m")))
+        assertEquals("KAPO 0 · F#m", kapoTonartText(song(1, ton = "F#m")))
         assertEquals("KAPO 5", kapoTonartText(song(1, kapo = 5)))
     }
 

@@ -78,8 +78,7 @@ fun passtKapo(s: Song, kapo: Int) = kapo < 0 || s.kapo.coerceAtLeast(0) == kapo
 fun archivMeta(s: Song) = listOf(
     if (s.kapo > 0) "Kapo ${s.kapo}" else "ohne Kapo",
     s.tonart.trim(),
-    if (s.dauerMs > 0) zeit(s.dauerMs) else "",
-    if (s.lyrics.isBlank()) "ohne Text" else ""
+    if (s.dauerMs > 0) zeit(s.dauerMs) else ""
 ).filter { it.isNotBlank() }.joinToString(" · ")
 
 /** Ein Platz in der Archiv-Liste: ein Song oder der Trenner „Heute gespielt“. */
@@ -92,8 +91,8 @@ fun archivPosten(offen: List<Song>, gespielt: List<Song>): List<ArchivPosten> =
     offen.map { ArchivPosten.Lied(it, false) } +
         (if (gespielt.isEmpty()) emptyList() else listOf(ArchivPosten.Trenner(gespielt.size)) + gespielt.map { ArchivPosten.Lied(it, true) })
 
-/** Schild rechts an einer Archiv-Zeile: [voll] = schwarz gefüllt (JETZT, DANACH, im Set). */
-data class Schild(val text: String, val voll: Boolean)
+/** Schild rechts an einer Archiv-Zeile: [voll] = schwarz gefüllt (JETZT, DANACH, im Set). Mit [sym] steht nur das Zeichen da. */
+data class Schild(val text: String, val voll: Boolean, val sym: Sym? = null)
 
 /** Filter des Archivs, solange die App läuft (bleibt beim Wechsel zum Set erhalten). */
 object ArchivFilterZustand {
@@ -135,7 +134,7 @@ fun ArchivFilter(alle: List<Song>, modifier: Modifier = Modifier) {
 fun passtFilter(s: Song) = passtKapo(s, ArchivFilterZustand.kapo) && (ArchivFilterZustand.tempo == Tempo.OHNE || s.tempo == ArchivFilterZustand.tempo)
 
 /** Höhe einer Archiv-Zeile: Titel groß wie in der Setliste, darunter Kapo · Tonart · Länge. */
-val ARCHIV_ZEILE = 55.dp
+val ARCHIV_ZEILE = 56.dp
 
 /** Was im Archiv gerade zu sehen ist: das große Buchstabenfeld oder die Liste. */
 class ArchivBlick(feld: Boolean) { var feld by mutableStateOf(feld) }
@@ -348,11 +347,18 @@ fun ArchivZeile(s: Song, gespielt: Boolean, schild: Schild?, onLang: () -> Unit,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 PassenderTitel(s.titel, { titelStil(it, farbe).knapp() }, 24)
-                T(archivMeta(s), textStil(15.sp, farbe), zeilen = 1)
+                // Songs mit Text tragen das Textzeichen (30.12., vorher stand bei fast allen „ohne Text“).
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    T(archivMeta(s), textStil(15.sp, farbe), zeilen = 1)
+                    if (s.lyrics.isNotBlank()) Box(Modifier.semantics { contentDescription = "mit Text" }) { Symbol(Sym.ZEILEN, farbe, 14.dp) }
+                }
             }
             if (schild != null) {
                 val form = RoundedCornerShape(8.dp)
-                Box(
+                if (schild.sym != null) Box(
+                    Modifier.width(42.dp).height(30.dp).clip(form).background(Schwarz).semantics { contentDescription = schild.text }, contentAlignment = Alignment.Center
+                ) { Symbol(schild.sym, Weiss, 17.dp) }
+                else Box(
                     Modifier.clip(form).background(if (schild.voll) Schwarz else Weiss).border(2.dp, if (gespielt && !schild.voll) Grau else Schwarz, form).padding(horizontal = 7.dp, vertical = 2.dp)
                 ) { T(schild.text, textStil(15.sp, if (schild.voll) Weiss else farbe, FontWeight.Bold).knapp(), zeilen = 1, ueberlauf = TextOverflow.Ellipsis) }
             }
@@ -379,8 +385,8 @@ fun ArchivSeite(navi: Navi, zielSetId: Long) {
     androidx.activity.compose.BackHandler(enabled = blick.feld) { blick.feld = false }
     Column(Modifier.fillMaxSize()) {
         KopfBand("Songs dazu", zielSet.name, zurueck = { navi.zurueck() }, rechts = { WeisserKnopfImBand("Fertig") { navi.zurueck() } })
-        SetLaenge(zielSet, b)
-        T(antwort ?: "Tipp = dazu, nochmal = wieder raus.", textStil(15.sp, gewicht = if (antwort != null) FontWeight.Bold else FontWeight.SemiBold), Modifier.padding(start = 14.dp, end = 14.dp, top = 3.dp), zeilen = 1)
+        SetLaenge(zielSet, b, antwort)
+        androidx.compose.runtime.LaunchedEffect(antwort) { if (antwort != null) { kotlinx.coroutines.delay(5000); antwort = null } }
         ArchivBlock(
             blick, archivPosten(offen, gespielt), b.songs, "setarchiv${zielSet.id}${ArchivFilterZustand.kapo}${ArchivFilterZustand.tempo}",
             Modifier.weight(1f), filterImmer = true,
@@ -388,7 +394,7 @@ fun ArchivSeite(navi: Navi, zielSetId: Long) {
                 val f = imGig[s.id]?.firstOrNull()
                 when {
                     f == null -> null
-                    f.setId == zielSet.id -> Schild("IM SET", true)
+                    f.setId == zielSet.id -> Schild("IM SET", true, Sym.HAKEN)
                     else -> Schild(f.setName, false)
                 }
             },
@@ -412,13 +418,15 @@ fun ArchivSeite(navi: Navi, zielSetId: Long) {
 
 /** Wie lang das Set ist: groß die Musik, daneben mit den Pausen dazwischen. Steht über jeder Seite, die ein Set verändert. */
 @Composable
-fun SetLaenge(set: SetListe, b: Bestand) {
+fun SetLaenge(set: SetListe, b: Bestand, antwort: String? = null) {
     val musik = set.dauerMs(b)
     val ganz = set.mitPausenMs(b)
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
         Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             T(minuten(musik), titelStil(40.sp).copy(fontFeatureSettings = "tnum"), Modifier.weight(1f).semantics { contentDescription = "Set-Länge ${minuten(musik)}" }, zeilen = 1)
-            Column(horizontalAlignment = Alignment.End) {
+            // Eine Antwort („Steht schon in Set 2“) steht ein paar Sekunden hier; die Länge links bleibt immer stehen.
+            if (antwort != null) T(antwort, textStil(16.sp, gewicht = FontWeight.Bold).knapp(), Modifier.weight(1.6f), zeilen = 2)
+            else Column(horizontalAlignment = Alignment.End) {
                 T("${set.eintraege.size} ${if (set.eintraege.size == 1) "Song" else "Songs"}", textStil(16.sp, gewicht = FontWeight.Bold).knapp(), zeilen = 1)
                 T(if (minuten(ganz) != minuten(musik)) "mit Pausen ${minuten(ganz)}" else "nur Musik", textStil(16.sp).knapp(), zeilen = 1)
             }

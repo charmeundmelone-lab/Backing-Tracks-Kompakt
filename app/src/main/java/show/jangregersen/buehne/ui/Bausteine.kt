@@ -235,7 +235,9 @@ fun Linie(modifier: Modifier = Modifier, dicke: Dp = 1.dp) =
 
 // ── Symbole (selbst gezeichnet, Strichstärke wie Mudita) ────────────────────
 
-enum class Sym { PLAY, PAUSE, STOP, WEITER, LISTE, MIKRO, HAKEN, PLUS, MINUS, KREUZ, LINKS, RECHTS, HOCH, RUNTER, ORDNER, PUNKTE, ZEILEN, AUFNAHME, ZURUECK10 }
+enum class Sym { PLAY, PAUSE, STOP, WEITER, LISTE, MIKRO, HAKEN, PLUS, MINUS, KREUZ, LINKS, RECHTS, HOCH, RUNTER, ORDNER, PUNKTE, ZEILEN, AUFNAHME, ZURUECK10,
+    // 30.12. (Jan: „Statt danach würde auch ein Pfeil reichen … Nicht so vollgepackt“)
+    PFEIL, UNDO, UHR, FUSS, LAUTSPRECHER, KOPFHOERER, BLUETOOTH, STECKER }
 
 @Composable
 fun Symbol(sym: Sym, farbe: Color, groesse: Dp = 22.dp) {
@@ -275,6 +277,32 @@ private fun DrawScope.zeichne(sym: Sym, f: Color) {
         Sym.ORDNER -> pfad(0.08f to 0.25f, 0.4f to 0.25f, 0.5f to 0.35f, 0.92f to 0.35f, 0.92f to 0.82f, 0.08f to 0.82f, zu = true)
         Sym.PUNKTE -> for (x in listOf(0.18f, 0.5f, 0.82f)) drawCircle(f, 0.1f * w, Offset(x * w, 0.5f * h))
         Sym.AUFNAHME -> drawCircle(f, 0.4f * w, Offset(0.5f * w, 0.5f * h))
+        Sym.PFEIL -> { pfad(0.08f to 0.5f, 0.9f to 0.5f); pfad(0.56f to 0.16f, 0.92f to 0.5f, 0.56f to 0.84f) }
+        Sym.UNDO -> {
+            pfad(0.36f to 0.1f, 0.1f to 0.34f, 0.36f to 0.58f); pfad(0.1f to 0.34f, 0.62f to 0.34f)
+            drawArc(f, -90f, 180f, false, Offset(0.35f * w, 0.34f * h), Size(0.55f * w, 0.55f * h), style = strich)
+            pfad(0.62f to 0.89f, 0.34f to 0.89f)
+        }
+        Sym.UHR -> { drawCircle(f, 0.42f * w, Offset(0.5f * w, 0.5f * h), style = strich); pfad(0.5f to 0.26f, 0.5f to 0.52f, 0.68f to 0.62f) }
+        // Fußschalter: flacher Kasten mit drei Tastern.
+        Sym.FUSS -> {
+            drawRoundRect(f, Offset(0.06f * w, 0.24f * h), Size(0.88f * w, 0.52f * h), androidx.compose.ui.geometry.CornerRadius(0.1f * w), style = Stroke(0.1f * w))
+            for (x in listOf(0.28f, 0.5f, 0.72f)) drawCircle(f, 0.075f * w, Offset(x * w, 0.5f * h))
+        }
+        Sym.LAUTSPRECHER -> {
+            pfad(0.06f to 0.36f, 0.26f to 0.36f, 0.5f to 0.12f, 0.5f to 0.88f, 0.26f to 0.64f, 0.06f to 0.64f, zu = true, fuellen = true)
+            drawArc(f, -50f, 100f, false, Offset(0.42f * w, 0.32f * h), Size(0.3f * w, 0.36f * h), style = strich)
+            drawArc(f, -50f, 100f, false, Offset(0.4f * w, 0.12f * h), Size(0.54f * w, 0.76f * h), style = strich)
+        }
+        Sym.KOPFHOERER -> {
+            drawArc(f, 180f, 180f, false, Offset(0.13f * w, 0.12f * h), Size(0.74f * w, 0.84f * h), style = strich)
+            drawRect(f, Offset(0.06f * w, 0.54f * h), Size(0.24f * w, 0.36f * h)); drawRect(f, Offset(0.7f * w, 0.54f * h), Size(0.24f * w, 0.36f * h))
+        }
+        Sym.BLUETOOTH -> pfad(0.24f to 0.28f, 0.76f to 0.72f, 0.5f to 0.94f, 0.5f to 0.06f, 0.76f to 0.28f, 0.24f to 0.72f)
+        Sym.STECKER -> {
+            drawRoundRect(f, Offset(0.2f * w, 0.36f * h), Size(0.6f * w, 0.36f * h), androidx.compose.ui.geometry.CornerRadius(0.1f * w))
+            pfad(0.36f to 0.1f, 0.36f to 0.4f); pfad(0.64f to 0.1f, 0.64f to 0.4f); pfad(0.5f to 0.7f, 0.5f to 0.94f)
+        }
         Sym.ZURUECK10 -> { pfad(0.55f to 0.15f, 0.2f to 0.5f, 0.55f to 0.85f); pfad(0.9f to 0.15f, 0.55f to 0.5f, 0.9f to 0.85f) }
     }
 }

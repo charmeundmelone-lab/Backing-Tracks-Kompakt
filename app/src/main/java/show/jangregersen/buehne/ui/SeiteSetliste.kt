@@ -57,7 +57,7 @@ fun PausenKaestchen(s: Song, farbe: androidx.compose.ui.graphics.Color, kompakt:
     val f = if (gilt) farbe else Grau
     // kompakt (Hauptbildschirm, 20.11.): gleiche Schrift, kurz als Pausenzeichen + Dauer ("‖ 30 s"),
     // ohne Luft darüber/darunter; steht rechtsbündig unter der Songlänge.
-    val stil = textStil(13.sp, f, FontWeight.Bold)
+    val stil = textStil(if (kompakt) 14.sp else 13.sp, f, FontWeight.Bold)
     Box(
         Modifier.semantics { contentDescription = "Pause umschalten" }
             .tipp { pauseWeiter(s.id) }
@@ -116,7 +116,6 @@ fun SetBearbeitenSeite(navi: Navi, setId: Long) {
         // 5.12.: derselbe Schalter wie auf der Set-Karte.
         Row(Modifier.padding(start = 14.dp, end = 18.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AutomatikSchalter(set.automatik, Schwarz, Weiss) { App.ablage.aendern { it.automatikUmschalten(set.id) } }
-            if (set.eintraege.isNotEmpty()) T("Kasten = Pause danach.\nName = Ansage, Mixer.", textStil(15.sp).knapp(), Modifier.weight(1f), zeilen = 2)
         }
         SeitenListe(
             eintraege = set.eintraege, zeilenHoehe = 60.dp, modifier = Modifier.weight(1f), schluessel = "bearb$setId",
