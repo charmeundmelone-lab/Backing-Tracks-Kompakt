@@ -65,8 +65,8 @@ import show.jangregersen.buehne.daten.dauerMs
 import show.jangregersen.buehne.daten.ersterOffener
 import show.jangregersen.buehne.daten.hat
 import show.jangregersen.buehne.daten.schonImGig
-import show.jangregersen.buehne.daten.wiederholungsFrage
 import show.jangregersen.buehne.daten.archivListe
+import show.jangregersen.buehne.spiel.OHNE_GIG
 import show.jangregersen.buehne.spiel.OHNE_SET
 import show.jangregersen.buehne.spiel.folge
 import show.jangregersen.buehne.spiel.kapoSchritt
@@ -171,8 +171,8 @@ fun HauptSeite(navi: Navi) {
     // Automatik normal weiter (sonst bliebe sie nach einem Wunsch aus dem Archiv einfach stehen).
     val archivOffen = reiter == REITER_ARCHIV
     LaunchedEffect(archivOffen) { App.buehne.pauseHalten(archivOffen && App.buehne.zustand.value.pause != null) }
-    // Rückfrage („Nochmal spielen?“) und „Bearbeiten“ gehören noch zum Wählen: Die Pause wartet weiter (30.12.).
-    // Vorher lief sie dort ab, und der alte nächste Song startete, während die Frage noch da stand.
+    // Eine Rückfrage und „Bearbeiten“ gehören noch zum Wählen: Die Pause wartet weiter (30.12.).
+    // Vorher lief sie dort ab, und der alte nächste Song startete, während die Seite noch offen war.
     DisposableEffect(Unit) { onDispose { if (navi.oben !is Seite.Frage && navi.oben !is Seite.Editor) App.buehne.pauseHalten(false) } }
     // „Ohne Set spielen“ ist gewählt und beginnt nach diesem Song: das Archiv wählt schon frei.
     val archivSet = if (z.setDanach == OHNE_SET) null else set?.id
@@ -180,7 +180,7 @@ fun HauptSeite(navi: Navi) {
     Column(Modifier.fillMaxSize()) {
         // 18.12.: ohne Set (frei aus dem Archiv) heißt der Reiter „Ohne Set“.
         val ohneSet = set == null && !z.probe
-        val freiZahl = App.buehne.tagesbuch.frei.collectAsState().value.size
+        val freiZahl = App.buehne.tagesbuch.frei.collectAsState().value[OHNE_GIG].orEmpty().size
         val ober = when {
             // Ein Filter, der noch an ist, steht immer da: sonst fehlen Songs, und niemand weiß warum.
             reiter == REITER_ARCHIV && filterText().isNotEmpty() -> filterText()
@@ -341,15 +341,16 @@ private fun SetBereich(navi: Navi, setId: Long) {
             val jetzt = !istVorschau && e.songId == z.songId
             // Antippen (wie die alte App): Song auswählen. Er liegt dann bereit, Play startet ihn.
             // Läuft gerade ein Song, wird nichts abgebrochen: der angetippte kommt als Nächstes.
-            // Gespielt: erst Rückfrage. Lang drücken: Einstellungen des Songs.
+            // Gespielte genauso, ohne Rückfrage (31.12.). Lang drücken: Einstellungen des Songs.
             val tippen = {
                 when {
                     // Schon dran: große Tafel mit Kapo und Tonart, solange er nicht läuft (30.12., vorher nur ein Hinweis).
                     jetzt -> if (!App.buehne.angespielt()) HauptZustand.tafelZeigen(s.id)
-                    e.gespielt -> einplanen(navi, setId, s, rechts = true)
                     else -> App.buehne.vorziehen(setId, s.id)
                 }
             }
+            // 27.11.: Angetippt, während ein Song läuft = Schild DANACH, der Song bleibt an seinem Platz.
+            val danach = e.songId == z.danachIn(setId)
             val lang = { navi.zu(Seite.SongKarte(setId, s.id)) }
             val nr = nummern.getOrElse(i) { "${i + 1}" }
             key(e.songId) {
@@ -358,13 +359,12 @@ private fun SetBereich(navi: Navi, setId: Long) {
                     e.songId in gaeste -> SetZeile(nr, s, e, if (jetzt) SetArt.JETZT else SetArt.DANACH, mitAutomatik,
                         { if (jetzt && !App.buehne.angespielt()) HauptZustand.tafelZeigen(s.id) }, { navi.zu(Seite.Editor(s.id)) })
                     jetzt -> SetZeile(nr, s, e, SetArt.JETZT, mitAutomatik, tippen, lang)
-                    e.gespielt -> WischZeile(e.songId, rechts = "NOCHMAL", links = null, onRechts = { einplanen(navi, setId, s, rechts = true) }, onLinks = {}) {
-                        SetZeile(nr, s, e, SetArt.GESPIELT, mitAutomatik, tippen, lang)
+                    e.gespielt -> WischZeile(e.songId, rechts = "NOCHMAL", links = null, onRechts = { App.buehne.vorziehen(setId, s.id) }, onLinks = {}) {
+                        SetZeile(nr, s, e, if (danach) SetArt.DANACH else SetArt.GESPIELT, mitAutomatik, tippen, lang)
                     }
                     else -> WischZeile(e.songId, rechts = "ALS NÄCHSTES", links = "ANS ENDE",
                         onRechts = { App.buehne.vorziehen(setId, s.id) }, onLinks = { App.buehne.ansEnde(setId, s.id) }) {
-                        // 27.11.: Angetippt, während ein Song läuft = Schild DANACH, der Song bleibt an seinem Platz.
-                        SetZeile(nr, s, e, if (e.songId == z.danachIn(setId)) SetArt.DANACH else SetArt.OFFEN, mitAutomatik, tippen, lang)
+                        SetZeile(nr, s, e, if (danach) SetArt.DANACH else SetArt.OFFEN, mitAutomatik, tippen, lang)
                     }
                 }
             }
@@ -522,18 +522,6 @@ fun WischZeile(schluessel: Long, rechts: String?, links: String?, onRechts: () -
     }
 }
 
-/** Einplanen per Tipp oder Wischen, mit Rückfrage, wenn der Song heute schon gespielt wurde. [still] = ohne Band. */
-private fun einplanen(navi: Navi, setId: Long, s: Song, rechts: Boolean, still: Boolean = false, danach: () -> Unit = {}) {
-    val tun = { if (rechts) App.buehne.vorziehen(setId, s.id, still) else App.buehne.ansEnde(setId, s.id); danach() }
-    val frage = App.ablage.jetzt.wiederholungsFrage(setId, s.id, App.buehne.tagesbuch.frei.value)
-    if (frage == null) { tun(); return }
-    navi.zu(Seite.Frage(
-        if (rechts) "Nochmal spielen?" else "Nochmal einplanen?",
-        "„${s.titel}“ $frage. Willst du ihn trotzdem ${if (rechts) "als Nächstes spielen" else "ans Ende vom Set setzen"}?",
-        if (rechts) "Ja, als Nächstes" else "Ja, ans Ende"
-    ) { navi.zurueck(); tun() })
-}
-
 /**
  * Kein Set (18.12.): Jan spielt frei aus dem Archiv, oder er wählt einen Gig. Liegt ein frei
  * gewählter Song bereit, steht er groß da (wie in der Setliste), darunter der Weg zum Archiv.
@@ -656,29 +644,33 @@ private fun SetKlappe(navi: Navi, onZu: () -> Unit) {
 
 // ── Reiter „Archiv“ ──────────────────────────────────────────────────────────
 
-// 18.12. (Jan: „Ich muss da schneller sein können“): offene Songs A–Z, „Heute gespielt“ gesammelt
-// unten, ein Filter. Mit Set: Tipp = kommt als Nächstes; steht der Song nicht im Set, ist er ein
-// Spontan-Song (das Set ändert sich nicht, danach steht er unter „Heute gespielt“). Ohne Set: Tipp
+// 18.12. (Jan: „Ich muss da schneller sein können“): alle Songs A–Z, ein Filter. Mit Set: Tipp = kommt als
+// Nächstes; steht der Song nicht im Set, ist er ein Spontan-Song (das Set ändert sich nicht). Ohne Set: Tipp
 // legt den Song bereit bzw. danach bereit. Rechts an der Zeile steht, wo der Song heute steht: JETZT,
-// DANACH oder sein Set (dann grau). 30.12.: Zuerst das große Buchstabenfeld, dann die Liste.
+// DANACH, gespielt (Haken) oder sein Set; die letzten beiden sind grau. 30.12.: Zuerst das große
+// Buchstabenfeld, dann die Liste. 31.12.: Gespielte bleiben an ihrem Platz und kommen beim Tipp sofort.
 
 @Composable
 private fun ArchivBereich(navi: Navi, setId: Long?) {
     val b by App.ablage.stand.collectAsState()
     val z by App.buehne.zustand.collectAsState()
     val frei by App.buehne.tagesbuch.frei.collectAsState()
-    val (offen, gespielt) = b.archivListe(setId, frei) { passtFilter(it) }
-    val imGig = if (setId != null) b.schonImGig(setId) else emptyMap()
+    val imGig = b.schonImGig(setId)
     // Das Schild trägt nur ein gewählter Song, der auch wirklich als Nächster kommt.
     val danachId = z.danach?.songId?.takeIf { it == folge(b, z).song?.id }
+    // Was gerade dran ist oder danach kommt, ist schwarz, auch wenn es heute schon einmal gespielt wurde.
+    val posten = b.archivListe(setId, frei[b.gigVonSet(setId)?.id ?: OHNE_GIG].orEmpty()) { passtFilter(it) }
+        .map { if ((it.song.id == z.songId && !z.probe) || it.song.id == danachId) it.copy(gespielt = false) else it }
+    val gespielt = posten.filter { it.gespielt }.map { it.song.id }.toSet()
     ArchivBlock(
-        HauptZustand.archiv, archivPosten(offen, gespielt), b.songs, "hauptarchiv${setId ?: 0}${ArchivFilterZustand.kapo}${ArchivFilterZustand.tempo}",
+        HauptZustand.archiv, posten, b.songs, "hauptarchiv${setId ?: 0}${ArchivFilterZustand.kapo}${ArchivFilterZustand.tempo}",
         Modifier.fillMaxSize(),
         schild = { s ->
             val f = imGig[s.id]?.firstOrNull()
             when {
                 s.id == z.songId && !z.probe -> Schild(if (z.spielt) "JETZT" else "BEREIT", true, Sym.PLAY)
                 s.id == danachId -> Schild("DANACH", true, Sym.PFEIL)
+                s.id in gespielt -> Schild("Heute gespielt", false, Sym.HAKEN)
                 f != null -> Schild(f.setName, false)
                 else -> null
             }
@@ -692,9 +684,8 @@ private fun ArchivBereich(navi: Navi, setId: Long?) {
         // Ein Tipp, kein Band über der Liste. Läuft ein Song, steht das Schild DANACH sofort am Song.
         // Läuft keiner, ist der gewählte gleich dran: Dann zeigt der Reiter „Set“ seinen Kapo und seine
         // Tonart ganz groß (30.12.), und Play sitzt darunter.
-        val gewaehlt = { if (!App.buehne.angespielt()) HauptZustand.tafelZeigen(s.id) }
-        if (setId != null) einplanen(navi, setId, s, rechts = true, still = true, danach = gewaehlt)
-        else { App.buehne.frei(s.id); gewaehlt() }
+        if (setId != null) App.buehne.vorziehen(setId, s.id, still = true) else App.buehne.frei(s.id)
+        if (!App.buehne.angespielt()) HauptZustand.tafelZeigen(s.id)
     }
 }
 

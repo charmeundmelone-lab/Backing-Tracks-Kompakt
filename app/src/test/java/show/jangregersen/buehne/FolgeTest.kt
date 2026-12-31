@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import show.jangregersen.buehne.daten.ArchivSong
 import show.jangregersen.buehne.daten.Bestand
 import show.jangregersen.buehne.daten.Eintrag
 import show.jangregersen.buehne.daten.Gig
@@ -20,10 +21,8 @@ import show.jangregersen.buehne.spiel.Buehne.Zustand
 import show.jangregersen.buehne.spiel.OHNE_SET
 import show.jangregersen.buehne.spiel.folge
 import show.jangregersen.buehne.spiel.kapoSchritt
-import show.jangregersen.buehne.ui.ArchivPosten
 import show.jangregersen.buehne.ui.FeldOrt
 import show.jangregersen.buehne.ui.feldTreffer
-import show.jangregersen.buehne.ui.archivPosten
 import show.jangregersen.buehne.ui.buchstabenZiele
 import show.jangregersen.buehne.ui.kapoTonartText
 
@@ -144,16 +143,13 @@ class FolgeTest {
         assertNull(feldTreffer(120f, 110f, orte, 18f))        // mitten auf einem blassen Buchstaben
     }
 
-    @Test fun buchstabenFuehrenZumErstenOffenen() {
-        val offen = listOf(song(1, "99 Luftballons"), song(2, "Alte Schuhe"), song(3, "Am Ende"), song(4, "Übermorgen"))
-        val gespielt = listOf(song(5, "Abend"), song(6, "Zug"))
-        val posten = archivPosten(offen, gespielt)
-        assertTrue(posten[4] is ArchivPosten.Trenner)
-        val z = buchstabenZiele(posten)
-        assertEquals(0 to false, z['#'])
-        assertEquals(1 to false, z['A'])      // nicht der gespielte „Abend“
-        assertEquals(3 to false, z['U'])      // Ü zählt als U
-        assertEquals(6 to true, z['Z'])       // nur gespielt: führt zu „Heute gespielt“
+    @Test fun buchstabenFuehrenZumErstenSong() {
+        val z = buchstabenZiele(listOf(ArchivSong(song(1, "99 Luftballons"), false), ArchivSong(song(2, "Abend"), true), ArchivSong(song(3, "Alte Schuhe"), false),
+            ArchivSong(song(4, "Übermorgen"), false), ArchivSong(song(5, "Zug"), true)))
+        assertEquals(0, z['#'])
+        assertEquals(1, z['A'])      // auch wenn der erste schon gespielt ist: Er steht an seinem Platz
+        assertEquals(3, z['U'])      // Ü zählt als U
+        assertEquals(4, z['Z'])
         assertNull(z['B'])
     }
 }

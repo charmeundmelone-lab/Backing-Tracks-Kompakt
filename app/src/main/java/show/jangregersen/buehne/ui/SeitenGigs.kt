@@ -177,6 +177,7 @@ private fun neuerGig(navi: Navi) {
             val a = App.ablage
             val gigId = a.neueId(); val setId = a.neueId()
             a.aendern { it.mitGig(Gig(gigId, name.trim(), tag, listOf(SetListe(setId, "Set 1")))) }
+            App.buehne.neuerGig(setId, tag)
             navi.zumGig(gigId)
         })
     })
@@ -200,6 +201,7 @@ private fun gigKopieren(navi: Navi, vorlageId: Long) {
             val setIds = quelle.sets.map { a.neueId() }.iterator()
             val kopie = quelle.kopie(gigId, neuerName, tag) { setIds.next() }
             a.aendern { it.mitGig(kopie) }
+            App.buehne.neuerGig(kopie.sets.firstOrNull()?.id, tag)
             navi.zumGig(gigId)
         })
     })

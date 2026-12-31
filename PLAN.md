@@ -1341,3 +1341,21 @@ umzublättern: Dann kommt Jan ohne Hand zum richtigen Song. Vorher fragen, das �
 
 **Bewusst nicht dabei:** Taster-Kombinationen (siehe oben), eine zweite Ebene über die Gruppen (auf der Bühne sieht Jan nicht, in welcher er
 ist), eigene Belegung pro Gig oder Set (erst, wenn ihm mit acht Plätzen etwas fehlt).
+
+## Arbeitsliste Y: Fassung 34, gespielte Songs bleiben am Platz (31.12. abends, Jans „Major-Problem“)
+
+Jan nach dem Spielen am 31.12.: Songs aus dem Archiv „sind auf einmal weg“, sie lagen im Bereich „Heute gespielt“. „Ich will einfach nur,
+dass gespielte Songs ausgegraut werden. Ich brauche auch kein Kindermädchen.“ Dazu: Beim neuen Gig waren Songs schon grau oder weg.
+
+**Ursache (am Tagesbuch und Protokoll vom 31.12. belegt):** Spontan gespielte Songs galten für den ganzen Tag, nicht für den Gig. Mittags
+probte Jan in „El Circo“, nachmittags legte er „Eriksson“ an, dort waren die Songs der Probe schon verbraucht. Außerdem blieb nach dem
+Anlegen das alte Set aktiv, das Archiv zeigte also weiter dessen graue Songs.
+
+- [x] Y1 Archiv: alle Songs A–Z, jeder immer an seinem Platz. Gespielt = grau mit Haken. Bereich und Feld „Gespielt“ sind weg, „Alle“ zählt alle.
+- [x] Y2 Tipp auf einen gespielten Song lädt ihn sofort (Archiv, Setliste, Wischen). Läuft einer, kommt er danach. Keine Rückfrage. Er behält
+  seinen Haken, danach geht es mit dem ersten offenen Song weiter.
+- [x] Y3 Spontan gespielte Songs gelten nur in ihrem Gig (`spiel/Tagesbuch.kt`, neue Zeile „spontan“, ältere Fassungen überlesen sie).
+- [x] Y4 Neuer oder kopierter Gig ohne Datum oder von heute: sein erstes Set ist gleich aktiv (`Buehne.neuerGig`), nicht während etwas läuft.
+- [x] Y5 Unit-Tests und der ganze Ablauf auf dem stummen Emulator mit erfundenen Songs: Probe spielen, neuer Gig, Archiv frei, Neustart.
+- [ ] Y6 Installieren auf dem Mudita mit Jans Ja. Rückweg Fassung 33.
+- [ ] Y7 Jan spielt damit.

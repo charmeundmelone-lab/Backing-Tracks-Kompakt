@@ -152,10 +152,11 @@ fun SetListe.ersterOffener(): Eintrag? = eintraege.firstOrNull { !it.gespielt }
  * Was nach [aktuellId] drankommt, mit Spontan-Songs (18.12., Jan: „zum Set hinzugefügt, aber danach
  * verschwindet er einfach wieder“): Der Song mit dem Schild [danachId] kommt, auch wenn er gar nicht
  * im Set steht (dann ist er nur für dieses eine Mal dabei, das Set ändert sich nicht). Sonst der erste
- * offene von oben.
+ * offene von oben. Seit 31.12. kommt auch ein schon gespielter Song, wenn Jan ihn antippt; seinen Haken
+ * behält er, damit er nach einem Fehltipp nicht später von selbst noch einmal drankommt.
  */
 fun SetListe.kommtNach(aktuellId: Long?, danachId: Long?): Long? {
-    if (danachId != null && danachId != aktuellId && eintraege.none { it.songId == danachId && it.gespielt }) return danachId
+    if (danachId != null && danachId != aktuellId) return danachId
     return eintraege.firstOrNull { !it.gespielt && it.songId != aktuellId }?.songId
 }
 
@@ -219,17 +220,6 @@ fun Bestand.testlauf(heute: Long): Bestand {
 }
 
 /**
- * Antippen = kommt als Nächstes dran (Jans eine Regel, 15.11.), seit 27.11. ohne Umsortieren: Der
- * Song bleibt an seinem Platz (die Bühne gibt ihm das Schild DANACH oder legt ihn bereit). Hier
- * passiert nur: War er in diesem Set gespielt, gilt er wieder als offen. Seit 18.12. ändert ein Song
- * von außerhalb das Set nicht mehr (er ist ein Spontan-Song, siehe [kommtNach]).
- */
-fun Bestand.einplanen(setId: Long, songId: Long): Bestand {
-    if (set(setId)?.hat(songId) != true) return this
-    return setAendern(setId) { s -> s.copy(eintraege = s.eintraege.map { if (it.songId == songId) it.copy(gespielt = false) else it }) }
-}
-
-/**
  * Werkstatt „Song hinzufügen“ (18.12.): [songId] ans Ende von [setId]. Steht er schon irgendwo im Gig,
  * bleibt alles, wie es ist (ein Song pro Gig, nichts zieht um).
  */
@@ -252,19 +242,21 @@ fun Gig.kopie(neueGigId: Long, name: String, datum: Long, neueId: () -> Long): G
 fun titelSchluessel(titel: String): String = java.text.Normalizer.normalize(titel.trim().lowercase(), java.text.Normalizer.Form.NFD)
 
 
+/** Ein Song in der Archiv-Liste und ob er an diesem Abend schon gespielt ist. */
+data class ArchivSong(val song: Song, val gespielt: Boolean)
+
 /**
- * Das Archiv live (18.12., Jan: „wenn sie gespielt worden sind, werden sie nicht aus dem Archiv
- * rausgenommen“): oben alle Songs A–Z, die heute noch nicht gespielt sind, darunter „Heute gespielt“.
- * Gespielt sind die frei gespielten Songs [freiGespielt] (ohne Set oder spontan im Set) und mit Set
- * dazu die Haken des ganzen Gigs.
+ * Das Archiv: immer ALLE Songs A–Z, jeder an seinem Platz (31.12., Jan: „Ich will einfach nur, dass
+ * gespielte Songs ausgegraut werden“). Vom 18.12. bis dahin wanderten sie nach unten unter „Heute
+ * gespielt“, und Jan fand sie live nicht wieder. Gespielt sind die Haken des Gigs von [setId] und dazu
+ * [freiGespielt], die spontan gespielten Songs dieses Gigs (ohne Set: die von „Ohne Set“).
  */
-fun Bestand.archivListe(setId: Long?, freiGespielt: Set<Long>, passt: (Song) -> Boolean = { true }): Pair<List<Song>, List<Song>> {
-    val gespielt = freiGespielt + (if (setId != null && set(setId) != null) schonImGig(setId).filterValues { f -> f.any { it.gespielt } }.keys else emptySet())
-    val alle = songs.filter(passt).sortedBy { titelSchluessel(it.titel) }
-    return alle.filterNot { it.id in gespielt } to alle.filter { it.id in gespielt }
+fun Bestand.archivListe(setId: Long?, freiGespielt: Set<Long>, passt: (Song) -> Boolean = { true }): List<ArchivSong> {
+    val gespielt = freiGespielt + schonImGig(setId).filterValues { f -> f.any { it.gespielt } }.keys
+    return songs.filter(passt).sortedBy { titelSchluessel(it.titel) }.map { ArchivSong(it, it.id in gespielt) }
 }
 
-/** Wo ein Song im Gig schon steht (Jans Wunsch 15.11.: keine Wiederholung ohne Rückfrage). */
+/** Wo ein Song im Gig schon steht. */
 data class SchonImGig(val setId: Long, val setName: String, val gespielt: Boolean)
 
 /** Alle Songs, die im Gig von [setId] schon in einem Set stehen: songId → Fundstellen. */
@@ -273,16 +265,6 @@ fun Bestand.schonImGig(setId: Long?): Map<Long, List<SchonImGig>> {
     val m = linkedMapOf<Long, MutableList<SchonImGig>>()
     gig.sets.forEach { s -> s.eintraege.forEach { e -> m.getOrPut(e.songId) { mutableListOf() }.add(SchonImGig(s.id, s.name, e.gespielt)) } }
     return m
-}
-
-/**
- * Muss vor dem Einplanen von [songId] in [setId] gefragt werden? Seit 18.12. nur, wenn er an diesem
- * Abend schon gespielt wurde (im Gig oder spontan, [freiGespielt]).
- */
-fun Bestand.wiederholungsFrage(setId: Long, songId: Long, freiGespielt: Set<Long> = emptySet()): String? {
-    val gespielt = schonImGig(setId)[songId]?.firstOrNull { it.gespielt }
-    if (gespielt != null) return "wurde heute schon gespielt (${gespielt.setName})"
-    return if (songId in freiGespielt) "wurde heute schon gespielt" else null
 }
 
 /** Name eines ANDEREN Sets im Gig von [setId], in dem [songId] steht, sonst null. */

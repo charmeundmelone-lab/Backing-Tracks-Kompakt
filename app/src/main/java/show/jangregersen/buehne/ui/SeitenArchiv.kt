@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import show.jangregersen.buehne.App
+import show.jangregersen.buehne.daten.ArchivSong
 import show.jangregersen.buehne.daten.Bestand
 import show.jangregersen.buehne.daten.SetListe
 import show.jangregersen.buehne.daten.Song
@@ -55,10 +57,10 @@ import java.text.Normalizer
 
 // ── Archiv (18.12., Jan: „Die Optik des Archivs gefällt mir nicht. Ich muss da schneller sein.“) ──
 //
-// Eine Liste für alles: oben die Songs A–Z, die heute noch nicht gespielt sind, darunter abgesetzt
-// „Heute gespielt“. Rechts eine Buchstabenleiste: Tipp (oder Finger daraufhalten und gleiten)
-// springt sofort zum Buchstaben. Ein Filter oben (Kapo, Tempo). Rechts an jeder Zeile steht, wo der
-// Song heute steht (JETZT, DANACH, Set-Name). Dieselbe Liste im Reiter „Archiv“ und beim Füllen eines Sets.
+// Eine Liste für alles: alle Songs A–Z, jeder immer an seinem Platz. Heute gespielte sind grau mit Haken
+// (31.12.), sonst nichts. Davor das Buchstabenfeld, ein Filter oben (Kapo, Tempo). Rechts an jeder Zeile
+// steht, wo der Song heute steht (JETZT, DANACH, Haken, Set-Name). Dieselbe Liste im Reiter „Archiv“ und
+// beim Füllen eines Sets.
 
 fun buchstabe(titel: String): Char {
     val c = Normalizer.normalize(titel.trim().take(1), Normalizer.Form.NFD).firstOrNull()?.uppercaseChar() ?: '#'
@@ -81,17 +83,10 @@ fun archivMeta(s: Song) = listOf(
     if (s.dauerMs > 0) zeit(s.dauerMs) else ""
 ).filter { it.isNotBlank() }.joinToString(" · ")
 
-/** Ein Platz in der Archiv-Liste: ein Song oder der Trenner „Heute gespielt“. */
-sealed class ArchivPosten {
-    data class Lied(val song: Song, val gespielt: Boolean) : ArchivPosten()
-    data class Trenner(val zahl: Int) : ArchivPosten()
-}
-
-fun archivPosten(offen: List<Song>, gespielt: List<Song>): List<ArchivPosten> =
-    offen.map { ArchivPosten.Lied(it, false) } +
-        (if (gespielt.isEmpty()) emptyList() else listOf(ArchivPosten.Trenner(gespielt.size)) + gespielt.map { ArchivPosten.Lied(it, true) })
-
-/** Schild rechts an einer Archiv-Zeile: [voll] = schwarz gefüllt (JETZT, DANACH, im Set). Mit [sym] steht nur das Zeichen da. */
+/**
+ * Schild rechts an einer Archiv-Zeile: [voll] = schwarz gefüllt (JETZT, DANACH, im Set). Mit [sym] steht nur das
+ * Zeichen da; nicht gefüllt ist es der graue Haken-Kreis aus der Setliste (heute gespielt).
+ */
 data class Schild(val text: String, val voll: Boolean, val sym: Sym? = null)
 
 /** Filter des Archivs, solange die App läuft (bleibt beim Wechsel zum Set erhalten). */
@@ -156,7 +151,7 @@ fun filterText(): String = listOfNotNull(
 @Composable
 fun ArchivBlock(
     blick: ArchivBlick,
-    posten: List<ArchivPosten>,
+    posten: List<ArchivSong>,
     alle: List<Song>,
     merk: String,
     modifier: Modifier = Modifier,
@@ -180,13 +175,8 @@ fun ArchivBlock(
             eintraege = posten, zeilenHoehe = ARCHIV_ZEILE, modifier = Modifier.weight(1f), schluessel = merk, oben = 2.dp,
             fussHoehe = ARCHIV_FUSS, fuss = { s, n, _, zur, vor -> ArchivFuss(s, n, zur, vor) { blick.feld = true } }, leer = leer
         ) { _, p ->
-            when (p) {
-                is ArchivPosten.Trenner -> TrennerZeile(p.zahl)
-                is ArchivPosten.Lied -> key(p.song.id) {
-                    val s = p.song
-                    ArchivZeile(s, p.gespielt || blass(s), schild(s), onLang = { onLang(s) }) { onTipp(s) }
-                }
-            }
+            val s = p.song
+            key(s.id) { ArchivZeile(s, p.gespielt || blass(s), schild(s), onLang = { onLang(s) }) { onTipp(s) } }
         }
     }
 }
@@ -206,16 +196,10 @@ private fun ArchivFuss(seite: Int, seiten: Int, zurueck: () -> Unit, vor: () -> 
     }
 }
 
-/** Sprungziele des Buchstabenfelds: Buchstabe → (Stelle in der Liste, sind dort nur schon gespielte?). */
-fun buchstabenZiele(posten: List<ArchivPosten>): Map<Char, Pair<Int, Boolean>> {
-    val ziele = LinkedHashMap<Char, Pair<Int, Boolean>>()
-    posten.forEachIndexed { i, p ->
-        if (p is ArchivPosten.Lied) {
-            val c = buchstabe(p.song.titel)
-            val da = ziele[c]
-            if (da == null || (da.second && !p.gespielt)) ziele[c] = i to p.gespielt
-        }
-    }
+/** Sprungziele des Buchstabenfelds: Buchstabe → Stelle seines ersten Songs in der Liste, gespielt oder nicht. */
+fun buchstabenZiele(posten: List<ArchivSong>): Map<Char, Int> {
+    val ziele = LinkedHashMap<Char, Int>()
+    posten.forEachIndexed { i, p -> ziele.putIfAbsent(buchstabe(p.song.titel), i) }
     return ziele
 }
 
@@ -242,30 +226,26 @@ fun feldTreffer(x: Float, y: Float, orte: List<FeldOrt>, toleranz: Float): Int? 
 
 /** Ein Feld des Buchstabenfelds: [spalte] und [breite] in Sechsteln der Reihe. */
 private class Feld(val text: String, val groesse: Int, val reihe: Int, val spalte: Float, val breite: Float, val beschreibung: String,
-    val ziel: Int?, val blass: Boolean = false, val voll: Boolean = false)
+    val ziel: Int?, val voll: Boolean = false)
 
 /**
  * A bis Z, jeder Buchstabe immer an derselben Stelle (Jan 18.12.: keine Gruppen). Ohne Song: blass und
- * ohne Rahmen. Sind alle Songs dazu schon gespielt: grau, der Tipp führt zu „Heute gespielt“.
+ * ohne Rahmen.
  *
  * 30.12.: Eine einzige Berührungsfläche für alles. Mit einem Knopf pro Buchstabe gingen Tipps auf den runden
  * Ecken, in den Lücken und mit abrollendem Finger verloren. Jetzt zählt, wo der Finger aufsetzt.
  */
 @Composable
-private fun BuchstabenFeld(posten: List<ArchivPosten>, modifier: Modifier, onSprung: (Int) -> Unit) {
+private fun BuchstabenFeld(posten: List<ArchivSong>, modifier: Modifier, onSprung: (Int) -> Unit) {
     val felder = remember(posten) {
         val ziele = buchstabenZiele(posten)
-        val offen = posten.count { it is ArchivPosten.Lied && !it.gespielt }
-        val trenner = posten.indexOfFirst { it is ArchivPosten.Trenner }
-        val gespielt = (posten.getOrNull(trenner) as? ArchivPosten.Trenner)?.zahl ?: 0
-        val buchstabe = { c: Char, reihe: Int, spalte: Int -> Feld("$c", 34, reihe, spalte.toFloat(), 1f, "Buchstabe $c", ziele[c]?.first, ziele[c]?.second == true) }
+        val zahl = posten.size
+        val buchstabe = { c: Char, reihe: Int, spalte: Int -> Feld("$c", 34, reihe, spalte.toFloat(), 1f, "Buchstabe $c", ziele[c]) }
         buildList {
             ('A'..'Z').forEachIndexed { i, c -> add(buchstabe(c, i / 6, i % 6)) }
             // Titel mit Ziffer oder Zeichen am Anfang („99 Luftballons“), nur wenn es welche gibt.
             val ab = if ('#' in ziele) { add(buchstabe('#', 4, 2)); 3f } else 2f
-            val breite = (6f - ab) / (if (gespielt > 0) 2 else 1)
-            add(Feld(if (offen > 0) "Alle $offen" else "Keine", 24, 4, ab, breite, "Alle Songs", if (offen > 0) 0 else null, voll = true))
-            if (gespielt > 0) add(Feld("Gespielt $gespielt", 20, 4, ab + breite, breite, "Heute gespielt", trenner))
+            add(Feld(if (zahl > 0) "Alle $zahl" else "Keine", 24, 4, ab, 6f - ab, "Alle Songs", if (zahl > 0) 0 else null, voll = true))
         }
     }
     val los by rememberUpdatedState(onSprung)
@@ -306,27 +286,16 @@ private fun BuchstabenFeld(posten: List<ArchivPosten>, modifier: Modifier, onSpr
                 // Beim Drücken sofort umgekehrt: auf E-Ink die einzige Rückmeldung, dass der Tipp ankam.
                 val dunkel = aktiv && f.voll != (gedrueckt === f)
                 val form = RoundedCornerShape(12.dp)
-                val farbe = when { !aktiv -> FeldLeer; dunkel -> Weiss; f.blass -> Grau; else -> Schwarz }
+                val farbe = when { !aktiv -> FeldLeer; dunkel -> Weiss; else -> Schwarz }
                 Box(
                     Modifier.offset((b + luecke) * f.spalte, (h + luecke) * f.reihe).width(b * f.breite + luecke * (f.breite - 1f)).height(h)
                         .clip(form).background(if (dunkel) Schwarz else Weiss)
-                        .then(if (aktiv) Modifier.border(2.5.dp, if (f.blass) Grau else Schwarz, form) else Modifier)
+                        .then(if (aktiv) Modifier.border(2.5.dp, Schwarz, form) else Modifier)
                         .semantics { contentDescription = f.beschreibung; if (aktiv) onClick { los(f.ziel!!); true } else disabled() },
                     contentAlignment = Alignment.Center
                 ) { T(f.text, titelStil(f.groesse.sp, farbe), zeilen = 1, ueberlauf = TextOverflow.Visible) }
             }
         }
-    }
-}
-
-@Composable
-private fun TrennerZeile(zahl: Int) {
-    Row(Modifier.fillMaxWidth().height(ARCHIV_ZEILE).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.weight(1f).height(2.dp).background(Schwarz))
-        Box(Modifier.clip(RoundedCornerShape(8.dp)).background(Schwarz).padding(horizontal = 10.dp, vertical = 3.dp)) {
-            T("HEUTE GESPIELT · $zahl", etikettStil(Weiss, 14.sp), zeilen = 1)
-        }
-        Box(Modifier.weight(1f).height(2.dp).background(Schwarz))
     }
 }
 
@@ -355,7 +324,9 @@ fun ArchivZeile(s: Song, gespielt: Boolean, schild: Schild?, onLang: () -> Unit,
             }
             if (schild != null) {
                 val form = RoundedCornerShape(8.dp)
-                if (schild.sym != null) Box(
+                if (schild.sym != null && !schild.voll) Box(Modifier.width(42.dp).semantics { contentDescription = schild.text }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(26.dp).border(2.dp, farbe, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) { Symbol(schild.sym, farbe, 13.dp) }
+                } else if (schild.sym != null) Box(
                     Modifier.width(42.dp).height(30.dp).clip(form).background(Schwarz).semantics { contentDescription = schild.text }, contentAlignment = Alignment.Center
                 ) { Symbol(schild.sym, Weiss, 17.dp) }
                 else Box(
@@ -378,7 +349,7 @@ fun ArchivZeile(s: Song, gespielt: Boolean, schild: Schild?, onLang: () -> Unit,
 fun ArchivSeite(navi: Navi, zielSetId: Long) {
     val b by App.ablage.stand.collectAsState()
     val zielSet = b.set(zielSetId) ?: run { WegHier(navi); return }
-    val (offen, gespielt) = b.archivListe(zielSet.id, emptySet()) { passtFilter(it) }
+    val posten = b.archivListe(zielSet.id, emptySet()) { passtFilter(it) }
     val imGig = b.schonImGig(zielSet.id)
     val blick = remember(zielSetId) { ArchivBlick(feld = false) }
     var antwort by remember { mutableStateOf<String?>(null) }
@@ -388,7 +359,7 @@ fun ArchivSeite(navi: Navi, zielSetId: Long) {
         SetLaenge(zielSet, b, antwort)
         androidx.compose.runtime.LaunchedEffect(antwort) { if (antwort != null) { kotlinx.coroutines.delay(5000); antwort = null } }
         ArchivBlock(
-            blick, archivPosten(offen, gespielt), b.songs, "setarchiv${zielSet.id}${ArchivFilterZustand.kapo}${ArchivFilterZustand.tempo}",
+            blick, posten, b.songs, "setarchiv${zielSet.id}${ArchivFilterZustand.kapo}${ArchivFilterZustand.tempo}",
             Modifier.weight(1f), filterImmer = true,
             schild = { s ->
                 val f = imGig[s.id]?.firstOrNull()

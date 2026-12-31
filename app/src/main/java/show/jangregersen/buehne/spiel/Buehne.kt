@@ -33,7 +33,6 @@ import show.jangregersen.buehne.daten.ersterOffener
 import show.jangregersen.buehne.daten.kommtNach
 import show.jangregersen.buehne.daten.setMit
 import show.jangregersen.buehne.daten.setAendern
-import show.jangregersen.buehne.daten.einplanen
 import show.jangregersen.buehne.daten.ansEnde
 import show.jangregersen.buehne.daten.ausSetNehmen
 import show.jangregersen.buehne.daten.folgeSet
@@ -367,25 +366,26 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
     /**
      * Haken für [songId], und der Gig merkt sich den Spieltag (für „Neuer Tag, neue Haken“). Ein
      * Spontan-Song (18.12.) bekommt den Haken in dem Set des Gigs, in dem er steht; steht er in keinem,
-     * merkt ihn das Tagesbuch. So steht er im Archiv unter „Heute gespielt“, und das Set bleibt, wie es war.
+     * merkt ihn das Tagesbuch für diesen Gig. So ist er im Archiv grau, und das Set bleibt, wie es war.
      */
     private fun abhaken(setId: Long, songId: Long) {
+        val gig = ablage.jetzt.gigVonSet(setId)
         val wo = ablage.jetzt.setMit(setId, songId)
         if (wo != null) ablage.aendern { it.eintragAendern(wo, songId) { e -> e.copy(gespielt = true) } }
-        else tagesbuch.freiGespielt(songId, heute())
-        ablage.jetzt.gigVonSet(setId)?.let { tagesbuch.gigGespielt(it.id, heute()) }
+        else tagesbuch.freiGespielt(gig?.id ?: OHNE_GIG, songId, heute())
+        gig?.let { tagesbuch.gigGespielt(it.id, heute()) }
     }
 
     /**
-     * Ein frei gespielter Song (ohne Set, 18.12.) ist fertig: Er steht im Archiv unter „Heute
-     * gespielt“. Hat Jan schon den nächsten angetippt, liegt der bereit (startet nicht von selbst).
+     * Ein frei gespielter Song (ohne Set, 18.12.) ist fertig und im Archiv grau. Hat Jan schon den
+     * nächsten angetippt, liegt der bereit (startet nicht von selbst).
      */
     private fun freiFertig(art: String) {
         val z = _zustand.value
         val songId = z.songId ?: return
         protokoll(art, songId, null, if (art == "zu Ende") null else (stoppPosMs ?: engine.positionMs))
         stoppPosMs = null
-        tagesbuch.freiGespielt(songId, heute())
+        tagesbuch.freiGespielt(OHNE_GIG, songId, heute())
         zwischenDenSongs(songId)
         engine.stop(); _position.value = 0
         _zustand.update { it.copy(spielt = false) }
@@ -775,6 +775,18 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         setBereitlegen(setId)
     }
 
+    /**
+     * Ein Gig wurde gerade angelegt oder kopiert (31.12.): Sein erstes Set ist gleich dran, damit das Archiv
+     * sofort zu ihm gehört und alle Songs frei sind. Vorher zeigte es weiter die grauen Songs des alten Gigs.
+     * Nicht, wenn gerade etwas läuft, und nicht bei einem Gig, der erst an einem anderen Tag ist ([datum]).
+     */
+    fun neuerGig(setId: Long?, datum: Long) {
+        val z = _zustand.value
+        if (setId == null || (datum > 0 && datum != heute())) return
+        if (z.spielt || z.pause != null || z.probe || angespielt() || engine.blendetAus) return
+        setWaehlen(setId)
+    }
+
     /** [setId] ist dran, sein erster offener Song liegt bereit (oder der mit dem Schild). Es läuft nichts. */
     private fun setBereitlegen(setId: Long) {
         // Ein Schild in einem anderen Set gilt nicht mehr; eins in diesem Set bestimmt den Anfang (unten).
@@ -802,8 +814,11 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
      *
      * Spontan-Song (18.12., Jan: „zum Set hinzugefügt, aber danach verschwindet er einfach wieder“):
      * Steht der Song nicht in diesem Set, ändert sich das Set NICHT. Er kommt nur dieses eine Mal dran
-     * ([kommtNach]) und steht danach im Archiv unter „Heute gespielt“. [still] = aus dem Archiv: kein
-     * Band über der Liste, das Ergebnis steht am Song selbst (Schild BEREIT/DANACH) und in der Leiste.
+     * ([kommtNach]) und ist danach im Archiv grau. [still] = aus dem Archiv: kein Band über der Liste,
+     * das Ergebnis steht am Song selbst (Schild BEREIT/DANACH) und in der Leiste.
+     *
+     * Schon gespielt (31.12., Jan: „Ich brauche auch kein Kindermädchen“): Er kommt sofort, ohne Frage.
+     * Seinen Haken behält er, sonst käme er nach einem Fehltipp später von selbst noch einmal.
      */
     fun vorziehen(setId: Long, songId: Long, still: Boolean = false) {
         fehlstartWeg()
@@ -813,8 +828,6 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         val song = ablage.jetzt.song(songId) ?: return
         if (setId != z.setId) hakenPruefen(setId)
         val vorSets = gigStand(setId) ?: return
-        // War er in diesem Set gespielt, ist er wieder offen. Sonst bleibt das Set unverändert.
-        ablage.aendern { it.einplanen(setId, songId) }
         val melden = { v: Vorher, text: String -> if (still) { vorher = null; rueckJob?.cancel(); _zustand.update { it.copy(rueckgaengig = null) } } else merken(v, text) }
         // 21.11.: Antippen in einem ANDEREN Set, während ein Song läuft (Vorschau des Folge-Sets):
         // Der laufende Song bleibt unberührt. Das Set beginnt danach, und zwar mit dem angetippten.
@@ -1112,7 +1125,7 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         if (g.tag != heute()) return
         gestopptAbgehakt = g
         protokoll("gestoppt", g.songId, g.setId, g.nachMs)
-        if (g.setId != null) abhaken(g.setId, g.songId) else tagesbuch.freiGespielt(g.songId, heute())
+        if (g.setId != null) abhaken(g.setId, g.songId) else tagesbuch.freiGespielt(OHNE_GIG, g.songId, heute())
     }
 
     private fun vorladen(setId: Long, songId: Long) {
