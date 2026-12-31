@@ -1278,7 +1278,7 @@ generell wo Symbole besser sein würden … Nicht so vollgepackt“, „Ich find
   `spiel/Buehne.kt`); „Rückgängig“ nimmt ihn wieder weg. Früh gestoppt = Fehlstart, nie ein Haken.
 - [x] W9 Aufgeräumt: Fußschalter-Seiten nicht mehr gequetscht, Song bearbeiten mit schwarzem Kopf wie alle Seiten, Gigs ohne doppelte
   Überschrift, leere Leiste mit einem Satz in der Mitte, kein schwarzer Hinweis mehr, wenn nichts bereitliegt.
-- [ ] W10 Mit Jans Ja installieren (`.geraet/fassung33-2026-12-31.apk`, Rückweg `fassung32-2026-12-30.apk`), Daten vergleichen, Fotos.
+- [x] W10 Mit Jans Ja installiert am 31.12. um 08:28 (`.geraet/fassung33-2026-12-31.apk`, Rückweg `fassung32-2026-12-30.apk`). `bestand.json` und Fußschalter-Belegung gleich, „Bitte nicht stören“ aus, Hauptbildschirm per Foto am Gerät angesehen. Die übrigen Seiten, der echte Chocolate und ein ganzer Gig mit Fassung 33 sind noch nicht am Gerät geprüft.
 
 ## Arbeitsliste X: Chocolate frei belegbar, kurz und lang (geplant 31.12., noch nichts gebaut)
 
