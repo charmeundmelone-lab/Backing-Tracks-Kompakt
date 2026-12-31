@@ -1357,5 +1357,5 @@ Anlegen das alte Set aktiv, das Archiv zeigte also weiter dessen graue Songs.
 - [x] Y3 Spontan gespielte Songs gelten nur in ihrem Gig (`spiel/Tagesbuch.kt`, neue Zeile „spontan“, ältere Fassungen überlesen sie).
 - [x] Y4 Neuer oder kopierter Gig ohne Datum oder von heute: sein erstes Set ist gleich aktiv (`Buehne.neuerGig`), nicht während etwas läuft.
 - [x] Y5 Unit-Tests und der ganze Ablauf auf dem stummen Emulator mit erfundenen Songs: Probe spielen, neuer Gig, Archiv frei, Neustart.
-- [ ] Y6 Installieren auf dem Mudita mit Jans Ja. Rückweg Fassung 33.
+- [x] Y6 Am 31.12. um 18:11 mit Jans Ja installiert, 67 Songs und 4 Gigs gleich. Rückweg Fassung 33.
 - [ ] Y7 Jan spielt damit.
