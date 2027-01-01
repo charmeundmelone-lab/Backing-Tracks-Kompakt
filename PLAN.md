@@ -1401,7 +1401,7 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   automatische Downloads aus.
 - [x] Z8 Installieren (Jans Auftrag vom 1.1.: „ich habe es angeschlossen, du kannst loslegen“), Daten vorher und nachher gleich. Rückweg
   `.geraet/fassung34-2026-12-31.apk`. Fassung 36 seit 14:44 drauf (Jans Ja).
-- [ ] Z9 Jan spielt damit (erster Gig am 1.1. abends, mit Fassung 36).
+- [ ] Z9 Jan spielt damit (erster Gig am 1.1. abends, mit Fassung 37).
 - [x] Z10 Fassung 36: **Filter zurück im Archiv, Jans Wahl A** („möglichst dezent … gerne auch mit Symbolen“). Trichter neben „Alle“, dann
   eine schmale Zeile über der Liste: Trichter, Kapo, drei Noten für langsam, mittel, schnell. Ein Filter gilt nur, solange die Zeile zu
   sehen ist: zurück zu den Buchstaben, ein gewählter Song, der Reiter „Set“ oder neu geöffnet = aus. Ein Tipp auf den schwarzen Trichter
@@ -1429,9 +1429,9 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
     jedes Tages, 30 Tage, springt ein, wenn `bestand.json` und `.davor` unlesbar sind.
   - Geprüft: 36.000 zufällige Bedienschritte im Unit-Test, auf dem Emulator Gigs, Sets und Song gelöscht (auch mit Doppeltipps) und
     zurückgeholt, danach gleich wie am Anfang; beide Dateien zerstört, die Tageskopie sprang ein.
-  - Dabei vom Tipp-Sturm gefunden und behoben (steckt noch in Fassung 36, selten und harmlos): In Gig A einen Song mit „−“ herausgenommen,
+  - Dabei vom Tipp-Sturm gefunden und behoben (selten und harmlos): In Gig A einen Song mit „−“ herausgenommen,
     dann Gig B mit demselben Song gewählt: Dort galt er auch als heraus, ein Stopp-Tipp legte den nächsten bereit.
-- [ ] Z14 Fassung 37 installieren (Jans Ja), APK `.geraet/fassung37-2027-01-01.apk`, Rückweg `.geraet/fassung36-2027-01-01.apk`.
+- [x] Z14 Fassung 37 am 1.1. um 15:46 installiert (Jan: „Jetzt bitte“), Daten Byte für Byte gleich, „Bitte nicht stören“ aus. APK `.geraet/fassung37-2027-01-01.apk`, Rückweg `.geraet/fassung36-2027-01-01.apk`.
 - [x] Z15 Wischgesten (Jan: „Käme das für uns in Frage?“): Empfehlung NEIN für seitliches Wischen auf Zeilen. Stage Traxx 4 braucht es, weil
   die Zeilen dort keine Knöpfe haben, und verlangt danach noch einen zweiten Tipp; die Anleitung warnt vor versehentlichem Auslösen
   auf der Bühne. Auf E-Ink folgt die Zeile dem Finger nicht. Hoch/runter = blättern bleibt. Bis Fassung 34 gab es Wischen (rechts = als
