@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,6 +42,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -238,7 +241,7 @@ fun HauptSeite(navi: Navi) {
             }
             if (klappe && reiter == REITER_SET) SetKlappe(navi) { klappe = false }
         }
-        PlayerLeiste(navi)
+        PlayerLeiste(navi, tafel = tafel && !archivOffen)
     }
 }
 
@@ -570,10 +573,10 @@ private fun nachDerWahl(navi: Navi) {
  * lesbar“): der Song mit seiner Zeit, darunter der nächste Griff, darunter die Knöpfe, sonst nichts. Liegt ein
  * Song bereit, ist der Griff sein Kapo und seine Tonart; läuft einer, der des Songs danach. Wohin der Ton geht
  * und ob der Fußschalter da ist, steht oben im Kopf. Feste Höhen und Plätze, nichts springt; ein Knopf, der
- * gerade nichts tun kann, ist nicht zu sehen, sein Platz bleibt frei.
+ * gerade nichts tun kann, ist nicht zu sehen, sein Platz bleibt frei. [tafel] = darüber steht gerade die große Tafel.
  */
 @Composable
-private fun PlayerLeiste(navi: Navi) {
+private fun PlayerLeiste(navi: Navi, tafel: Boolean) {
     val b by App.ablage.stand.collectAsState()
     val z by App.buehne.zustand.collectAsState()
     val song = b.song(z.songId)
@@ -599,32 +602,35 @@ private fun PlayerLeiste(navi: Navi) {
             titelStil(28.sp, Weiss).knapp(), zeilen = 1)
     }
     Column(Modifier.fillMaxWidth().height(PLAYER_HOEHE).background(Schwarz).padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 8.dp)) {
-        // Fortschritt als dünne Linie (nur solange der Song läuft; sonst bleibt der Platz leer).
-        Box(Modifier.fillMaxWidth().height(5.dp)) {
-            if (song != null && angespielt && pause == null) Fortschritt(song, z.dauerMs)
-        }
-        // Zeile 1: der Song, rechts seine Restzeit (bereit: Länge, Pause: Countdown).
-        Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.weight(1f).semantics { contentDescription = zustand }) {
-                val ohneSong = if (z.setDurch != null) "Set zu Ende" else "Song antippen"
-                PassenderTitel(song?.titel ?: ohneSong, { titelStil(it, Weiss).knapp() }, 28)
+        if (tafel && pause != null) StartIn(pause, z.pauseWartet, zustand)
+        else {
+            // Fortschritt als dünne Linie (nur solange der Song läuft; sonst bleibt der Platz leer).
+            Box(Modifier.fillMaxWidth().height(5.dp)) {
+                if (song != null && angespielt && pause == null) Fortschritt(song, z.dauerMs)
             }
-            if (song != null && pause != null) T(zeit(pause.restSek * 1000L), zeitStil(34.sp), zeilen = 1)
-            else if (song != null) Restzeit(song, z.dauerMs, angespielt, 34.sp)
-        }
-        // Zeile 2: der nächste Griff.
-        Box(Modifier.fillMaxWidth().height(34.dp), contentAlignment = Alignment.CenterStart) {
-            if (song != null && pause == null && !z.probe && (angespielt || z.klingtAus)) DanachZeile(folge(b, z), song, true, z.eingriffText)
-            else if (song != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                KapoSchild(song, auffaellig = true, aufSchwarz = true, hoehe = 32.dp, groesse = 22)
-                // 18.12. (Jan): in der Pause klar sagen, ob sie von selbst weitergeht.
-                val dazu = when {
-                    pause != null && z.pauseWartet -> if (HauptZustand.reiter == REITER_ARCHIV) "wartet, bis du wählst" else "wartet"
-                    pause != null -> "startet von selbst"
-                    z.probe -> "Probe"
-                    else -> ""
+            // Zeile 1: der Song, rechts seine Restzeit (bereit: Länge, Pause: Countdown).
+            Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.weight(1f).semantics { contentDescription = zustand }) {
+                    val ohneSong = if (z.setDurch != null) "Set zu Ende" else "Song antippen"
+                    PassenderTitel(song?.titel ?: ohneSong, { titelStil(it, Weiss).knapp() }, 28)
                 }
-                T(dazu, textStil(17.sp, Weiss, FontWeight.Bold).knapp(), Modifier.weight(1f), zeilen = 1)
+                if (song != null && pause != null) T(zeit(pause.restSek * 1000L), zeitStil(34.sp), zeilen = 1)
+                else if (song != null) Restzeit(song, z.dauerMs, angespielt, 34.sp)
+            }
+            // Zeile 2: der nächste Griff.
+            Box(Modifier.fillMaxWidth().height(34.dp), contentAlignment = Alignment.CenterStart) {
+                if (song != null && pause == null && !z.probe && (angespielt || z.klingtAus)) DanachZeile(folge(b, z), song, true, z.eingriffText)
+                else if (song != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    KapoSchild(song, auffaellig = true, aufSchwarz = true, hoehe = 32.dp, groesse = 22)
+                    // 18.12. (Jan): in der Pause klar sagen, ob sie von selbst weitergeht.
+                    val dazu = when {
+                        pause != null && z.pauseWartet -> if (HauptZustand.reiter == REITER_ARCHIV) "wartet, bis du wählst" else "wartet"
+                        pause != null -> "startet von selbst"
+                        z.probe -> "Probe"
+                        else -> ""
+                    }
+                    T(dazu, textStil(17.sp, Weiss, FontWeight.Bold).knapp(), Modifier.weight(1f), zeilen = 1)
+                }
             }
         }
         Abstand(6.dp)
@@ -633,6 +639,20 @@ private fun PlayerLeiste(navi: Navi) {
             links = if (pause == null && song?.lyrics?.isNotBlank() == true) Sym.ZEILEN else null, linksText = "Text zeigen", onLinks = { navi.zurBuehne() },
             onStopp = { App.buehne.stoppTipp() }
         )
+    }
+}
+
+/**
+ * Der Countdown unter der großen Tafel (2.1.2027, Jan: „gut sichtbar bis zum nächsten Song. Weil manchmal fällt mir
+ * nicht auf, wenn der Song auf Auto weiterläuft“). Titel, Kapo und Tonart stehen schon auf der Tafel, also gehört der
+ * ganze Platz über den Knöpfen der Zeit. Steht hier keine Zahl, startet nichts von selbst.
+ */
+@Composable
+private fun StartIn(pause: Buehne.Pause, wartet: Boolean, zustand: String) {
+    Row(Modifier.fillMaxWidth().height(79.dp).semantics { contentDescription = zustand }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        T(if (wartet) "wartet" else "startet\nvon selbst in", titelStil(32.sp, Weiss).knapp(), Modifier.weight(1f), zeilen = 2)
+        // Die Zeile ist höher als ihr Platz, zu sehen sind nur die Ziffern: oben und unten bleibt gleich viel Schwarz.
+        T(zeit(pause.restSek * 1000L), titelStil(100.sp, Weiss).copy(lineHeight = 120.sp, fontFeatureSettings = "tnum"), Modifier.wrapContentHeight(unbounded = true).offset(y = (-5).dp), zeilen = 1, ueberlauf = TextOverflow.Visible)
     }
 }
 

@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import show.jangregersen.buehne.App
+import show.jangregersen.buehne.audio.Hoerschutz
 import show.jangregersen.buehne.daten.Gig
 import show.jangregersen.buehne.daten.SetListe
 import show.jangregersen.buehne.daten.art
@@ -126,6 +127,25 @@ private fun PlatzKnapp() {
     }
 }
 
+/**
+ * TrikTrak kann Androids Hörschutz gerade nicht im Zaum halten ([Hoerschutz]), z. B. nach einem Update des Mudita
+ * (2.1.2027). Das muss Jan zu Hause sehen, nicht auf der Bühne. Sonst steht hier nichts.
+ */
+@Composable
+private fun HoerschutzOffen() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val offen = remember { Hoerschutz.lage(ctx) == Hoerschutz.Lage.OFFEN }
+    if (!offen) return
+    Column(
+        Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp).fillMaxWidth().border(2.5.dp, Schwarz, RoundedCornerShape(14.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Etikett("Vor dem nächsten Gig")
+        T("Android kann den Ton mitten im Song fast stumm schalten.", textStil(17.sp, gewicht = FontWeight.Bold), zeilen = 2)
+        T("Steck den Mudita an den Laptop und sag Claude Bescheid.", textStil(15.sp), zeilen = 2)
+    }
+}
+
 // ── Gigs ─────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -139,6 +159,7 @@ fun GigsSeite(navi: Navi) {
     Rahmen(navi, "TrikTrak", "Gigs", kopf = false) {
         Segmente(listOf("Gigs", "Archiv"), 0, Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) { if (it == 1) navi.zumArchiv() }
         RuheErlauben()
+        HoerschutzOffen()
         PlatzKnapp()
         SeitenListe(
             eintraege = gigs, zeilenHoehe = 88.dp, modifier = Modifier.weight(1f), schluessel = "gigs", oben = 10.dp,

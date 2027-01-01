@@ -32,10 +32,11 @@ import java.io.File
  *
  * Gehörschutz-Sperre (14.11., Jan am Gig: nach der Android-Frage "über den Schwellenwert?" kam kein
  * Ton mehr): Android lässt Kopfhörer/USB-Adapter erst nach einem OK im System-Fenster über eine
- * Schwelle (beim Kompakt Stufe 2 von 15) und schaltet diese Sperre nach einer Spielzeit von selbst
- * wieder ein. Eine App kann sie nicht abschalten, und Android blockiert das Hochstellen dann ohne
- * Meldung. Deshalb meldet [gedrosselt] das sofort, die App zeigt einen großen Hinweis, und
- * [freigeben] holt das System-Fenster mit dem OK-Knopf von selbst hervor.
+ * Schwelle (beim Kompakt Stufe 2 von 15) und schaltet diese Sperre nach 20 Stunden lauter Musik
+ * wieder ein, am 1.1.2027 mitten im Song. Seit 2.1.2027 stellt [Hoerschutz] diesen Zähler bei jedem
+ * Öffnen zurück. Ist die Sperre doch einmal an (z. B. nach vielen Stunden Podcast), blockiert Android
+ * das Hochstellen ohne Meldung: [gedrosselt] meldet das sofort, die App zeigt einen großen Hinweis,
+ * und [freigeben] holt das System-Fenster mit dem OK-Knopf von selbst hervor.
  *
  * Zusammen mit der Lautstärke schaltet [ShowRuhe] "Bitte nicht stören" ein und wieder aus.
  *
@@ -91,6 +92,8 @@ object VolleLautstaerke {
     fun sichtbar(an: Boolean) {
         sichtbar = an
         if (an) verlassen = false
+        // Nie, während ein Song, eine Pause oder die Show läuft, und immer vor dem Hochstellen.
+        if (an && !spielt() && !showLaeuft()) ctx?.let { Hoerschutz.zuruecksetzen(it) }
         pruefen()
     }
 

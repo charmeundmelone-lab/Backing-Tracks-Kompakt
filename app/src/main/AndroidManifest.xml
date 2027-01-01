@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -9,6 +10,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- "Bitte nicht stören" während der Show (ShowRuhe), Jan erlaubt es einmal in den Einstellungen -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <!-- Androids Hörschutz-Zähler zurückstellen, damit er nie mitten im Song leiser dreht (Hoerschutz). Gibt nur der Laptop, einmal per adb. -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions" />
     <!-- Nach einem Neustart "Bitte nicht stören" zurückgeben, falls es hängen blieb (RuheWache) -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Fußschalter über Bluetooth-MIDI (30.12.). Die Suche dient nie der Ortung. -->

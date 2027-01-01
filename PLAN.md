@@ -1360,7 +1360,7 @@ Anlegen das alte Set aktiv, das Archiv zeigte also weiter dessen graue Songs.
 - [x] Y6 Am 31.12. um 18:11 mit Jans Ja installiert, 67 Songs und 4 Gigs gleich. Rückweg Fassung 33.
 - [x] Y7 Jan spielt damit. (Silvester-Gig, siehe Arbeitsliste Z.)
 
-## Arbeitsliste Z: Fassung 35 bis 38, Bühne neu gedacht (1.1.2027, nach dem Silvester-Gig)
+## Arbeitsliste Z: Fassung 35 bis 39, Bühne neu gedacht (1.1.2027, nach dem Silvester-Gig)
 
 Jan: „mein giig war grauenhaft. songs nicht mehr gefunden. spontane songwechsel sind durch komische applogik kompliziert. und kein
 speicherplatz auf n mudita.“ Dazu: „songsuch ist auch fummelig. es existiert viel logikballast“, „die app macht keinen spass“, „filtir
@@ -1401,7 +1401,8 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   automatische Downloads aus.
 - [x] Z8 Installieren (Jans Auftrag vom 1.1.: „ich habe es angeschlossen, du kannst loslegen“), Daten vorher und nachher gleich. Rückweg
   `.geraet/fassung34-2026-12-31.apk`. Fassung 36 seit 14:44 drauf (Jans Ja).
-- [ ] Z9 Jan spielt damit (erster Gig am 1.1. abends, mit Fassung 38).
+- [x] Z9 Jan spielt damit (erster Gig am 1.1. abends, mit Fassung 38). Sein Urteil: „passt.“ Ein Tonabbruch mitten im Song durch Androids
+  Hörschutz (Z21), und er übersah manchmal, dass es von selbst weitergeht (Z22).
 - [x] Z10 Fassung 36: **Filter zurück im Archiv, Jans Wahl A** („möglichst dezent … gerne auch mit Symbolen“). Trichter neben „Alle“, dann
   eine schmale Zeile über der Liste: Trichter, Kapo, drei Noten für langsam, mittel, schnell. Ein Filter gilt nur, solange die Zeile zu
   sehen ist: zurück zu den Buchstaben, ein gewählter Song, der Reiter „Set“ oder neu geöffnet = aus. Ein Tipp auf den schwarzen Trichter
@@ -1455,3 +1456,15 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   Geprüft auf dem stummen Emulator: 224 + 47 + 24 Unit-Tests, alle Abläufe (neu: „Große Tafel nur nach einem Songende“), zwei Tipp-Stürme, je 0
   Fehler, dazu alle Wege von Hand mit Fotos. Installiert am 1.1. um 16:17 (Jan: „Ja, bitte jetzt aufspielen“), Daten gleich. Am Mudita nur Start und
   Hauptbildschirm angesehen, Tafel und Pausen-Tipp dort nicht. APK `.geraet/fassung38-2027-01-01.apk`.
+- [ ] Z21 **Fassung 39, Androids Hörschutz nie mehr mitten im Song** (Jan nach dem Neujahrsgig: „android hat gefragt ob ich sicher bin die
+  lautstärke so laut zu machen … das darf nicht passieren“). Am 1.1. um 18:56:35, 2:49 min im Song, drehte Android auf Stufe 2 von 15.
+  Nachgelesen im Android des Mudita (`services.jar`): Jede Minute Musik über der Schwelle an USB, Kabel oder Bluetooth zählt, egal aus
+  welcher App, nach 20 Stunden sperrt es. Nach dem OK beginnt der Zähler bei 1. Damit ist B24 überholt, dort hatte TrikTrak nur den Hinweis.
+  Jetzt stellt TrikTrak den Zähler beim Öffnen zurück, solange nichts läuft (`audio/Hoerschutz.kt`): Einstellung schreiben, dann den
+  Ton-Dienst alles neu einlesen lassen (Aufruf 48, gilt nur für dieses MuditaOS, sonst tut er nichts). Braucht einmal ein Recht per adb.
+  Fehlt es oder kommt ein MuditaOS-Update, steht eine Karte auf der Gig-Seite. **Nach jedem Update die Nummer neu nachlesen** (steht in der
+  Datei). Verworfen: andere Ton-Art (`USAGE_ASSISTANT`) würde nicht gezählt, läuft aber über einen Ausgang, der am Mudita Aussetzer hat.
+- [ ] Z22 **Fassung 39, Countdown zur großen Tafel** (Jan: „gut sichtbar bis zum nächsten song. weil manchmal fällt mir nicht auf wenn dder song auf auto
+  weiter läuft“). Solange die Tafel steht und es von selbst weitergeht, gehört der Platz über den Knöpfen nur der Zeit: „startet von
+  selbst in 0:26“, Ziffern 95 px hoch. Titel, Kapo und Tonart stehen schon auf der Tafel, sie bleiben so groß wie vorher. Hält es an, steht
+  dort keine Zahl. Die Leiste unter der Liste ist unverändert.
