@@ -1384,13 +1384,13 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
 - Ein Archiv-Song, der gespielt wurde, steht danach im Set. Ein Fehltipp hinterlässt nichts.
 - Grau heißt nur noch: gespielt. Automatisch weiter und die Pausen bleiben, wie sie sind.
 
-- [ ] Z1 Ablauf in `spiel/Buehne.kt`: angefangen = war dran, Stopp legt den gewählten Song bereit, `jetzt()`, „−“ und „+“ mit Zurückholen.
+- [x] Z1 Ablauf in `spiel/Buehne.kt`: angefangen = war dran, Stopp legt den gewählten Song bereit, `jetzt()`, „−“ und „+“ mit Zurückholen.
   Weg: Rückgängig mit 8-s-Frist, „ans Ende“, zweierlei Ausblenden.
-- [ ] Z2 Setliste und Archiv mit derselben Zeile: links der Titel (Tipp = als Nächstes), rechts ein festes Feld „−“ oder „+“. Kein Wischen.
-- [ ] Z3 Archiv öffnet mit dem Buchstabenfeld (A–Z groß, Titel oder Künstler), danach nur die Songs mit diesem Buchstaben. Filter gibt es nur
+- [x] Z2 Setliste und Archiv mit derselben Zeile: links der Titel (Tipp = als Nächstes), rechts ein festes Feld „−“ oder „+“. Kein Wischen.
+- [x] Z3 Archiv öffnet mit dem Buchstabenfeld (A–Z groß, Titel oder Künstler), danach nur die Songs mit diesem Buchstaben. Filter gibt es nur
   noch in „Songs dazu“, und sie sind nach dem Verlassen wieder aus.
-- [ ] Z4 Leiste und Textseite: vier feste Plätze (Text/Liste · Play · Stopp · Jetzt). Das Zwischenbild hat „Liste“ und „−“.
-- [ ] Z5 Ausfälle: Android darf TrikTrak nicht mit seinem Dateidienst beenden, ein Lesefehler mitten im Song ist kein Songende, Dateien
+- [x] Z4 Leiste und Textseite: vier feste Plätze (Text/Liste · Play · Stopp · Jetzt). Das Zwischenbild hat „Liste“ und „−“.
+- [x] Z5 Ausfälle: Android darf TrikTrak nicht mit seinem Dateidienst beenden, ein Lesefehler mitten im Song ist kein Songende, Dateien
   öffnen im Hintergrund, Speichern meldet Fehler, Gig-Check auf fehlende Dateien und vollen Speicher.
 - [ ] Z6 Unit-Tests, Silvester-Gig auf dem stummen Emulator nachgespielt, Gegenprüfung durch frische Augen. Werkzeug dafür:
   `app/src/androidTest/…/Nachspiel.kt`, nur für den Emulator: `adb shell am instrument -w -e was ablaeufe|gig|sturm
