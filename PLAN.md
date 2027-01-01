@@ -1429,6 +1429,8 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
     jedes Tages, 30 Tage, springt ein, wenn `bestand.json` und `.davor` unlesbar sind.
   - Geprüft: 36.000 zufällige Bedienschritte im Unit-Test, auf dem Emulator Gigs, Sets und Song gelöscht (auch mit Doppeltipps) und
     zurückgeholt, danach gleich wie am Anfang; beide Dateien zerstört, die Tageskopie sprang ein.
+  - Dabei vom Tipp-Sturm gefunden und behoben (steckt noch in Fassung 36, selten und harmlos): In Gig A einen Song mit „−“ herausgenommen,
+    dann Gig B mit demselben Song gewählt: Dort galt er auch als heraus, ein Stopp-Tipp legte den nächsten bereit.
 - [ ] Z14 Fassung 37 installieren (Jans Ja), APK `.geraet/fassung37-2027-01-01.apk`, Rückweg `.geraet/fassung36-2027-01-01.apk`.
 - [x] Z15 Wischgesten (Jan: „Käme das für uns in Frage?“): Empfehlung NEIN für seitliches Wischen auf Zeilen. Stage Traxx 4 braucht es, weil
   die Zeilen dort keine Knöpfe haben, und verlangt danach noch einen zweiten Tipp; die Anleitung warnt vor versehentlichem Auslösen

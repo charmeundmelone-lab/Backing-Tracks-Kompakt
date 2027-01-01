@@ -25,7 +25,7 @@ import kotlin.random.Random
  *   ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest, beide APKs auf den Emulator, dann
  *   adb shell am instrument -w -e was ablaeufe show.jangregersen.buehne.test/show.jangregersen.buehne.Nachspiel
  *
- * was = ablaeufe (jeder Ablauf einmal), sturm (zufällige Finger, -e saat 7 -e dauer 60) oder gig (Abend aus
+ * was = ablaeufe (jeder Ablauf einmal, mit -e nur "Gig" nur die, in deren Namen das steht), sturm (zufällige Finger, -e saat 7 -e dauer 60) oder gig (Abend aus
  * files/nachspiel.txt: erste Zeile der Gig, dann „Set|Song-Nummer|gespielte Sekunden|1 = bis zum Ende“). Dazu
  * ordner: Musikordner freigeben, damit sich „Abgleichen“ der Werkstatt gegen den Emulator prüfen lässt.
  *
@@ -35,6 +35,7 @@ class Nachspiel : Instrumentation() {
     private var was = "ablaeufe"
     private var saat = 1
     private var dauerSek = 60
+    private var nur = ""
     private val zeilen = mutableListOf<String>()
     private var fehler = 0
 
@@ -48,6 +49,7 @@ class Nachspiel : Instrumentation() {
         arguments?.getString("was")?.let { was = it }
         arguments?.getString("saat")?.toIntOrNull()?.let { saat = it }
         arguments?.getString("dauer")?.toIntOrNull()?.let { dauerSek = it }
+        nur = arguments?.getString("nur").orEmpty()
         start()
     }
 
@@ -148,7 +150,8 @@ class Nachspiel : Instrumentation() {
         val ids = stand.songs.filter { it.dauerMs > 120_000 }.map { it.id }.take(12)
         val n = stand.naechsteId
         val p = Probe(n + 1, n + 2, ids.subList(0, 5), ids.subList(5, 8), ids.subList(8, 12))
-        App.ablage.aendern { st ->
+        // Ersetzt alle Gigs: Das darf nur `loeschen` (mit `aendern` blieben die alten stehen).
+        App.ablage.loeschen { st ->
             st.copy(
                 songs = st.songs.map { it.copy(pauseSek = pause, ansageVorher = "", ansageNachher = "") },
                 gigs = listOf(Gig(n, "Probe $n", sets = listOf(SetListe(p.s1, "Set 1", p.set1.map { Eintrag(it) }), SetListe(p.s2, "Set 2", p.set2.map { Eintrag(it) })))),
@@ -160,6 +163,7 @@ class Nachspiel : Instrumentation() {
     }
 
     private fun ablauf(name: String, tun: (Probe) -> Unit) {
+        if (nur !in name) return
         zeilen += name
         val p = neu()
         if (pruefe(haupt { z.songId == p.set1[0] && !z.spielt && z.setId == p.s1 }, "erster Song liegt bereit")) tun(p)
@@ -249,6 +253,22 @@ class Nachspiel : Instrumentation() {
             haupt { b.vorziehen(n + 1, p.set1[2]); b.jetzt() }
             pruefe(gestartet(p.set1[2]), "im neuen Gig abgebrochen, der andere spielt")
             pruefe(haupt { haken(n + 1, p.set1[0]) == true && danach() == p.set1[1] }, "der Haken steht im neuen Gig")
+        }
+        ablauf("In einem Gig heraus, im anderen dran") { p ->
+            val n = haupt { stand.naechsteId }
+            haupt {
+                App.ablage.aendern { st ->
+                    st.copy(gigs = st.gigs + Gig(n, "Abend $n", sets = listOf(SetListe(n + 1, "Set 1", p.set1.map { Eintrag(it) }))), naechsteId = n + 2)
+                }
+                b.ausSetNehmen(p.s1, p.set1[0]); b.ausSetNehmen(p.s1, p.set1[1])
+            }
+            pruefe(haupt { z.songId == p.set1[2] && z.istRaus(p.set1[0]) }, "im ersten Gig rückt der dritte nach")
+            haupt { b.setWaehlen(n + 1) }
+            pruefe(haupt { z.songId == p.set1[0] && !z.istRaus(p.set1[0]) && danach() == p.set1[1] && !z.istRaus(p.set1[1]) }, "im zweiten Gig liegen beide ganz normal da")
+            haupt { b.stoppTipp() }
+            pruefe(haupt { z.songId } == p.set1[0], "Stopp lässt ihn bereit liegen")
+            haupt { b.setWaehlen(p.s1) }
+            pruefe(haupt { liste(p.s1) } == p.set1.drop(2) && haupt { z.songId } == p.set1[2], "im ersten Gig bleiben sie heraus")
         }
         ablauf("Antippen und im selben Moment Jetzt, zehnmal") { p ->
             los(p, 20)

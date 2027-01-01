@@ -997,8 +997,12 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
 
     /** [setId] ist dran, sein erster offener Song liegt bereit (oder der mit dem Schild). Es läuft nichts. */
     private fun setBereitlegen(setId: Long) {
-        // Ein Schild in einem anderen Set gilt nicht mehr; eins in diesem Set bestimmt den Anfang (unten).
-        _zustand.update { (if (it.setId != setId) it.copy(setDurch = null, setDanach = null) else it.copy(setDanach = null)).copy(danach = it.danach?.takeIf { d -> d.setId == setId }) }
+        // Ein Schild in einem anderen Set gilt nicht mehr; eins in diesem Set bestimmt den Anfang (unten). Was Jan in einem
+        // anderen Gig herausgenommen hat, geht diesen nichts an: Derselbe Song gälte sonst auch hier als heraus (1.1.2027).
+        _zustand.update {
+            (if (it.setId != setId) it.copy(setDurch = null, setDanach = null) else it.copy(setDanach = null))
+                .copy(danach = it.danach?.takeIf { d -> d.setId == setId }, raus = it.raus.filter { r -> selberGig(r.setId, setId) })
+        }
         val z = _zustand.value
         if (z.spielt) { _zustand.update { it.copy(setId = setId, probe = false) }; return }
         // Neuer Tag, neue Haken (18.12.): vor dem ersten Song des Tages sind alle wieder offen.
