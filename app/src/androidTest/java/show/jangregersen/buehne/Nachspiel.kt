@@ -14,6 +14,7 @@ import show.jangregersen.buehne.daten.SetListe
 import show.jangregersen.buehne.daten.ersterOffener
 import show.jangregersen.buehne.daten.hat
 import show.jangregersen.buehne.spiel.folge
+import show.jangregersen.buehne.ui.HauptZustand
 import java.io.File
 import java.time.LocalDateTime
 import kotlin.random.Random
@@ -316,6 +317,25 @@ class Nachspiel : Instrumentation() {
             pruefe(haupt { z.songId == p.set1[3] && (z.pause?.restSek ?: 0) >= 9 }, "er wartet jetzt, mit Zeit zum Umgreifen")
             haupt { b.jetzt() }
             pruefe(gestartet(p.set1[3]) && haupt(::danach) == p.set1[1], "Jetzt startet ihn, danach geht es oben weiter")
+        }
+        // 1.1.2027 (Jan: „Diese große Karte ist ja eigentlich nur dazu gedacht“): bis Fassung 37 kam sie auch beim Wählen.
+        ablauf("Große Tafel nur nach einem Songende") { p ->
+            fun tafel() = haupt { HauptZustand.tafelGilt(mitSet = true, z) }
+            haupt { b.vorziehen(p.s1, p.set1[1]); b.vorziehen(p.s1, p.set1[0]) }
+            pruefe(!tafel(), "selbst gewählt: die Liste bleibt")
+            los(p, 60); zumEnde()
+            pruefe(warten(3000) { z.pause != null } && tafel(), "Song zu Ende, in der Pause steht sie da")
+            haupt { HauptZustand.zurListe() }
+            pruefe(!tafel(), "„Liste“ oder Zurück-Taste: sie ist zu")
+            haupt { b.vorziehen(p.s1, p.set1[3]) }
+            pruefe(!tafel(), "danach einen anderen gewählt: sie bleibt zu")
+            haupt { b.jetzt() }; gestartet(p.set1[3]); bisStelle(60); zumEnde()
+            pruefe(warten(3000) { z.pause != null } && tafel(), "nach dem nächsten Songende kommt sie wieder")
+            haupt { b.ausSetNehmen(p.s1, p.set1[1]) }
+            pruefe(tafel() && haupt { z.songId } == p.set1[2], "auf ihr herausgenommen: sie zeigt den nächsten")
+            haupt { b.jetzt() }; gestartet(p.set1[2]); bisStelle(40)
+            haupt { b.vorziehen(p.s1, p.set1[4]); b.stoppTipp() }
+            pruefe(warten(3000) { z.songId == p.set1[4] && !z.spielt && !z.klingtAus } && !tafel(), "selbst gewählt und gestoppt: die Liste bleibt")
         }
         ablauf("In der Pause herausnehmen") { p ->
             los(p, 40); zumEnde(); warten(3000) { z.pause != null }

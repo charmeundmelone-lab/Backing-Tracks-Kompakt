@@ -82,26 +82,25 @@ object HauptZustand {
     var folgeZeigen by androidx.compose.runtime.mutableStateOf(false)
     /** Archiv: Buchstabenfeld oder Liste (30.12.). */
     val archiv = ArchivBlick(feld = true)
-    /** Song, dessen Kapo und Tonart groß stehen sollen, weil Jan ihn gerade aus dem Archiv geholt hat. */
-    var tafelFuer by androidx.compose.runtime.mutableStateOf<Long?>(null)
-    /** Jan will statt der großen Tafel die Liste sehen: gilt für diesen Song nach diesem Songende. */
-    var listeStatt by androidx.compose.runtime.mutableStateOf<Pair<Int, Long?>?>(null)
+    /** Nach diesem Songende ([Buehne.Zustand.endeNr]) will Jan die Liste sehen statt der großen Tafel. Nach dem nächsten kommt sie wieder. */
+    private var listeNachEnde by androidx.compose.runtime.mutableStateOf<Int?>(null)
     /** Auf der Tafel mit „−“ herausgenommen: Dort steht es, bis der nächste Song startet, und ein Tipp holt ihn zurück. */
     var tafelRaus by androidx.compose.runtime.mutableStateOf<Long?>(null)
 
     /** Archiv aufmachen, immer beim Buchstabenfeld, nach Titeln und ohne Filter. */
     fun zumArchiv() { reiter = REITER_ARCHIV; archiv.zuBuchstaben(); archiv.kuenstler = false }
 
-    fun tafelZeigen(songId: Long) { Tippsperre.setzen(); tafelFuer = songId; listeStatt = null; reiter = REITER_SET }
+    /**
+     * Die große Tafel mit Kapo und Tonart kommt nur von selbst: Ein Song ging zu Ende, und TrikTrak hat den nächsten
+     * hingelegt (1.1.2027, Jan: „Diese große Karte ist ja eigentlich nur dazu gedacht“). Sucht er selbst einen Song aus,
+     * bleibt die Liste. „Liste“, die Zurück-Taste und eine eigene Wahl schließen sie bis zum nächsten Songende. Bis
+     * Fassung 37 kam sie auch beim Wählen, und die Zurück-Taste tat dort nichts. Ohne Set gibt es keine Liste, da steht
+     * sie immer.
+     */
+    fun tafelGilt(mitSet: Boolean, z: Buehne.Zustand): Boolean = !mitSet || (z.nachSong != null && z.vonSelbst && listeNachEnde != z.endeNr)
 
-    /** Wofür „Liste“ gilt: nach welchem Songende, für welchen Song. Beim Ausklingen schon der danach, sonst wäre die Tafel gleich wieder da. */
-    fun moment(b: Bestand, z: Buehne.Zustand): Pair<Int, Long?> = if (z.klingtAus) (z.endeNr + 1) to folge(b, z).song?.id else z.endeNr to z.songId
-
-    /** In der Liste einen Song herausgenommen: Rückt dafür ein anderer nach, bleibt trotzdem die Liste stehen. */
-    fun listeBleibt(tat: () -> Unit) { tat(); listeStatt = moment(App.ablage.jetzt, App.buehne.zustand.value) }
-
-    /** Dasselbe auf der Tafel: Sie bleibt stehen und zeigt den, der jetzt bereitliegt. Ein Doppeltipp nimmt nicht gleich zwei heraus. */
-    fun tafelBleibt(tat: () -> Unit) { Tippsperre.setzen(1000); tat(); tafelFuer = App.buehne.zustand.value.songId }
+    /** Die Tafel schließen: Jan will die Liste sehen, oder er hat selbst gewählt. */
+    fun zurListe() { listeNachEnde = App.buehne.zustand.value.endeNr }
 
     /** Letztes Songende, auf das schon reagiert wurde. */
     var gesehenesEnde = 0
@@ -149,20 +148,26 @@ fun HauptSeite(navi: Navi) {
         }
     }
 
-    // Zurück schließt zuerst die Set-Klappe bzw. führt vom Archiv zurück zum Set. Beim Set ist Schluss (Navi.taste).
-    BackHandler(enabled = klappe || reiter != REITER_SET) { if (klappe) klappe = false else if (!HauptZustand.archiv.feld) HauptZustand.archiv.zuBuchstaben() else reiter = REITER_SET }
-
-    // 30.12. (Jan: „Ich verpasse manchmal Tonart und Kapo zum nächsten Song“): Zwischen zwei Songs steht statt
-    // der Liste der nächste Song mit Kapo und Tonart, riesig. „Liste“ holt die Liste, ein neuer Song die Tafel.
-    // Beendet Jan einen Song selbst, steht die Tafel schon da, während er noch ausklingt.
-    val folgt = if (z.klingtAus) folge(b, z) else null
+    // 30.12. (Jan: „Ich verpasse manchmal Tonart und Kapo zum nächsten Song“): Ist ein Song zu Ende, steht statt der
+    // Liste der nächste mit Kapo und Tonart da, riesig. Wann genau, sagt [HauptZustand.tafelGilt].
+    // Ohne Set steht die Tafel schon, während der alte noch ausklingt.
+    val folgt = if (z.klingtAus && set == null) folge(b, z) else null
     val bereit = if (folgt != null) folgt.song else b.song(z.songId)?.takeIf { !z.spielt && !z.probe && !App.buehne.angespielt() }
     val vorherSong = b.song(if (z.klingtAus) z.songId else z.nachSong)
-    val moment = HauptZustand.moment(b, z)
-    val tafel = bereit != null && !vorschau && (vorherSong != null || HauptZustand.tafelFuer == bereit.id || set == null) &&
-        HauptZustand.listeStatt != moment
-    // Das Set, zu dem dieser Song gehört (beginnt danach ein anderes, ist es schon das).
-    val tafelSet = if (folgt != null) folgt.folgeSet ?: set?.takeIf { !folgt.ohneSet } else set
+    // Das Set, zu dem dieser Song gehört.
+    val tafelSet = set ?: folgt?.folgeSet
+    val tafel = bereit != null && !vorschau && HauptZustand.tafelGilt(mitSet = tafelSet != null, z)
+
+    // Zurück schließt zuerst die Set-Klappe, dann die große Tafel, und führt vom Archiv zurück zum Set. Bei der Liste ist
+    // Schluss (Navi.taste).
+    BackHandler(enabled = klappe || reiter != REITER_SET || (tafel && tafelSet != null)) {
+        when {
+            klappe -> klappe = false
+            reiter == REITER_SET -> HauptZustand.zurListe()
+            !HauptZustand.archiv.feld -> HauptZustand.archiv.zuBuchstaben()
+            else -> reiter = REITER_SET
+        }
+    }
 
     // 18.12. (gegen Fehlstarts): Öffnet Jan in einer Pause das Archiv, wartet der Countdown, bis er
     // wählt oder zum Set zurückgeht. 1.1.2027: Genauso, wenn er schon suchte, als der Song davor zu Ende ging.
@@ -211,17 +216,20 @@ fun HauptSeite(navi: Navi) {
                     val platz = tafelSet?.eintraege?.indexOfFirst { it.songId == bereit.id }?.takeIf { it >= 0 }?.let { "${it + 1} / ${tafelSet.eintraege.size}" } ?: ""
                     Lautstaerketasten { }
                     // Hat gerade ein anderes Set angefangen, steht dessen Name dabei.
-                    val neuesSet = tafelSet != null && vorherSong != null && (if (z.klingtAus) z.setId else z.nachSet) != tafelSet.id
+                    val neuesSet = tafelSet != null && z.nachSet != tafelSet.id
                     val rausSong = HauptZustand.tafelRaus?.takeIf { z.istRaus(it) }
                     NaechsterTafel(bereit, vorherSong, if (neuesSet) "${tafelSet?.name} beginnt" else platz,
                         raus = if (tafelSet == null) null else b.song(rausSong)?.titel,
-                        onZurueck = { if (tafelSet != null && rausSong != null) HauptZustand.tafelBleibt { App.buehne.insSet(tafelSet.id, rausSong) } },
+                        onZurueck = { if (tafelSet != null && rausSong != null) { Tippsperre.setzen(1000); App.buehne.insSet(tafelSet.id, rausSong) } },
                         rechts = if (tafelSet == null) null else ({
-                            SymbolKnopf(Sym.LISTE, "Liste", Modifier.width(60.dp), hoehe = 40.dp, groesse = 22.dp) { HauptZustand.listeStatt = moment }
-                            // Diesen Song will Jan heute nicht: Er ist raus, und der nächste rückt nach.
+                            // Die Sperre: Ein ungeduldiger zweiter Tipp träfe sonst schon eine Zeile der Liste.
+                            SymbolKnopf(Sym.LISTE, "Liste", Modifier.width(60.dp), hoehe = 40.dp, groesse = 22.dp) { Tippsperre.setzen(); HauptZustand.zurListe() }
+                            // Diesen Song will Jan heute nicht: Er ist raus, und die Tafel zeigt den nächsten. Ein
+                            // Doppeltipp nimmt nicht gleich zwei heraus.
                             SymbolKnopf(Sym.MINUS, "Raus: ${bereit.titel}", Modifier.width(60.dp), hoehe = 40.dp, groesse = 20.dp) {
+                                Tippsperre.setzen(1000)
                                 HauptZustand.tafelRaus = bereit.id
-                                HauptZustand.tafelBleibt { App.buehne.ausSetNehmen(tafelSet.id, bereit.id) }
+                                App.buehne.ausSetNehmen(tafelSet.id, bereit.id)
                             }
                         }))
                 }
@@ -353,11 +361,12 @@ private fun SetBereich(navi: Navi, setId: Long) {
                     s, when { jetzt -> ZeilenArt.JETZT; e.songId == danach -> ZeilenArt.DANACH; e.gespielt -> ZeilenArt.GESPIELT; else -> ZeilenArt.OFFEN },
                     SET_ZEILE, 26, vorne = if (e.gast) woanders ?: "Archiv" else "", pauseGilt = set.automatik, raus = e.raus,
                     zeichen = when { e.raus -> Zeichen.DAZU; e.gespielt || woanders != null -> null; else -> Zeichen.RAUS },
-                    onZeichen = { HauptZustand.listeBleibt { if (e.raus) App.buehne.insSet(setId, s.id) else App.buehne.ausSetNehmen(setId, s.id) } },
+                    onZeichen = { if (e.raus) App.buehne.insSet(setId, s.id) else App.buehne.ausSetNehmen(setId, s.id) },
                     onLang = { navi.zu(if (e.gast || e.raus) Seite.Editor(s.id) else Seite.SongKarte(setId, s.id)) },
-                    // Schon dran: große Tafel mit Kapo und Tonart, solange er nicht läuft (30.12.). Sonst kommt er als
-                    // Nächstes, auch ein gespielter, ohne Rückfrage (31.12.).
-                    onTipp = { if (!jetzt) App.buehne.vorziehen(setId, s.id) else if (!App.buehne.angespielt()) HauptZustand.tafelZeigen(s.id) }
+                    onPause = { pauseWeiter(s.id) },
+                    // Er kommt als Nächstes, auch ein gespielter, ohne Rückfrage (31.12.). Ist er schon dran, passiert
+                    // nichts (1.1.2027, vorher ging die große Tafel auf).
+                    onTipp = { if (!jetzt) App.buehne.vorziehen(setId, s.id) }
                 )
             }
         }
@@ -535,7 +544,7 @@ private fun ArchivBereich(navi: Navi, setId: Long?) {
                 onTipp = {
                     // Schon gewählt und noch einmal gesucht: Er meint diesen Song, die Wahl bleibt.
                     if (s.id != danachId) { if (setId != null) App.buehne.vorziehen(setId, s.id) else App.buehne.frei(s.id) }
-                    nachDerWahl(navi, s.id)
+                    nachDerWahl(navi)
                 }
             )
         }
@@ -544,14 +553,14 @@ private fun ArchivBereich(navi: Navi, setId: Long?) {
 
 /**
  * Im Archiv gewählt, das Archiv ist zu. Läuft ein Song mit Text, steht der Text wieder da, mit dem gewählten
- * darunter. Läuft nichts, zeigt die Tafel Kapo und Tonart ganz groß (30.12.), und Play sitzt darunter.
+ * darunter. Sonst steht die Liste da, mit dem gewählten in Schwarz, und Kapo und Tonart unten in der Leiste.
  */
-private fun nachDerWahl(navi: Navi, songId: Long) {
+private fun nachDerWahl(navi: Navi) {
     Tippsperre.setzen()
     val z = App.buehne.zustand.value
     HauptZustand.reiter = REITER_SET
-    if (!App.buehne.angespielt()) HauptZustand.tafelZeigen(songId)
-    else if (z.spielt && App.ablage.jetzt.song(z.songId)?.lyrics?.isNotBlank() == true) navi.zurBuehne()
+    HauptZustand.zurListe()
+    if (z.spielt && App.ablage.jetzt.song(z.songId)?.lyrics?.isNotBlank() == true) navi.zurBuehne()
 }
 
 // ── Player-Leiste unten ──────────────────────────────────────────────────────

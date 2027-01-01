@@ -11,6 +11,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -29,11 +31,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import show.jangregersen.buehne.App
 import show.jangregersen.buehne.daten.Song
@@ -81,7 +88,8 @@ fun metaZeile(s: Song, kurz: Boolean = false) = listOf(
  * das Textzeichen. [raus] = eben herausgenommen: durchgestrichen an seinem Platz, bis der nächste Song startet. Dann
  * holt die ganze Zeile ihn zurück, man muss das „+“ nicht treffen. Fehlt die Musikdatei, steht das statt Kapo und
  * Tonart da. [imArchiv]: Dort ist das „−“ schwarz gefüllt, so
- * sieht man sofort, welche Songs schon im Set sind. [onTipp] null = die ganze Zeile tut, was ihr Zeichen tut.
+ * sieht man sofort, welche Songs schon im Set sind. [onPause] = Tipp auf die Pause, null = nur zum Ansehen.
+ * [onTipp] null = die ganze Zeile tut, was ihr Zeichen tut.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -98,6 +106,7 @@ fun SongZeile(
     imArchiv: Boolean = false,
     onZeichen: () -> Unit,
     onLang: () -> Unit,
+    onPause: (() -> Unit)? = null,
     onTipp: (() -> Unit)?
 ) {
     val zuletzt = remember { longArrayOf(0L) }
@@ -134,7 +143,7 @@ fun SongZeile(
                         if (mitText && s.lyrics.isNotBlank()) Box(Modifier.semantics { contentDescription = "mit Text" }) { Symbol(Sym.ZEILEN, farbe, 14.dp) }
                         if (pauseGilt != null) {
                             if (s.ansageVorher.isNotBlank() || s.ansageNachher.isNotBlank()) Symbol(Sym.MIKRO, farbe, 15.dp)
-                            PausenAnzeige(s, if (pauseGilt) farbe else Grau)
+                            PausenAnzeige(s, if (pauseGilt) farbe else Grau, onPause, onLang)
                         }
                     }
                 }
@@ -152,15 +161,42 @@ fun SongZeile(
 }
 
 /**
- * Die Pause nach dem Song, nur zum Ansehen (1.1.2027). Bis dahin schaltete ein Tipp darauf die Pause weiter, und live
- * ist das Jan am 4.12. zehnmal aus Versehen passiert. Eingestellt wird sie in „Set bearbeiten“ und auf der Song-Karte.
+ * Die Pause nach dem Song. Ein Tipp darauf schaltet auf die nächste Stufe (1.1.2027, Jan: „das wäre cool, wenn ich auf
+ * die 30 Sekunden drücken könnte“). Sie sieht dabei aus wie zuvor. Die Tippfläche ist größer als das Zeichen, endet
+ * aber auf halber Höhe der Zeile: Darüber steht der Titel, und der wählt den Song. Nach dem Gig am 4.12. waren zehn
+ * Pausen verstellt, vermutlich durch Tipps, die den Song meinten. Lang drücken öffnet auch hier die Einstellungen.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PausenAnzeige(s: Song, farbe: Color) = Row(
-    Modifier.semantics { contentDescription = "Pause danach" }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
-) {
-    Symbol(if (s.haeltAn) Sym.STOP else Sym.PAUSE, farbe, 11.dp)
-    T(stufeText(s.pauseStufe), textStil(15.sp, farbe, FontWeight.Bold), zeilen = 1)
+private fun PausenAnzeige(s: Song, farbe: Color, onTipp: (() -> Unit)?, onLang: () -> Unit) {
+    val sonst = LocalViewConfiguration.current
+    // Android macht kleine Tippflächen von selbst 48 dp groß. Die reichte hier bis in den Titel hinein.
+    val genau = remember(sonst) { object : ViewConfiguration by sonst { override val minimumTouchTargetSize = DpSize.Zero } }
+    CompositionLocalProvider(LocalViewConfiguration provides genau) {
+        Row(
+            (if (onTipp == null) Modifier else Modifier.ueberstehend(PAUSE_RAND)
+                .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onTipp, onLongClick = onLang)
+                .padding(PAUSE_RAND))
+                .semantics { contentDescription = "Pause nach ${s.titel}" },
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Symbol(if (s.haeltAn) Sym.STOP else Sym.PAUSE, farbe, 11.dp)
+            T(stufeText(s.pauseStufe), textStil(15.sp, farbe, FontWeight.Bold), zeilen = 1)
+        }
+    }
+}
+
+/** So weit reicht die Tippfläche der Pause über das Zeichen hinaus: nach oben bis zur Mitte der Zeile, nach unten bis zu ihrem Rand. */
+private val PAUSE_RAND = PaddingValues(start = 10.dp, top = 7.dp, end = 22.dp, bottom = 6.dp)
+
+/** Was hier drin liegt, darf um [rand] überstehen, ohne Platz zu brauchen: Größer wird nur die Tippfläche, zu sehen ist davon nichts. */
+private fun Modifier.ueberstehend(rand: PaddingValues) = layout { inhalt, grenzen ->
+    val links = rand.calculateLeftPadding(layoutDirection).roundToPx()
+    val oben = rand.calculateTopPadding().roundToPx()
+    val breit = links + rand.calculateRightPadding(layoutDirection).roundToPx()
+    val hoch = oben + rand.calculateBottomPadding().roundToPx()
+    val p = inhalt.measure(grenzen.offset(breit, hoch))
+    layout((p.width - breit).coerceAtLeast(0), (p.height - hoch).coerceAtLeast(0)) { p.place(-links, -oben) }
 }
 
 @Composable

@@ -40,8 +40,8 @@ import show.jangregersen.buehne.daten.schieben
 import show.jangregersen.buehne.daten.songAendern
 import show.jangregersen.buehne.daten.verschieben
 
-/** Ein Tipp auf das Pausen-Kästchen: nächste Stufe (Stopp → 0 s → 10 s → 30 s → 1 min → 2 min). */
-private fun pauseWeiter(songId: Long) =
+/** Ein Tipp auf die Pause: nächste Stufe (Stopp → 0 s → 10 s → 30 s → 1 min → 2 min). */
+fun pauseWeiter(songId: Long) =
     App.ablage.aendern { it.songAendern(songId) { x -> x.copy(pauseSek = naechsteStufe(x.pauseStufe)) } }
 
 fun pauseText(sek: Int): String = when {

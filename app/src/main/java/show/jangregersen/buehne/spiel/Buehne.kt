@@ -146,7 +146,13 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         val nachSong: Long? = null,
         /** Das Set, in dem [nachSong] lief: Ist jetzt ein anderes dran, sagt die Anzeige es dazu. */
         val nachSet: Long? = null,
-        /** Der Song blendet aus (Stopp oder „Jetzt“), und Jan hat schon etwas anderes gewählt: Das wird schon groß gezeigt. */
+        /**
+         * [nachSong] ging von selbst zu Ende, und TrikTrak hat den nächsten hingelegt. Nur dann steht der groß da
+         * (1.1.2027, Jan: „Diese große Karte ist ja eigentlich nur dazu gedacht“). false = Jan hat ihn beendet, weil er
+         * schon etwas anderes gewählt hatte.
+         */
+        val vonSelbst: Boolean = false,
+        /** Der Song blendet aus (Stopp oder „Jetzt“), und Jan hat schon etwas anderes gewählt. */
         val klingtAus: Boolean = false,
         /** Zählt die Songenden: Hat Jan die große Anzeige weggetippt, kommt sie nach dem nächsten Song wieder. */
         val endeNr: Int = 0,
@@ -425,7 +431,7 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         angefangen = null
         protokoll("zu Ende", songId, setId, null)
         abhaken(setId, songId)
-        zwischenDenSongs(songId)
+        zwischenDenSongs(songId, vonSelbst = true)
         if (setId == null) { freiWeiter(); return }
         if (setDanachBeginnen()) return
         val b = ablage.jetzt
@@ -460,8 +466,9 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         dienstAus()
     }
 
-    /** [fertigId] ist vorbei: Ab jetzt steht groß da, was Jan für den nächsten Song umgreifen muss. */
-    private fun zwischenDenSongs(fertigId: Long) = _zustand.update { it.copy(nachSong = fertigId, nachSet = it.setId, endeNr = it.endeNr + 1) }
+    /** [fertigId] ist vorbei. Ging er [vonSelbst] zu Ende, steht ab jetzt groß da, was Jan für den nächsten Song umgreifen muss. */
+    private fun zwischenDenSongs(fertigId: Long, vonSelbst: Boolean) =
+        _zustand.update { it.copy(nachSong = fertigId, nachSet = it.setId, vonSelbst = vonSelbst, endeNr = it.endeNr + 1) }
 
     /**
      * Haken für [songId], und der Gig merkt sich den Spieltag (für „Neuer Tag, neue Haken“). Kam der Song aus dem
@@ -901,7 +908,7 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         val setId = z.setId
         angefangenerWarDran(null)
         _zustand.update { it.copy(spielt = false, klingtAus = false) }
-        z.songId?.let { zwischenDenSongs(it) }
+        z.songId?.let { zwischenDenSongs(it, vonSelbst = false) }
         if (setId == null) { freiWeiter(); return }
         if (setDanachBeginnen()) return
         val kommt = ablage.jetzt.kommtNach(setId, z.songId, _zustand.value.danachIn(setId))
