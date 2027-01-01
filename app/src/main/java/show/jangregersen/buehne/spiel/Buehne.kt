@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import show.jangregersen.buehne.audio.AUSBLENDEN_ENDE_MS
 import show.jangregersen.buehne.audio.AUSBLENDEN_MS
 import show.jangregersen.buehne.audio.TonAusgang
+import show.jangregersen.buehne.audio.Dateicheck
 import show.jangregersen.buehne.audio.Engine
 import show.jangregersen.buehne.audio.Spuren
 import show.jangregersen.buehne.audio.Stille
@@ -32,14 +33,18 @@ import show.jangregersen.buehne.daten.eintragAendern
 import show.jangregersen.buehne.daten.ersterOffener
 import show.jangregersen.buehne.daten.kommtNach
 import show.jangregersen.buehne.daten.setMit
-import show.jangregersen.buehne.daten.setAendern
-import show.jangregersen.buehne.daten.ansEnde
+import show.jangregersen.buehne.daten.Raus
 import show.jangregersen.buehne.daten.ausSetNehmen
+import show.jangregersen.buehne.daten.dazu
+import show.jangregersen.buehne.daten.einfuegenNach
 import show.jangregersen.buehne.daten.folgeSet
 import show.jangregersen.buehne.daten.hakenWeg
-import show.jangregersen.buehne.daten.gigAendern
+import show.jangregersen.buehne.daten.rausMerken
+import show.jangregersen.buehne.daten.wiederRein
+import show.jangregersen.buehne.daten.zeilen
 import show.jangregersen.buehne.daten.spielTag
 import show.jangregersen.buehne.daten.letzterSpieltag
+import show.jangregersen.buehne.daten.minutenRuhe
 import show.jangregersen.buehne.fuss.Tat
 import show.jangregersen.buehne.mitspieler.Bericht
 import show.jangregersen.buehne.mitspieler.Teiledatei
@@ -57,6 +62,17 @@ const val OHNE_SET = 0L
 private const val WARNTON_VORLAUF_MS = 5500L
 /** Hat die Pause während einer Ansage gewartet, bleiben Jan danach noch so viele Sekunden. */
 private const val NACH_WARTEN_SEK = 5
+/** In der Pause einen anderen Song gewählt: So lange bleibt mindestens, um den Kapo umzusetzen (1.1.2027). */
+private const val NEU_GEWAEHLT_SEK = 10
+
+/**
+ * Ab hier war ein angefangener Song dran (1.1.2027). Darunter ist es ein Fehlstart: Da liefen erst Ansage und
+ * Einzähler, und der Song bleibt offen.
+ */
+const val WAR_DRAN_AB_MS = 10_000L
+
+/** Erst so lange nach einer Wahl nimmt derselbe Tipp sie wieder zurück (davor war es ein ungeduldiger Doppeltipp). */
+private const val NOCHMAL_AB_MS = 1500L
 
 /** Heutiger Spieltag (bis 6 Uhr morgens zählt der Vortag). */
 fun heute(): Long = spielTag(java.time.LocalDateTime.now())
@@ -72,6 +88,13 @@ private const val SHOW_NACHLAUF_VERSTECKT_MS = 15 * 60_000L
 
 /** „Noch nie“ für [Buehne.letzteAktion]: weit genug zurück, dass jede Nachlaufzeit abgelaufen ist. */
 private const val NIE = Long.MIN_VALUE / 4
+
+/** Liegt das letzte Nachsehen so lange zurück, schaut TrikTrak in Ruhe wieder nach den Musikdateien: nach dem Soundcheck also noch einmal vor dem Auftritt. */
+private const val DATEIEN_ALLE_MS = 30 * 60_000L
+
+/** Was Jan tun kann, wenn eine Musikdatei fehlt: Die Werkstatt kopiert beim Abgleichen alles, was auf dem Mudita fehlt. */
+private const val DATEI_RAT = "Am Laptop „Abgleichen“ holt sie zurück."
+private const val UNGESICHERT = "Der Speicher ist voll. Deine letzte Änderung gilt, ist aber noch nicht gesichert. TrikTrak versucht es weiter."
 
 /**
  * Herz der App: welcher Song liegt bereit oder läuft, welches Set ist aktiv, und die
@@ -103,8 +126,13 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         val setDurch: String? = null,
         /** Set, das nach dem laufenden Song beginnt (gewählt, während ein Song lief). */
         val setDanach: Long? = null,
-        /** Hinweis mit Knopf "Rückgängig" nach dem Antippen eines Songs (verschwindet nach 8 s). */
-        val rueckgaengig: String? = null,
+        /**
+         * Songs, die Jan eben aus dem Set genommen hat (1.1.2027). Bis der nächste Song startet, stehen sie
+         * durchgestrichen an ihrem Platz, ein Tipp holt sie zurück.
+         */
+        val raus: List<Raus> = emptyList(),
+        /** Der Song, der vor dem jetzigen lief. Dahinter steht ein Archiv-Song in der Liste (1.1.2027). */
+        val zuletzt: Long? = null,
         /** Zählt jeden frischen Start eines Set-Songs (ab 0:00). Der Hauptbildschirm öffnet dann den Text (20.11.). */
         val startNr: Int = 0,
         /**
@@ -115,14 +143,14 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         val nachSong: Long? = null,
         /** Das Set, in dem [nachSong] lief: Ist jetzt ein anderes dran, sagt die Anzeige es dazu. */
         val nachSet: Long? = null,
-        /** Stopp blendet noch aus, und Jan hat schon etwas anderes gewählt: Das wird schon groß gezeigt. */
+        /** Der Song blendet aus (Stopp oder „Jetzt“), und Jan hat schon etwas anderes gewählt: Das wird schon groß gezeigt. */
         val klingtAus: Boolean = false,
         /** Zählt die Songenden: Hat Jan die große Anzeige weggetippt, kommt sie nach dem nächsten Song wieder. */
         val endeNr: Int = 0,
         /**
-         * Song mit dem Schild DANACH (27.11., statt Umsortieren): angetippt, während ein Song lief.
-         * Er bleibt an seinem Platz im Set und kommt als Nächstes; danach geht es mit dem ersten
-         * offenen Song von oben weiter. Ein Schild auf einmal.
+         * Der gewählte Song (27.11., statt Umsortieren): angetippt, während ein anderer lief. Er bleibt an
+         * seinem Platz und kommt als Nächstes; danach geht es mit dem ersten offenen Song von oben weiter.
+         * Immer nur einer, ein neuer Tipp ersetzt ihn.
          */
         val danach: Wahl? = null,
         /** Die Pause zwischen zwei Songs wartet, solange Jan im Archiv sucht (18.12., gegen Fehlstarts). */
@@ -140,6 +168,10 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         fun danachIn(setId: Long?): Long? = danach?.takeIf { it.setId == setId }?.songId
         /** Ohne Set: Jan spielt frei aus dem Archiv (18.12.). Probehören zählt nicht. */
         val frei: Boolean get() = setId == null && !probe
+        /** Jan hat selbst etwas für danach gewählt, einen Song oder ein Set. Dann gibt es den Knopf „Jetzt“ (1.1.2027). */
+        val gewaehlt: Boolean get() = danach != null || setDanach != null
+        /** [songId] ist eben herausgenommen worden. */
+        fun istRaus(songId: Long?): Boolean = songId != null && raus.any { it.eintrag.songId == songId }
     }
 
     data class Eingriff(val tat: Tat, val name: String) {
@@ -150,20 +182,8 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         }
     }
 
-    /** Song mit dem Schild DANACH; [setId] null = frei aus dem Archiv. */
+    /** Der gewählte Song und das Set, in dem er drankommt; [setId] null = frei aus dem Archiv. */
     data class Wahl(val setId: Long?, val songId: Long)
-
-    /**
-     * Stand vor dem letzten Antippen, für "Rückgängig". Seit 18.12. alle Sets des Gigs ([sets]): Ein
-     * Song, der aus einem anderen Set herübergezogen ist, muss dorthin zurück. Seit 30.12. auch das
-     * Folge-Set ([setDanach]): Es blieb nach „Rückgängig“ stehen.
-     */
-    private class Vorher(val setId: Long, val sets: List<show.jangregersen.buehne.daten.SetListe>, val songId: Long?, val laeuft: Boolean, val songIdDanach: Long?, val danach: Wahl?, val setDanach: Long?, val altSetId: Long?)
-
-    /** Alle Sets des Gigs von [setId], so wie sie jetzt sind (für [Vorher]). */
-    private fun gigStand(setId: Long) = ablage.jetzt.gigVonSet(setId)?.sets
-    private var vorher: Vorher? = null
-    private var rueckJob: Job? = null
 
     private val engine = Engine(app)
     private val haupt = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -181,21 +201,37 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
     /** Wohin der Ton gerade geht (27.11.), jede Sekunde im Takt geprüft. */
     private val _ausgang = MutableStateFlow(TonAusgang.Stand(TonAusgang.Art.LAUTSPRECHER, ""))
     val ausgang: StateFlow<TonAusgang.Stand> = _ausgang.asStateFlow()
+
+    private val _fehlend = MutableStateFlow<Set<Long>>(emptySet())
+    /**
+     * Songs ohne lesbare Musikdatei (1.1.2027). In den Listen steht dann „Musikdatei fehlt“, damit Jan es vor dem
+     * Auftritt merkt und nicht erst, wenn er den Song braucht.
+     */
+    val fehlend: StateFlow<Set<Long>> = _fehlend.asStateFlow()
+    private var dateienUm = NIE
+
     private var endeBehandelt = false
     /** Song, der vor dem Probehören bereitlag. */
     private var vorProbe: Long? = null
     /** Angehaltene Stelle dieses Songs: Nach dem Probehören steht er wieder dort, nicht am Anfang (30.12.). */
     private var vorProbeMs = 0L
-    /** Der Stopp-Tipp kam nach der Hälfte: Dann blendet der Song in Ruhe aus, auch wenn Jan schon den nächsten antippt. */
-    private var stoppSpaet = false
     /**
-     * Nach der Hälfte gestoppt (31.12.): Der Song liegt wieder am Anfang bereit, ohne Haken. Den bekommt er erst,
-     * wenn Jan einen anderen Song nimmt. Ohne ihn käme er danach noch einmal, weil es immer mit dem ersten offenen weitergeht.
+     * Was angefangen war, war dran (1.1.2027). Silvester brach Jan „Landslide“ zweimal ab, und es kam immer wieder,
+     * weil nach jedem Song der erste offene drankommt. Jetzt bekommt ein angefangener Song seinen Haken, sobald Jan
+     * einen anderen nimmt, und steht grau an seinem Platz. Stoppt er ihn nur, liegt er weiter bereit. [nachMs] = die
+     * weiteste Stelle, bis zu der er lief; unter [WAR_DRAN_AB_MS] war es ein Fehlstart und zählt nicht.
      */
-    private data class Gestoppt(val songId: Long, val setId: Long?, val tag: Long, val nachMs: Long)
-    private var gestoppt: Gestoppt? = null
-    /** Zuletzt so abgehakt, für „Rückgängig“. */
-    private var gestopptAbgehakt: Gestoppt? = null
+    private data class Angefangen(val songId: Long, val setId: Long?, val tag: Long, val nachMs: Long = 0L, val vonMs: Long = 0L) {
+        /** Über die Hälfte: Da hat Jan nur das Ende abgekürzt, der Song ist gespielt. Davor war er nur angespielt. */
+        val ganz: Boolean get() = vonMs > 0 && nachMs * 2 >= vonMs
+    }
+    private var angefangen: Angefangen? = null
+    /** „Jetzt“ blendet gerade den alten Song aus: Was dann gewählt ist, startet gleich danach. */
+    private var gleichStarten = false
+    /** Live mit „+“ dazugeholt: Mehrere kommen in der Reihenfolge, in der Jan sie antippt. */
+    private val dazugeholt = mutableListOf<Long>()
+    /** In der Pause wurde ein anderer Song gewählt: Der Countdown lässt ihm noch [NEU_GEWAEHLT_SEK]. */
+    private var neuGewaehlt = false
     /** Warum die Pause wartet: das Archiv ist offen, oder Jan hat den Taster „Pause anhalten“ getreten. */
     private var wartetArchiv = false
     private var wartetHand = false
@@ -232,11 +268,19 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
     /** Haken-Tage pro Gig und heute frei gespielte Songs (18.12.). */
     val tagesbuch = Tagesbuch(File(app.filesDir, if (ablage.testmodus) "tagesbuch-test.txt" else "tagesbuch.txt"))
     private var letzteTagPruefung = 0L
-    /** Position beim Stopp-Tipp, fürs Protokoll (nach dem Ausblenden steht die Engine schon auf 0). */
-    private var stoppPosMs: Long? = null
 
     init {
-        engine.onFehler = { text -> _zustand.update { it.copy(fehler = text) } }
+        engine.onFehler = { songId, grund ->
+            Log.w(TAG, "Song $songId: $grund")
+            _fehlend.update { it + songId }
+            _zustand.update { it.copy(fehler = "Die Musikdatei von „${ablage.jetzt.song(songId)?.titel}“ lässt sich nicht öffnen. $DATEI_RAT") }
+        }
+        haupt.launch {
+            ablage.ungesichert.collect { u ->
+                if (u) _zustand.update { it.copy(fehler = UNGESICHERT) }
+                else _zustand.update { if (it.fehler == UNGESICHERT) it.copy(fehler = null) else it }
+            }
+        }
         // „frei:<tag>“ = Jan hat bewusst ohne Set gespielt (18.12.); sonst die Nummer des letzten Sets.
         runCatching { merkDatei.readText().trim().toLong() }.getOrNull()
             ?.takeIf { ablage.jetzt.set(it) != null }
@@ -278,8 +322,8 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         showPruefen(z)
         runCatching { TonAusgang.bestimmen(app, engine.geroutet ?: Stille.geroutet) }.getOrNull()
             ?.let { if (it != _ausgang.value) _ausgang.value = it }
-        // Der Song mit dem Schild DANACH wurde gelöscht: Schild weg, es kommt der nächste offene.
-        if (z.danach != null && ablage.jetzt.song(z.danach.songId) == null) _zustand.update { it.copy(danach = null) }
+        // Der gewählte Song wurde gelöscht: Es kommt der nächste offene.
+        if (z.danach != null && ablage.jetzt.song(z.danach.songId) == null) wahlWeg(z.danach.songId)
         if (z.setId != null && z.setId != gemerktesSet && !z.probe) {
             gemerktesSet = z.setId
             runCatching { merkDatei.writeText(z.setId.toString()) }
@@ -294,16 +338,20 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         }
         if (z.pause == null && z.spielt && engine.istZuEnde && !endeBehandelt) {
             endeBehandelt = true
-            songEnde()
+            if (engine.gerissen) songGerissen() else songEnde()
             return
         }
         if (z.pause != null || z.spielt) return
-        // Einmal pro Minute: Ist ein neuer Tag angebrochen, sind die Haken von gestern weg (18.12.).
         val uhr = SystemClock.elapsedRealtime()
+        if (sichtbar && uhr - dateienUm > DATEIEN_ALLE_MS) { dateienUm = uhr; dateienPruefen() }
+        // Einmal pro Minute: Ist ein neuer Tag angebrochen, sind die Haken von gestern weg (18.12.).
         if (uhr - letzteTagPruefung > 60_000L) {
             letzteTagPruefung = uhr
             tagesbuch.tagPruefen(heute())
-            if (!angespielt() && !z.probe && hakenPruefen(z.setId)) { z.setId?.let { setBereitlegen(it) }; return }
+            if (!angespielt() && !z.probe) {
+                if (hakenPruefen(z.setId)) { z.setId?.let { setBereitlegen(it) }; return }
+                soundcheckVorbei(z.setId)
+            }
         }
         val b = ablage.jetzt
         // Das Set wurde gelöscht (hier oder am Laptop): Was bereitliegt, bleibt ohne Set liegen (30.12.).
@@ -325,20 +373,43 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         }
     }
 
-    private fun songEnde(art: String = "zu Ende") {
+    /** Ist jede Musikdatei da? Gemeldet wird nur, was neu fehlt. */
+    private fun dateienPruefen() {
+        haupt.launch {
+            val songs = ablage.jetzt.songs
+            suspend fun nachsehen() = withContext(Dispatchers.IO) { Dateicheck.fehlend(app, songs) }
+            var weg = nachsehen()
+            // Gleich nach dem Einschalten ist der Speicher manchmal noch nicht so weit: erst noch einmal nachsehen.
+            if (weg.size > 1 && weg.size == songs.size) { delay(5000); weg = nachsehen() }
+            val neu = weg - _fehlend.value
+            _fehlend.value = weg
+            if (neu.isEmpty()) return@launch
+            val titel = songs.filter { it.id in neu }.map { "„${it.titel}“" }
+            _zustand.update {
+                it.copy(fehler = when {
+                    weg.size == songs.size -> "TrikTrak kommt nicht an die Musikdateien. Starte den Mudita einmal neu. Hilft das nicht, am Laptop „Abgleichen“."
+                    titel.size == 1 -> "Bei ${titel[0]} fehlt die Musikdatei. $DATEI_RAT"
+                    else -> "Bei ${titel.size} Songs fehlt die Musikdatei: ${titel.take(3).joinToString(", ")}${if (titel.size > 3) " …" else ""}. $DATEI_RAT"
+                })
+            }
+        }
+    }
+
+    private fun songEnde() {
         val z = _zustand.value
         val songId = z.songId ?: return
         val setId = z.setId
         if (z.probe) {
-            engine.stop(); _position.value = 0
+            anDenAnfang()
             _zustand.update { it.copy(spielt = false) }
             dienstAus()
             return
         }
-        if (setId == null) { freiFertig(art); return }
-        protokoll(art, songId, setId, if (art == "zu Ende") null else engine.positionMs)
+        angefangen = null
+        protokoll("zu Ende", songId, setId, null)
         abhaken(setId, songId)
         zwischenDenSongs(songId)
+        if (setId == null) { freiWeiter(); return }
         if (setDanachBeginnen()) return
         val b = ablage.jetzt
         // 30.12.: Set oder Gig wurde gelöscht, während der Song lief. Vorher blieb „läuft“ für immer stehen.
@@ -360,34 +431,90 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         }
     }
 
-    /** [fertigId] ist zu Ende: Ab jetzt steht groß da, was Jan für den nächsten Song umgreifen muss. */
+    /**
+     * Die Musikdatei ließ sich mitten im Song nicht weiterlesen, auch nicht beim zweiten Versuch (1.1.2027). Das ist
+     * kein Songende: kein Haken, und nichts startet von selbst. Der Song liegt wieder am Anfang bereit.
+     */
+    private fun songGerissen() {
+        val z = _zustand.value
+        if (!z.probe) protokoll("abgerissen", z.songId ?: return, z.setId, engine.positionMs)
+        anDenAnfang()
+        _zustand.update { it.copy(spielt = false, fehler = "Der Ton ist mitten im Song abgerissen. Play startet ihn von vorn.") }
+        dienstAus()
+    }
+
+    /** [fertigId] ist vorbei: Ab jetzt steht groß da, was Jan für den nächsten Song umgreifen muss. */
     private fun zwischenDenSongs(fertigId: Long) = _zustand.update { it.copy(nachSong = fertigId, nachSet = it.setId, endeNr = it.endeNr + 1) }
 
     /**
-     * Haken für [songId], und der Gig merkt sich den Spieltag (für „Neuer Tag, neue Haken“). Ein
-     * Spontan-Song (18.12.) bekommt den Haken in dem Set des Gigs, in dem er steht; steht er in keinem,
-     * merkt ihn das Tagesbuch für diesen Gig. So ist er im Archiv grau, und das Set bleibt, wie es war.
+     * Haken für [songId], und der Gig merkt sich den Spieltag (für „Neuer Tag, neue Haken“). Kam der Song aus dem
+     * Archiv, steht er ab jetzt im Set (1.1.2027, Jan: „songs müssen während des spielens leicht hinzugefügt werden
+     * können“). Steht er in einem anderen Set des Gigs, bekommt er den Haken dort. Hat Jan ihn herausgenommen,
+     * während er lief, bleibt er draußen; im Archiv ist er dann trotzdem grau. [setId] null = ohne Set gespielt.
+     *
+     * [ganz] = false: Er war nur angespielt. Dann hakt ihn das nur ab, wenn er im Set steht (sonst käme er gleich
+     * wieder), und bloß für diesen Auftritt ([soundcheckVorbei]). Ins Set kommt er dadurch nicht.
      */
-    private fun abhaken(setId: Long, songId: Long) {
+    private fun abhaken(setId: Long?, songId: Long, ganz: Boolean = true) {
+        if (ablage.jetzt.song(songId) == null) return // inzwischen gelöscht
         val gig = ablage.jetzt.gigVonSet(setId)
+        if (setId == null || gig == null) { if (ganz) tagesbuch.freiGespielt(OHNE_GIG, songId, heute()); return }
+        val z = _zustand.value
+        if (ganz && !z.istRaus(songId)) ablage.aendern { it.einfuegenNach(setId, songId, z.zuletzt) }
         val wo = ablage.jetzt.setMit(setId, songId)
-        if (wo != null) ablage.aendern { it.eintragAendern(wo, songId) { e -> e.copy(gespielt = true) } }
-        else tagesbuch.freiGespielt(gig?.id ?: OHNE_GIG, songId, heute())
-        gig?.let { tagesbuch.gigGespielt(it.id, heute()) }
+        val schonGespielt = ablage.jetzt.set(wo)?.eintraege?.any { it.songId == songId && it.gespielt } == true
+        when {
+            wo != null -> ablage.aendern { it.eintragAendern(wo, songId) { e -> e.copy(gespielt = true) } }
+            ganz -> tagesbuch.freiGespielt(gig.id, songId, heute())
+        }
+        if (ganz) tagesbuch.ganzGespielt(gig.id, songId)
+        else if (!schonGespielt && (wo != null || z.istRaus(songId))) tagesbuch.nurAngespielt(gig.id, songId, heute())
+        // Eben herausgenommen: Holt Jan ihn jetzt zurück, ist er gespielt und kommt nicht gleich noch einmal dran.
+        _zustand.update { it.copy(zuletzt = if (wo != null) songId else it.zuletzt, raus = it.raus.map { r -> if (r.eintrag.songId == songId) r.copy(eintrag = r.eintrag.copy(gespielt = true)) else r }) }
+        tagesbuch.gigGespielt(gig.id, heute())
     }
 
     /**
-     * Ein frei gespielter Song (ohne Set, 18.12.) ist fertig und im Archiv grau. Hat Jan schon den
-     * nächsten angetippt, liegt der bereit (startet nicht von selbst).
+     * Nach dem Soundcheck (1.1.2027, laut Protokoll macht Jan den oft Stunden vor dem Gig): Was er nur angespielt hat, ist
+     * nach einer Stunde Ruhe wieder offen. Während des Auftritts bleibt es grau, auch in der Pause zwischen zwei Sets.
+     * Ganz gespielte Songs behalten ihren Haken bis zum nächsten Tag.
      */
-    private fun freiFertig(art: String) {
+    private fun soundcheckVorbei(setId: Long?) {
+        val gig = ablage.jetzt.gigVonSet(setId) ?: return
+        val ids = tagesbuch.angespielt(gig.id)
+        if (setId == null || ids.isEmpty() || (minutenRuhe(protokollZeilen(), java.time.LocalDateTime.now()) ?: 0) < 60) return
+        tagesbuch.angespieltWeg(gig.id)
+        setOrdnen(setId) { it.hakenWeg(gig.id, ids) }
+    }
+
+    /** Merkt sich, wie weit der angefangene Song schon war. Vor allem, was ihn an den Anfang stellt oder entlädt. */
+    private fun stelleMerken() {
+        val a = angefangen ?: return
+        if (engine.geladeneSongId == a.songId && !_zustand.value.probe) angefangen = a.copy(nachMs = maxOf(a.nachMs, engine.positionMs), vonMs = engine.dauerMs)
+    }
+
+    private fun anDenAnfang() { stelleMerken(); engine.stop(); _position.value = 0 }
+
+    /**
+     * Jan nimmt jetzt [neuerSong] (null = irgendetwas anderes): Der angefangene davor war damit dran. Er bekommt seinen
+     * Haken, außer es war ein Fehlstart. Siehe [Angefangen].
+     */
+    private fun angefangenerWarDran(neuerSong: Long?) {
+        stelleMerken()
+        val a = angefangen?.takeIf { it.songId != neuerSong } ?: return
+        angefangen = null
+        if (a.tag != heute()) return
+        protokoll("gestoppt", a.songId, a.setId, a.nachMs)
+        if (a.nachMs >= WAR_DRAN_AB_MS) abhaken(a.setId, a.songId, a.ganz)
+    }
+
+    /**
+     * Ohne Set (18.12.) ist der Song vorbei. Hat Jan schon den nächsten angetippt, liegt der bereit (startet nicht
+     * von selbst).
+     */
+    private fun freiWeiter() {
         val z = _zustand.value
-        val songId = z.songId ?: return
-        protokoll(art, songId, null, if (art == "zu Ende") null else (stoppPosMs ?: engine.positionMs))
-        stoppPosMs = null
-        tagesbuch.freiGespielt(OHNE_GIG, songId, heute())
-        zwischenDenSongs(songId)
-        engine.stop(); _position.value = 0
+        anDenAnfang()
         _zustand.update { it.copy(spielt = false) }
         if (setDanachBeginnen()) return
         val kommt = ablage.jetzt.song(z.danachIn(null))
@@ -409,6 +536,8 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
             ?: return false
         if (tag >= heute()) return false
         ablage.aendern { it.hakenWeg(gig.id) }
+        // Der letzte Song von gestern sagt nicht, wohin heute ein Archiv-Song gehört.
+        _zustand.update { it.copy(zuletzt = null) }
         hinweis("Neuer Tag: In „${gig.name}“ sind alle Songs wieder offen.")
         return true
     }
@@ -418,24 +547,17 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
 
     /**
      * Ohne Set (18.12., Jan: „Songs ausschließlich aus dem Archiv heraus spielen“): Tipp im Archiv.
-     * Läuft ein Song, liegt der angetippte danach bereit (Schild DANACH, er startet nicht von selbst).
-     * Sonst liegt er sofort bereit. Ein neuer Tipp ersetzt die Wahl.
+     * Läuft ein Song, liegt der angetippte danach bereit (er startet nicht von selbst). Sonst liegt er
+     * sofort bereit. Ein neuer Tipp ersetzt die Wahl, derselbe noch einmal nimmt sie zurück.
      */
     fun frei(songId: Long) {
-        fehlstartWeg()
         val z = _zustand.value
         if (z.probe) { hinweis("Erst das Probehören beenden."); return }
         val song = ablage.jetzt.song(songId) ?: return
         if (songId == z.songId && z.setId == null) return
-        if (angespielt()) {
-            _zustand.update { it.copy(danach = Wahl(null, songId)) }
-            imAusklangGewaehlt()
-            // 18.12.: kein Hinweis über der Liste, das Schild DANACH am Song und die Leiste zeigen es.
-        } else {
-            laden(song, null, frei = true)
-            _zustand.update { it.copy(setDurch = null, setDanach = null, danach = null) }
-            // 18.12.: kein Hinweis über der Liste, das Schild BEREIT am Song zeigt es.
-        }
+        if (angespielt()) { danachWaehlen(Wahl(null, songId), z.setDanach); return }
+        laden(song, null, frei = true)
+        _zustand.update { it.copy(setDurch = null, setDanach = null, danach = null) }
     }
 
     /** Set-Klappe „Ohne Set“: Jan spielt frei aus dem Archiv. Läuft gerade ein Song, erst danach. */
@@ -443,7 +565,7 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         val z = _zustand.value
         if (z.probe) { hinweis("Erst das Probehören beenden."); return }
         if (z.setId == null) { _zustand.update { it.copy(setDanach = null) }; return }
-        if (z.spielt || klingtNoch()) {
+        if (z.spielt || engine.blendetAus) {
             _zustand.update { it.copy(setDanach = OHNE_SET) }
             imAusklangGewaehlt()
             return
@@ -458,6 +580,7 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
     private fun ohneSetJetzt() {
         ablage.jetzt.gigVonSet(_zustand.value.setId)?.let { gigVorFrei = it.id }
         pauseJob?.cancel(); engine.notizStoppen()
+        angefangenerWarDran(null)
         engine.stop(); engine.entladen(); _position.value = 0
         val wahl = _zustand.value.danachIn(null)
         _zustand.update { it.copy(setId = null, songId = null, dauerMs = 0, spielt = false, pause = null, pauseWartet = false, setDanach = null, setDurch = null, danach = it.danach?.takeIf { d -> d.setId == null }, probe = false) }
@@ -507,6 +630,7 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
 
     private fun automatik(fertig: Song, kommt: Song, setId: Long) {
         pauseJob?.cancel()
+        neuGewaehlt = false
         laden(kommt, setId)
         _zustand.update { it.copy(spielt = false) }
         pauseJob = haupt.launch {
@@ -518,7 +642,8 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
             // Jeder Song hat eine Pause danach (0 s, 10 s, 30 s, 1 min, 2 min; ohne Eintrag 30 s, seit 5.12.).
             // Nach einer Ansage geht es sofort weiter, außer die Pause wartet gerade (Archiv offen, Taster):
             // Dann bleiben danach noch ein paar Sekunden, statt dass der Song unter der Hand losläuft (30.12.).
-            val sek = if (!lief) fertig.pauseDanach else if (_zustand.value.pauseWartet) NACH_WARTEN_SEK else 0
+            // Hat Jan während der Ansage einen anderen Song genommen, hat er Zeit zum Umgreifen.
+            val sek = if (!lief) fertig.pauseDanach else if (neuGewaehlt) NEU_GEWAEHLT_SEK else if (_zustand.value.pauseWartet) NACH_WARTEN_SEK else 0
             if (sek > 0) {
                 val gesamtMs = sek * 1000L
                 // Der Warnton dauert 5 s und muss vor dem Song fertig sein (30.12.: Bei 10 s Pause begann er
@@ -534,9 +659,16 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
                     val wartet = _zustand.value.pauseWartet
                     if (!wartet) vergangen += jetzt - letzte
                     letzte = jetzt
+                    // Anderer Song gewählt (1.1.2027): Er braucht vielleicht einen anderen Kapo, dafür bleiben
+                    // mindestens 10 s. Der Warnton kommt dann noch einmal, kurz vor dem neuen Start.
+                    if (neuGewaehlt) {
+                        neuGewaehlt = false
+                        if (gesamtMs - vergangen < NEU_GEWAEHLT_SEK * 1000L) { vergangen = gesamtMs - NEU_GEWAEHLT_SEK * 1000L; warnGespielt = false; engine.notizStoppen() }
+                    }
                     val rest = gesamtMs - vergangen
                     if (rest <= 0) break
-                    pauseSetzen(Pause(((rest + 999) / 1000).toInt(), sek, if (wartet) "Pause wartet" else "Pause", "Stille Pause bis zum nächsten Song"))
+                    val restSek = ((rest + 999) / 1000).toInt()
+                    pauseSetzen(Pause(restSek, maxOf(sek, restSek), if (wartet) "Pause wartet" else "Pause", "Stille Pause bis zum nächsten Song"))
                     if (!wartet && !warnGespielt && rest <= warnVorMs) {
                         warnGespielt = true
                         engine.notizSpielen(Warnton.datei(app).absolutePath, 0.5f) { }
@@ -591,22 +723,22 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         val z = _zustand.value
         if (z.pause != null) { pauseUeberspringen(); return }
         // 30.12.: Genau am Songende getippt, bevor der Takt es gemerkt hat: Der Song ist zu Ende und läuft nicht neu los.
-        if (z.spielt && engine.istZuEnde) { if (!endeBehandelt) { endeBehandelt = true; songEnde() }; return }
+        if (z.spielt && engine.istZuEnde) { takt(); return }
         // Play, während Stopp gerade ausblendet: Song beginnt wieder von vorn (Stopp = an den Anfang).
         if (engine.blendetAus) {
-            engine.stop(); _position.value = 0
+            gleichStarten = false
+            anDenAnfang()
             if (!z.klingtAus) { abspielen(); return }
             // Beim Ausblenden schon einen anderen gewählt: Der steht groß da, also startet der (30.12.).
-            _zustand.update { it.copy(klingtAus = false) }
-            songBeendet()
+            gewaehlterBereit()
             if (_zustand.value.songId.let { it != null && it != z.songId }) abspielen()
             return
         }
-        if (!engine.hatSpuren) {
+        // Nichts liegt bereit, oder der Song ist inzwischen gelöscht: der nächste offene.
+        if (!engine.spielt && ablage.jetzt.song(z.songId) == null) {
             // Kein Hinweis (31.12.): Warum nichts startet, steht schon groß in der Leiste („Song im Archiv wählen“, „Alle Songs gespielt“).
             val setId = z.setId ?: return
-            val erster = ablage.jetzt.kommtNach(setId, null, z.danachIn(setId)) ?: return
-            laden(ablage.jetzt.song(z.songId) ?: erster, setId)
+            laden(ablage.jetzt.kommtNach(setId, null, z.danachIn(setId)) ?: return, setId)
         }
         if (engine.spielt) { engine.pause(); _zustand.update { it.copy(spielt = false) } }
         else abspielen()
@@ -615,13 +747,12 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
     fun stopp() {
         val z = _zustand.value
         if (z.pause != null) {
+            // Der wartende Song steht groß da und startet erst mit Play, das braucht keinen Hinweis.
             pauseJob?.cancel(); engine.notizStoppen()
             _zustand.update { it.copy(pause = null, pauseWartet = false, spielt = false) }
-            val titel = ablage.jetzt.song(z.songId)?.titel
-            hinweis(if (titel != null) "Angehalten. „$titel“ liegt bereit, Play startet ihn." else "Angehalten.")
             return
         }
-        engine.stop(); _position.value = 0
+        anDenAnfang()
         _zustand.update { it.copy(spielt = false) }
     }
 
@@ -632,54 +763,84 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
      * aus statt hart abzubrechen und steht wieder am Anfang. true = hat angehalten.
      *
      * 31.12. (Jan: „wenn Stopp gedrückt wird, heißt es Stopp und zurück. Zum Anfang … aber nicht automatisch
-     * anfangen“): Das gilt immer. Vom 27.11. bis dahin galt ein Song nach der Hälfte als gespielt und der
-     * nächste lag bereit. Den Haken gibt es jetzt erst, wenn Jan einen anderen Song nimmt ([Gestoppt]).
+     * anfangen“): Das gilt immer. 1.1.2027: Hat Jan schon einen anderen Song gewählt, liegt nach dem Stopp der
+     * bereit. Vorher lag wieder der alte da, und Play startete den falschen.
      */
     fun stoppTipp(): Boolean {
         val z = _zustand.value
         if (z.pause != null || z.probe) { stopp(); return true }
+        // Stopp, während „Jetzt“ noch ausblendet: Der gewählte Song liegt dann bereit, startet aber nicht.
+        gleichStarten = false
         // Zweiter Tipp, während er schon ausblendet: nichts tun, der erste gilt.
         if (engine.blendetAus) return true
+        // Aus dem Set genommen, während er lief: Auch dann ist der nächste dran, nicht wieder dieser.
+        val anderer = z.gewaehlt || z.istRaus(z.songId)
+        if (!z.spielt) { if (anderer) gewaehlterBereit() else stopp(); return true }
+        stelleMerken()
         // Nach der Hälfte (Outro abgekürzt) blendet er langsamer aus, vorher (Fehlstart) kurz.
-        stoppSpaet = z.songId != null && engine.dauerMs > 0 && engine.positionMs * 2 >= engine.dauerMs
-        stoppPosMs = engine.positionMs
-        gestoppt = z.songId?.takeIf { stoppSpaet }?.let { Gestoppt(it, z.setId, heute(), engine.positionMs) }
-        if (!z.spielt) { stopp(); return true }
-        // 12.12. (Jan): Stopp reagiert auf EINEN Tipp. Der zweite Tipp („Nochmal tippen“, seit 27.11.) ist weg.
-        val songId = z.songId
+        val spaet = engine.dauerMs > 0 && engine.positionMs * 2 >= engine.dauerMs
         // spielt = false sofort: Läuft der Song während des Ausblendens zu Ende, zählt das nicht als Songende.
-        _zustand.update { it.copy(spielt = false, klingtAus = false) }
-        engine.ausblendenUndStoppen(if (stoppSpaet) AUSBLENDEN_ENDE_MS else AUSBLENDEN_MS) {
-            val gewaehlt = _zustand.value.klingtAus
-            _zustand.update { it.copy(klingtAus = false) }
-            if (_zustand.value.songId == songId && !_zustand.value.spielt) { if (gewaehlt) songBeendet() else _position.value = 0 }
-        }
+        _zustand.update { it.copy(spielt = false, klingtAus = anderer) }
+        engine.ausblendenUndStoppen(if (spaet) AUSBLENDEN_ENDE_MS else AUSBLENDEN_MS) { ausgeklungen(z.songId) }
         return true
     }
 
     /**
-     * Stopp in der ersten Hälfte (falscher Song) und gleich den richtigen angetippt (30.12.): Der alte blendet
-     * noch aus. Vorher bekam der richtige dann nur das Schild DANACH, und Play startete wieder den falschen.
+     * „Jetzt“ in der Leiste (1.1.2027, Jan: „spontane Songwechsel sind durch komische Applogik kompliziert“): Der
+     * laufende Song blendet kurz aus, der gewählte startet sofort danach. Erst prüfen, dann ausblenden: Lässt sich
+     * der gewählte nicht öffnen, läuft der alte einfach weiter.
      */
-    private fun fehlstartWeg() {
-        if (!engine.blendetAus || stoppSpaet) return
-        engine.stop(); _position.value = 0
+    fun jetzt() {
+        val z = _zustand.value
+        if (z.pause != null) { pauseUeberspringen(); return }
+        if (z.probe || z.songId == null || !z.gewaehlt) return
+        // Stopp blendet den alten schon aus: Der gewählte startet, sobald er still ist.
+        if (engine.blendetAus) { gleichStarten = true; return }
+        val ziel = folge(ablage.jetzt, z).song ?: return
+        haupt.launch {
+            if (!engine.bereit(ziel.id)) engine.vorladen(ziel.id, withContext(Dispatchers.IO) { Spuren.finden(app, ziel.pfad) }, ziel.mix)
+            // Beim Öffnen vergeht ein Moment: Gilt das alles noch?
+            val jetzt = _zustand.value
+            if (jetzt.songId != z.songId || jetzt.pause != null || engine.blendetAus || folge(ablage.jetzt, jetzt).song?.id != ziel.id) return@launch
+            if (!engine.bereit(ziel.id)) {
+                val weiter = if (jetzt.spielt) " „${ablage.jetzt.song(z.songId)?.titel}“ läuft weiter." else ""
+                _zustand.update { it.copy(fehler = "„${ziel.titel}“ lässt sich nicht öffnen.$weiter") }
+                return@launch
+            }
+            stelleMerken()
+            if (!jetzt.spielt || engine.istZuEnde) { endeBehandelt = true; gewaehlterBereit(); abspielen(); return@launch }
+            gleichStarten = true
+            _zustand.update { it.copy(spielt = false, klingtAus = true) }
+            engine.ausblendenUndStoppen(AUSBLENDEN_MS) { ausgeklungen(z.songId) }
+        }
     }
 
-    /** Der Song blendet gerade in Ruhe aus (Stopp nach der Hälfte). */
-    private fun klingtNoch() = engine.blendetAus && stoppSpaet
+    /** [songId] ist ausgeblendet. Ist inzwischen etwas anderes gewählt, liegt das jetzt bereit, nach „Jetzt“ läuft es gleich los. */
+    private fun ausgeklungen(songId: Long?) {
+        val z = _zustand.value
+        val starten = gleichStarten && z.gewaehlt
+        gleichStarten = false
+        _zustand.update { it.copy(klingtAus = false) }
+        if (z.songId != songId || z.spielt) return
+        if (!z.klingtAus) { _position.value = 0; return }
+        gewaehlterBereit()
+        if (starten) abspielen()
+    }
 
     /** Beim Ausblenden etwas anderes gewählt: Das steht sofort groß da und liegt danach bereit. */
-    private fun imAusklangGewaehlt() { if (klingtNoch()) _zustand.update { it.copy(klingtAus = true) } }
+    private fun imAusklangGewaehlt() { if (engine.blendetAus) _zustand.update { it.copy(klingtAus = true) } }
 
-    /** Gestoppt und schon einen anderen gewählt: Haken, der gewählte liegt bereit, nichts startet von selbst. */
-    private fun songBeendet() {
+    /** Der alte Song ist vorbei, ohne zu Ende zu sein: Der gewählte liegt bereit, nichts startet von selbst. */
+    private fun gewaehlterBereit() {
         val z = _zustand.value
-        if (ablage.jetzt.song(z.songId) == null) return
-        gestoppt = null
-        if (z.setId == null) { freiFertig("gestoppt"); return }
-        // Sonst braucht es keinen Hinweis: Der nächste Song steht groß da (30.12.).
-        weiter("gestoppt")
+        val setId = z.setId
+        angefangenerWarDran(null)
+        _zustand.update { it.copy(spielt = false, klingtAus = false) }
+        z.songId?.let { zwischenDenSongs(it) }
+        if (setId == null) { freiWeiter(); return }
+        if (setDanachBeginnen()) return
+        val kommt = ablage.jetzt.kommtNach(setId, z.songId, _zustand.value.danachIn(setId))
+        if (kommt == null) setFertig(setId) else laden(kommt, setId)
     }
 
     /** Pause/Ansage abbrechen und den nächsten Song sofort starten. */
@@ -687,25 +848,6 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         if (_zustand.value.pause == null) return
         pauseJob?.cancel(); engine.notizStoppen()
         nachPauseStarten()
-    }
-
-    /** Der Song gilt als gespielt, der nächste liegt bereit. */
-    private fun weiter(art: String) {
-        val z = _zustand.value
-        val setId = z.setId ?: return
-        val songId = z.songId
-        if (songId != null) {
-            // 18.12.: die Stelle vom Stopp-Tipp (nach dem Ausblenden stünde hier 0:00).
-            protokoll(art, songId, setId, stoppPosMs ?: engine.positionMs)
-            stoppPosMs = null
-            abhaken(setId, songId)
-            zwischenDenSongs(songId)
-        }
-        if (setDanachBeginnen()) return
-        val kommt = ablage.jetzt.kommtNach(setId, songId, _zustand.value.danachIn(setId))
-        if (kommt == null) { setFertig(setId); return }
-        laden(kommt, setId)
-        _zustand.update { it.copy(spielt = false) }
     }
 
     /** Läuft gerade ein Song oder wurde er angespielt und pausiert (nicht die Pause zwischen Songs)? */
@@ -721,14 +863,10 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
     private fun setDanachBeginnen(): Boolean {
         val danach = _zustand.value.setDanach ?: return false
         pauseJob?.cancel(); engine.notizStoppen()
-        engine.stop(); _position.value = 0
+        anDenAnfang()
         _zustand.update { it.copy(setDanach = null, spielt = false, pause = null, pauseWartet = false) }
         dienstAus()
-        if (danach == OHNE_SET) {
-            ohneSetJetzt()
-            hinweis(if (_zustand.value.songId != null) "Ohne Set: Dein gewählter Song liegt bereit." else "Ohne Set: Tipp im Archiv legt einen Song bereit.")
-            return true
-        }
+        if (danach == OHNE_SET) { ohneSetJetzt(); return true }
         // Wurde das gewählte Set inzwischen gelöscht, geht es im alten weiter.
         if (ablage.jetzt.set(danach) == null) { _zustand.update { it.copy(setDanach = null) }; return false }
         setBereitlegen(danach)
@@ -747,24 +885,25 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
      * offenen Song hin, auch wenn Jan nur vom Gig zurück zur Liste wollte.
      */
     fun setWaehlen(setId: Long) {
-        fehlstartWeg()
         val z0 = _zustand.value
         if (z0.setId == setId && z0.songId != null && !z0.probe) {
             _zustand.update { it.copy(setDanach = null, danach = it.danach?.takeIf { d -> d.setId == setId }) }
+            vorladen()
             if (angespielt() || z0.pause != null || !hakenPruefen(setId)) return
         }
         if (angespielt() && !z0.probe) {
             // 21.11. (Jan: Set ließ sich nicht öffnen, solange ein Song auf Pause stand): Nur ein
             // Song, der wirklich läuft, schiebt das neue Set nach hinten. Ein angehaltener Song wird
-            // beendet (bekommt keinen Haken), das gewählte Set liegt sofort bereit.
-            if (z0.spielt || klingtNoch()) {
+            // beendet, das gewählte Set liegt sofort bereit.
+            if (z0.spielt || engine.blendetAus) {
                 // Neuer Tag: Die alten Haken gehen schon jetzt weg, sonst zeigt „Danach“ einen anderen Song, als dann kommt.
                 hakenPruefen(setId)
                 _zustand.update { it.copy(setDanach = setId) }
                 imAusklangGewaehlt()
+                vorladen()
                 return
             }
-            engine.stop(); _position.value = 0
+            anDenAnfang()
         }
         if (z0.pause != null) {
             pauseJob?.cancel(); engine.notizStoppen()
@@ -794,10 +933,12 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         val z = _zustand.value
         if (z.spielt) { _zustand.update { it.copy(setId = setId, probe = false) }; return }
         // Neuer Tag, neue Haken (18.12.): vor dem ersten Song des Tages sind alle wieder offen.
-        hakenPruefen(setId)
+        if (!hakenPruefen(setId)) soundcheckVorbei(setId)
+        dazugeholt.clear()
         val erster = ablage.jetzt.kommtNach(setId, null, _zustand.value.danachIn(setId))
         if (erster == null) {
-            engine.entladen()
+            angefangenerWarDran(null)
+            engine.entladen(); _position.value = 0
             _zustand.update { it.copy(setId = setId, songId = null, probe = false, dauerMs = 0) }
             return
         }
@@ -805,67 +946,119 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
     }
 
     /**
-     * Jans eine Regel (15.11.): Antippen = kommt als Nächstes dran. Seit 27.11. (Vergleich mit
-     * StageTraxx, Jans Ja zum Entwurf `entwuerfe/danach`) ohne Umsortieren: Der Song bleibt an
-     * seinem Platz, Jans geplante Reihenfolge bleibt. Läuft ein Song, bekommt der angetippte das
-     * Schild DANACH (ein Schild auf einmal, ein neuer Tipp versetzt es). Läuft nichts, liegt er sofort
-     * bereit; in der Pause zwischen zwei Songs ersetzt er den wartenden, der Countdown läuft weiter.
-     * Danach geht es mit dem ersten offenen Song von oben weiter. 8 s lang "Rückgängig".
+     * Jans eine Regel (15.11.): Antippen = kommt als Nächstes dran. Seit 27.11. (Vergleich mit StageTraxx)
+     * ohne Umsortieren: Der Song bleibt an seinem Platz, Jans geplante Reihenfolge bleibt. Läuft ein Song,
+     * kommt der angetippte danach. Läuft nichts, liegt er sofort bereit; in der Pause zwischen zwei Songs
+     * ersetzt er den wartenden, und der Countdown läuft weiter. Danach geht es mit dem ersten offenen Song
+     * von oben weiter.
      *
-     * Spontan-Song (18.12., Jan: „zum Set hinzugefügt, aber danach verschwindet er einfach wieder“):
-     * Steht der Song nicht in diesem Set, ändert sich das Set NICHT. Er kommt nur dieses eine Mal dran
-     * ([kommtNach]) und ist danach im Archiv grau. [still] = aus dem Archiv: kein Band über der Liste,
-     * das Ergebnis steht am Song selbst (Schild BEREIT/DANACH) und in der Leiste.
+     * Aus dem Archiv geht es genauso. Steht der Song nicht im Gig, kommt er beim Spielen ins Set ([abhaken]);
+     * ein Fehltipp ändert also nichts. Ist [setId] nicht das laufende Set (Vorschau), beginnt es nach diesem
+     * Song, und zwar mit dem angetippten (21.11.).
      *
      * Schon gespielt (31.12., Jan: „Ich brauche auch kein Kindermädchen“): Er kommt sofort, ohne Frage.
      * Seinen Haken behält er, sonst käme er nach einem Fehltipp später von selbst noch einmal.
      */
-    fun vorziehen(setId: Long, songId: Long, still: Boolean = false) {
-        fehlstartWeg()
+    fun vorziehen(setId: Long, songId: Long) {
         val z = _zustand.value
         if (z.probe) { hinweis("Erst das Probehören beenden."); return }
         if (songId == z.songId && setId == z.setId) return
         val song = ablage.jetzt.song(songId) ?: return
+        if (ablage.jetzt.set(setId) == null) return
         if (setId != z.setId) hakenPruefen(setId)
-        val vorSets = gigStand(setId) ?: return
-        val melden = { v: Vorher, text: String -> if (still) { vorher = null; rueckJob?.cancel(); _zustand.update { it.copy(rueckgaengig = null) } } else merken(v, text) }
-        // 21.11.: Antippen in einem ANDEREN Set, während ein Song läuft (Vorschau des Folge-Sets):
-        // Der laufende Song bleibt unberührt. Das Set beginnt danach, und zwar mit dem angetippten.
-        // 30.12.: auch, wenn gerade ein freier Song ohne Set läuft (der wurde sonst mittendrin abgeschnitten).
-        val laeuft = angespielt()
-        if (laeuft && z.setId != setId) {
-            _zustand.update { it.copy(setDanach = setId, danach = Wahl(setId, songId)) }
-            imAusklangGewaehlt()
-            val name = ablage.jetzt.set(setId)?.name ?: "Set"
-            melden(Vorher(setId, vorSets, z.songId, true, z.songId, z.danach, z.setDanach, z.setId), "Nach diesem Song: „$name“ mit „${song.titel}“.")
-            return
-        }
-        val text: String
-        if (laeuft) {
-            // Der letzte Tipp gilt: War schon ein Folge-Set gewählt, kommt trotzdem erst dieser Song (30.12.).
-            _zustand.update { it.copy(danach = Wahl(setId, songId), setDanach = null) }
-            imAusklangGewaehlt()
-            z.songId?.let { vorladen(setId, it) }
-            text = "„${song.titel}“ kommt als Nächstes."
-        } else {
-            laden(song, setId)
-            // Gewählt: Eine wartende Pause (Archiv offen) zählt jetzt weiter herunter.
-            _zustand.update { it.copy(setDurch = null, setDanach = null, danach = null) }
-            wartetArchiv = false; wartenAnwenden()
-            text = if (z.pause != null) "„${song.titel}“ kommt nach der Pause." else "„${song.titel}“ liegt bereit."
-        }
-        melden(Vorher(setId, vorSets, z.songId, laeuft, _zustand.value.songId, z.danach, z.setDanach, z.setId), text)
+        if (angespielt()) { danachWaehlen(Wahl(setId, songId), setId.takeIf { it != z.setId }); return }
+        laden(song, setId)
+        _zustand.update { it.copy(setDurch = null, setDanach = null, danach = null, raus = it.raus.filterNot { r -> r.eintrag.songId == songId }) }
+        // Gewählt: Eine wartende Pause (Archiv offen) zählt jetzt weiter herunter.
+        neuGewaehlt = z.pause != null
+        wartetArchiv = false; wartenAnwenden()
+    }
+
+    /** Wann zuletzt gewählt: Das E-Ink zeigt einen Tipp erst nach einem Moment, ein ungeduldiger zweiter darf ihn nicht zurücknehmen. */
+    private var gewaehltUm = NIE
+
+    /** Ein Song läuft, [wahl] kommt danach. Derselbe Tipp noch einmal (nicht gleich hinterher) nimmt die Wahl zurück. */
+    private fun danachWaehlen(wahl: Wahl, setDanach: Long?) {
+        val jetzt = SystemClock.elapsedRealtime()
+        if (_zustand.value.danach == wahl) { if (jetzt - gewaehltUm > NOCHMAL_AB_MS) wahlWeg(wahl.songId); return }
+        gewaehltUm = jetzt
+        _zustand.update { it.copy(danach = wahl, setDanach = setDanach, raus = it.raus.filterNot { r -> r.eintrag.songId == wahl.songId }) }
+        imAusklangGewaehlt()
+        vorladen()
+    }
+
+    /** [songId] ist nicht mehr gewählt. Blendet der alte Song gerade aus, bleibt er dann doch dran. */
+    private fun wahlWeg(songId: Long) {
+        if (_zustand.value.danach?.songId != songId) return
+        _zustand.update { it.copy(danach = null) }
+        _zustand.update { if (it.klingtAus && !it.gewaehlt && !it.istRaus(it.songId)) it.copy(klingtAus = false) else it }
+        vorladen()
     }
 
     /**
-     * Song aus dem Set nehmen (Einstellungen, „Songs dazu“). Trug er das Schild DANACH, ist es weg (30.12.):
-     * Vorher galt er dann als Spontan-Song und startete trotzdem von selbst als Nächster.
+     * „+“ an der Zeile (1.1.2027): aus dem Archiv ins Set, gleich hinter den Song, der gerade dran ist. Oder ein
+     * eben herausgenommener Song zurück an seinen alten Platz, mit allem wie vorher.
      */
-    fun ausSetNehmen(setId: Long, songId: Long) {
-        schildWeg(songId)
-        ablage.aendern { it.ausSetNehmen(setId, songId) }
+    fun insSet(setId: Long, songId: Long) {
         val z = _zustand.value
-        if (z.setId == setId && !z.probe) z.songId?.let { vorladen(setId, it) }
+        val r = z.raus.firstOrNull { it.eintrag.songId == songId }
+        if (r == null) {
+            ablage.aendern { it.dazu(setId, songId, z.songId, dazugeholt) }
+            dazugeholt -= songId; dazugeholt += songId
+        } else {
+            ablage.aendern { it.wiederRein(r.setId, songId, z.raus) }
+            _zustand.update { it.copy(raus = it.raus - r) }
+            // Er lag bereit, und ein anderer war für ihn nachgerückt: Jetzt liegt er wieder da.
+            val alt = verdraengt?.takeIf { it.songId == songId && !angespielt() }
+            val song = ablage.jetzt.song(alt?.songId)
+            if (song != null) { laden(song, alt?.setId); neuGewaehlt = z.pause != null; return }
+        }
+        vorladen()
+    }
+
+    /**
+     * „−“ an der Zeile (1.1.2027, Jan: „entfernt genauso einfach“): Der Song ist aus dem Set, auch der, der gerade
+     * dran ist oder als Nächstes kommt. Keine Rückfrage: Bis zum nächsten Songstart steht er durchgestrichen an
+     * seinem Platz, und „+“ holt ihn zurück. Läuft er gerade, spielt er zu Ende. Liegt er bereit oder wartet er in
+     * der Pause, rückt der nächste offene nach. [zeigen] = false: beim Zusammenstellen zu Hause, dort ist er gleich weg.
+     */
+    fun ausSetNehmen(setId: Long, songId: Long, zeigen: Boolean = true) {
+        val z = _zustand.value
+        val wo = ablage.jetzt.setMit(setId, songId) ?: setId
+        val set = ablage.jetzt.set(wo) ?: return
+        // Zu Hause lässt sich auch ein anderer Gig umbauen: Was gerade bereitliegt, geht das nichts an.
+        val gig = ablage.jetzt.gigVonSet(wo)?.id
+        fun imGig(s: Long?) = ablage.jetzt.gigVonSet(s)?.id.let { it != null && it == gig }
+        val dran = songId == z.songId && !z.probe && imGig(z.setId)
+        if (zeigen || dran) {
+            val r = set.zeilen(z.songId?.takeIf { !z.probe && wo == z.setId }, z.danachIn(wo), z.zuletzt, z.raus).rausMerken(wo, songId)
+            _zustand.update { it.copy(raus = it.raus.filterNot { x -> x.eintrag.songId == songId } + r) }
+        }
+        ablage.aendern { it.ausSetNehmen(wo, songId) }
+        dazugeholt -= songId
+        if (imGig(z.danach?.setId)) wahlWeg(songId)
+        if (dran && !angespielt()) nachruecken() else vorladen()
+    }
+
+    /** Für wen zuletzt ein anderer nachgerückt ist ([nachruecken]), bis irgendein Song geladen wird. */
+    private var verdraengt: Wahl? = null
+
+    /** Der Song, der bereitlag oder in der Pause wartete, ist herausgenommen: Der nächste offene nimmt seinen Platz ein. */
+    private fun nachruecken() {
+        angefangenerWarDran(null)
+        val z = _zustand.value
+        val setId = z.setId
+        val kommt = if (setId == null) null else ablage.jetzt.kommtNach(setId, z.songId, z.danachIn(setId))
+        when {
+            kommt != null -> { laden(kommt, setId); neuGewaehlt = z.pause != null }
+            z.pause != null && setId != null -> {
+                pauseJob?.cancel(); engine.notizStoppen()
+                _zustand.update { it.copy(pause = null, pauseWartet = false) }
+                setFertig(setId)
+            }
+            else -> { engine.entladen(); _position.value = 0; _zustand.update { it.copy(songId = null, dauerMs = 0) } }
+        }
+        verdraengt = z.songId?.let { Wahl(setId, it) }
     }
 
     /**
@@ -876,64 +1069,11 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         val z = _zustand.value
         val vorher = ablage.jetzt.kommtNach(setId, null, null)?.id
         ablage.aendern(aenderung)
-        if (z.setId != setId || z.probe || z.songId == null) return
-        if (angespielt() || z.pause != null || engine.blendetAus) { vorladen(setId, z.songId); return }
+        if (z.setId != setId || z.probe || z.songId == null || angespielt() || z.pause != null || engine.blendetAus) { vorladen(); return }
         val neu = ablage.jetzt.kommtNach(setId, null, null)?.id ?: return
         // Haken gelöscht: Auch der gestoppte Song ist wieder offen.
-        if (vonVorn) gestoppt = null
-        if (neu != z.songId && (vonVorn || z.songId == vorher)) setBereitlegen(setId)
-    }
-
-    private fun schildWeg(songId: Long) = _zustand.update { if (it.danach?.songId == songId) it.copy(danach = null) else it }
-
-    /**
-     * Wischen nach links (Jans Wunsch 15.11.): Song ganz ans Ende vom Set. Der laufende oder
-     * bereite Song bleibt, wie er ist; nur was danach kommt, ändert sich. 8 s "Rückgängig".
-     */
-    fun ansEnde(setId: Long, songId: Long) {
-        val z = _zustand.value
-        if (z.probe) { hinweis("Erst das Probehören beenden."); return }
-        if (songId == z.songId && setId == z.setId) { hinweis("Dieser Song ist gerade dran."); return }
-        val song = ablage.jetzt.song(songId) ?: return
-        val vorSets = gigStand(setId) ?: return
-        ablage.aendern { it.ansEnde(setId, songId) }
-        // 30.12.: Ans Ende heißt ans Ende. Mit dem Schild DANACH wäre er trotzdem gleich drangekommen.
-        schildWeg(songId)
-        if (z.setId == setId) z.songId?.let { vorladen(setId, it) }
-        // laeuft = true: Rückgängig stellt nur die Reihenfolge zurück und lädt den aktuellen Song nicht neu.
-        merken(Vorher(setId, vorSets, z.songId, true, z.songId, z.danach, z.setDanach, z.setId), "„${song.titel}“ steht jetzt am Ende.")
-    }
-
-    private fun merken(v: Vorher, text: String) {
-        vorher = v
-        _zustand.update { it.copy(rueckgaengig = text, hinweis = null) }
-        rueckJob?.cancel()
-        rueckJob = haupt.launch { delay(8000); vorher = null; _zustand.update { it.copy(rueckgaengig = null) } }
-    }
-
-    /** Letztes Antippen zurücknehmen, solange sich auf der Bühne nichts weiter getan hat. */
-    fun rueckgaengig() {
-        val v = vorher ?: return
-        vorher = null; rueckJob?.cancel()
-        _zustand.update { it.copy(rueckgaengig = null) }
-        val z = _zustand.value
-        val nochGleich = z.songId == v.songIdDanach && (v.laeuft || !z.spielt)
-        if (!nochGleich) { hinweis("Geht nicht mehr, der Song hat schon begonnen."); return }
-        ablage.aendern { b -> b.gigVonSet(v.setId)?.let { g -> b.gigAendern(g.id) { it.copy(sets = v.sets) } } ?: b }
-        if (v.laeuft) {
-            _zustand.update { it.copy(danach = v.danach, setDanach = v.setDanach, klingtAus = false) }
-            if (z.setId == v.setId) z.songId?.let { vorladen(v.setId, it) }
-        } else {
-            val alt = ablage.jetzt.song(v.songId)
-            // 30.12.: Auch das Set von vorher ist wieder dran (der Tipp konnte in einem anderen Set gewesen sein).
-            if (alt != null) {
-                laden(alt, v.altSetId, frei = v.altSetId == null)
-                // Er war gestoppt und liegt jetzt wieder so da: Der Haken kommt beim nächsten Wechsel neu.
-                gestoppt = gestopptAbgehakt?.takeIf { it.songId == alt.id }
-            }
-            else { engine.entladen(); _position.value = 0; _zustand.update { it.copy(songId = null, setId = v.altSetId, dauerMs = 0) } }
-            _zustand.update { it.copy(danach = v.danach, setDanach = v.setDanach) }
-        }
+        if (vonVorn) { angefangen = null; _zustand.update { it.copy(zuletzt = null) } }
+        if (neu != z.songId && (vonVorn || z.songId == vorher)) setBereitlegen(setId) else vorladen()
     }
 
     /**
@@ -1005,6 +1145,7 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
 
     /** Der Laptop hat Musikdateien gebracht: Was schon geladen war, käme sonst noch aus der alten Datei (30.12.). */
     fun musikNeuGelesen() {
+        dateienUm = NIE
         engine.vorratWeg()
         val z = _zustand.value
         if (z.probe || z.pause != null || angespielt()) return
@@ -1075,7 +1216,8 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
     /** Fehlstart: sofort noch einmal von vorn, mit Einzähler. Liegt der Song nur bereit, startet er. */
     fun vonVorn() {
         if (_zustand.value.pause != null || !engine.hatSpuren) return
-        engine.stop(); _position.value = 0
+        gleichStarten = false
+        anDenAnfang()
         abspielen()
     }
 
@@ -1106,47 +1248,55 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
     /** [frei] = ohne Set aus dem Archiv (18.12.): das Set wird abgewählt statt behalten. */
     private fun laden(song: Song, setId: Long?, probe: Boolean = false, frei: Boolean = false) {
         endeBehandelt = false
-        if (!probe) gestoppterFertig(song.id)
+        gleichStarten = false; verdraengt = null
+        if (probe) stelleMerken() else angefangenerWarDran(song.id)
         val spuren = Spuren.finden(app, song.pfad)
         if (spuren.isEmpty()) {
-            _zustand.update { it.copy(fehler = "Keine Audiodatei für „${song.titel}“ gefunden. Ist der Ordner noch da?") }
+            _fehlend.update { it + song.id }
+            _zustand.update { it.copy(fehler = "Bei „${song.titel}“ fehlt die Musikdatei. $DATEI_RAT") }
         }
         engine.laden(song.id, spuren, song.mix)
         _position.value = 0
-        // Der Song mit dem Schild ist jetzt selbst dran: das Schild hat seine Arbeit getan.
+        // Der gewählte Song ist jetzt selbst dran: Die Wahl hat ihre Arbeit getan.
         _zustand.update { it.copy(songId = song.id, setId = if (frei) null else setId ?: it.setId, probe = probe, dauerMs = song.dauerMs, spielt = false, klingtAus = false, danach = it.danach?.takeIf { d -> d.songId != song.id }) }
-        if (!probe && setId != null) vorladen(setId, song.id)
+        vorladen()
     }
 
-    /** Jan nimmt einen anderen Song: Der davor nach der Hälfte gestoppte ist damit gespielt und bekommt seinen Haken. */
-    private fun gestoppterFertig(neuerSong: Long) {
-        val g = gestoppt?.takeIf { it.songId != neuerSong } ?: return
-        gestoppt = null
-        if (g.tag != heute()) return
-        gestopptAbgehakt = g
-        protokoll("gestoppt", g.songId, g.setId, g.nachMs)
-        if (g.setId != null) abhaken(g.setId, g.songId) else tagesbuch.freiGespielt(OHNE_GIG, g.songId, heute())
-    }
-
-    private fun vorladen(setId: Long, songId: Long) {
-        val s = ablage.jetzt.kommtNach(setId, songId, _zustand.value.danachIn(setId)) ?: return
+    /** Den Song danach schon öffnen: Er startet dann ohne Wartezeit, und „Jetzt“ weiß, dass er wirklich da ist. */
+    private fun vorladen() {
+        val z = _zustand.value
+        if (z.probe || z.songId == null) return
+        val s = folge(ablage.jetzt, z).song ?: return
         haupt.launch {
             val spuren = withContext(Dispatchers.IO) { Spuren.finden(app, s.pfad) }
-            if (_zustand.value.songId == songId) engine.vorladen(s.id, spuren, s.mix)
+            val jetzt = _zustand.value
+            if (jetzt.songId == z.songId && !jetzt.probe && folge(ablage.jetzt, jetzt).song?.id == s.id) engine.vorladen(s.id, spuren, s.mix)
         }
     }
 
     private fun abspielen() {
-        if (!engine.hatSpuren) return
+        // Ließ sich die Datei nicht öffnen, oder riss sie ab: jetzt noch einmal versuchen, sonst bliebe Play stumm.
+        if (!engine.lebt) ablage.jetzt.song(_zustand.value.songId)?.let { song ->
+            val stelle = if (engine.hatSpuren) engine.positionMs else 0L
+            engine.laden(song.id, Spuren.finden(app, song.pfad), song.mix)
+            if (stelle > 0) engine.seek(stelle)
+        }
+        if (!engine.lebt) return
+        // Er spielt also wieder: Was eben noch fehlte, ist da, und kein Kasten liegt über dem Text.
+        engine.geladeneSongId?.let { id -> if (id in _fehlend.value) _fehlend.update { it - id } }
         endeBehandelt = false
-        stoppPosMs = null
-        wartetArchiv = false; wartetHand = false
-        val frisch = _zustand.value.let { z -> !z.probe && engine.positionMs == 0L && z.songId != null }
-        if (frisch) gestoppt = null
-        _zustand.value.let { z -> if (frisch) z.songId?.let { protokoll("Start", it, z.setId, null) } }
+        wartetArchiv = false; wartetHand = false; neuGewaehlt = false
+        val z = _zustand.value
+        val frisch = !z.probe && engine.positionMs == 0L && z.songId != null
+        // Derselbe Song noch einmal von vorn (nach Stopp oder Fehlstart) ist kein Wechsel.
+        val anderer = frisch && angefangen?.songId != z.songId
+        if (frisch && z.songId != null) {
+            if (anderer) angefangen = Angefangen(z.songId, z.setId, heute())
+            protokoll("Start", z.songId, z.setId, null)
+        }
         engine.play()
         // Probehören zählt nicht als Weiterspielen: der Set-Ende-Hinweis bleibt dann stehen.
-        _zustand.update { it.copy(spielt = true, klingtAus = false, setDurch = if (it.probe) it.setDurch else null, nachSong = if (it.probe) it.nachSong else null, startNr = if (frisch) it.startNr + 1 else it.startNr) }
+        _zustand.update { it.copy(spielt = true, klingtAus = false, fehler = null, setDurch = if (it.probe) it.setDurch else null, nachSong = if (it.probe) it.nachSong else null, startNr = if (frisch) it.startNr + 1 else it.startNr, raus = if (anderer) emptyList() else it.raus) }
         dienstAn()
     }
 

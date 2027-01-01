@@ -5,6 +5,8 @@ import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.pow
 
 private const val TAG = "Engine"
@@ -27,18 +29,25 @@ class Engine(private val context: Context) {
     /** Geändert nur im Haupt-Thread, gelesen auch von der Mitspieler-Anzeige ([hoerbarMs]). */
     @Volatile private var aktuell: Geladen? = null
     private var vorrat: Geladen? = null
+    /** Zählt die Aufträge zum Vorladen: Nur der letzte darf seinen Song hinlegen. */
+    private var vorratNr = 0
     private val haupt = Handler(Looper.getMainLooper())
-    private var gemeldet: String? = null
 
-    var onFehler: ((String) -> Unit)? = null
+    /** Ein Song ließ sich nicht öffnen: seine Nummer und der Grund. */
+    var onFehler: ((Long, String) -> Unit)? = null
 
     val geladeneSongId: Long? get() = aktuell?.songId
     val hatSpuren: Boolean get() = aktuell?.pult != null
+    /** Ist der geladene Song offen und in Ordnung? Sonst muss er neu geladen werden, Play bliebe stumm. */
+    val lebt: Boolean get() = aktuell.lebt
+    /** Datei oder Tonausgabe sind mitten im Song ausgefallen. Dann ist [istZuEnde] kein Songende. */
+    val gerissen: Boolean get() = pult?.gerissen == true
+    private val Geladen?.lebt: Boolean get() = this?.pult?.let { !it.gerissen } == true
 
     private val pult: Mischpult? get() = aktuell?.pult
 
     val spielt: Boolean get() = pult?.spielt == true
-    val positionMs: Long get() = pult?.let { p -> p.positionFrames * 1000 / p.rate }.also { fehlerPruefen() } ?: 0L
+    val positionMs: Long get() = pult?.let { p -> p.positionFrames * 1000 / p.rate } ?: 0L
     /** Wie [positionMs], aber so, wie man es gerade hört (für die Mitspieler-Anzeige). */
     val hoerbarMs: Long get() = pult?.let { p -> p.hoerbarFrames * 1000 / p.rate } ?: 0L
     val dauerMs: Long get() = pult?.let { p -> if (p.frames > 0) p.frames * 1000 / p.rate else 0L } ?: 0L
@@ -51,8 +60,8 @@ class Engine(private val context: Context) {
     fun laden(songId: Long, spuren: List<Spur>, mix: Map<String, Int>) {
         ausblendNr++; blendetAus = false
         val v = vorrat
-        // 30.12.: Ein missglückter Vorrat (pult == null, Datei war kurz nicht da) wird neu versucht, statt stumm zu bleiben.
-        if (v != null && v.pult != null && v.songId == songId && v.spuren == spuren) {
+        // 30.12.: Ein missglückter Vorrat (Datei war kurz nicht da) wird neu versucht, statt stumm zu bleiben.
+        if (v != null && v.lebt && v.songId == songId && v.spuren == spuren) {
             vorrat = null
             freigeben(aktuell)
             aktuell = v
@@ -60,19 +69,29 @@ class Engine(private val context: Context) {
             freigeben(aktuell)
             aktuell = bauen(songId, spuren)
         }
-        gemeldet = null
         mixSetzen(mix)
         aktuell?.pult?.springen(0L)
     }
 
-    fun vorladen(songId: Long, spuren: List<Spur>, mix: Map<String, Int>) {
-        if ((vorrat?.songId == songId && vorrat?.pult != null) || aktuell?.songId == songId) return
+    /** Liegt [songId] schon offen da? Dann startet er ohne Wartezeit. */
+    fun bereit(songId: Long): Boolean = vorrat?.songId == songId && vorrat.lebt
+
+    /**
+     * Öffnet den Song danach schon. Im Hintergrund (1.1.2027): Hängt die Datei, hängt sonst die ganze Bedienung,
+     * mitten im laufenden Song.
+     */
+    suspend fun vorladen(songId: Long, spuren: List<Spur>, mix: Map<String, Int>) {
+        val nr = ++vorratNr
+        if (bereit(songId) || aktuell?.songId == songId) return
+        val neu = withContext(Dispatchers.IO) { bauen(songId, spuren) }
+        if (nr != vorratNr || aktuell?.songId == songId) { freigeben(neu); return }
         freigeben(vorrat)
-        vorrat = bauen(songId, spuren).also { g -> mixAnwenden(g, mix) }
+        vorrat = neu
+        mixAnwenden(neu, mix)
     }
 
     /** Der Laptop hat Musikdateien ersetzt (30.12.): Der vorgeladene Song hielte sonst noch die alte Datei offen. */
-    fun vorratWeg() { freigeben(vorrat); vorrat = null }
+    fun vorratWeg() { vorratNr++; freigeben(vorrat); vorrat = null }
 
     fun entladen() { ausblendNr++; blendetAus = false; freigeben(aktuell); aktuell = null }
 
@@ -154,13 +173,6 @@ class Engine(private val context: Context) {
         }
     }
 
-    private fun fehlerPruefen() {
-        val f = pult?.fehler ?: return
-        if (f == gemeldet) return
-        gemeldet = f
-        haupt.post { onFehler?.invoke(f) }
-    }
-
     // ── Sprachnotizen (Ansagen, Warnton): hart rechts ────────────────────────
 
     private var notiz: MediaPlayer? = null
@@ -193,9 +205,9 @@ class Engine(private val context: Context) {
         notiz = null
     }
 
-    fun freigebenAlles() { freigeben(aktuell); freigeben(vorrat); aktuell = null; vorrat = null; notizStoppen() }
+    fun freigebenAlles() { vorratNr++; freigeben(aktuell); freigeben(vorrat); aktuell = null; vorrat = null; notizStoppen() }
 
-    // ── Bauen ────────────────────────────────────────────────────────────────
+    // ── Bauen (läuft auch im Hintergrund, ändert hier nichts) ────────────────
 
     private fun freigeben(g: Geladen?) { g?.pult?.let { runCatching { it.freigeben() } } }
 
@@ -211,8 +223,7 @@ class Engine(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "Song $songId nicht ladbar", e)
             quellen.forEach { runCatching { it.close() } }
-            val text = "${spuren.first().name}: ${e.javaClass.simpleName} ${e.message ?: ""}"
-            haupt.post { onFehler?.invoke(text) }
+            haupt.post { onFehler?.invoke(songId, e.message ?: e.javaClass.simpleName) }
             Geladen(songId, spuren, null)
         }
     }

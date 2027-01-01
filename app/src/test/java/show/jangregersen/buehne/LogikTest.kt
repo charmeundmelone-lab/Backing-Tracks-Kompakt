@@ -9,7 +9,6 @@ import show.jangregersen.buehne.daten.Eintrag
 import show.jangregersen.buehne.daten.Gig
 import show.jangregersen.buehne.daten.SetListe
 import show.jangregersen.buehne.daten.Song
-import show.jangregersen.buehne.daten.alsNaechstes
 import show.jangregersen.buehne.daten.naechsteStufe
 import show.jangregersen.buehne.daten.KEINE_PAUSE
 import show.jangregersen.buehne.daten.PAUSE_STOPP
@@ -19,8 +18,6 @@ import show.jangregersen.buehne.daten.pauseStufe
 import show.jangregersen.buehne.daten.weiterNach
 import show.jangregersen.buehne.daten.pauseDanach
 import show.jangregersen.buehne.daten.schonImGig
-import show.jangregersen.buehne.daten.naechster
-import show.jangregersen.buehne.daten.anfang
 import show.jangregersen.buehne.daten.schieben
 import show.jangregersen.buehne.daten.verschieben
 import show.jangregersen.buehne.daten.eintragAendern
@@ -39,8 +36,6 @@ import show.jangregersen.buehne.daten.hakenWeg
 import show.jangregersen.buehne.daten.spielTag
 import show.jangregersen.buehne.daten.letzterSpieltag
 import show.jangregersen.buehne.daten.archivListe
-import show.jangregersen.buehne.daten.ansEnde
-import show.jangregersen.buehne.daten.wasKommt
 import show.jangregersen.buehne.daten.testlauf
 import show.jangregersen.buehne.lyrics.Abschnitte
 
@@ -78,30 +73,29 @@ class LogikTest {
 
     @Test fun naechster() {
         var b = bestand()
-        assertEquals(2L, b.set(100)!!.naechster(1, null)!!.songId)
+        assertEquals(2L, b.set(100)!!.kommtNach(1, null))
         b = b.copy(gigs = b.gigs.map { g -> g.copy(sets = g.sets.map { s -> s.copy(eintraege = s.eintraege.map { if (it.songId <= 3) it.copy(gespielt = true) else it }) }) })
-        assertEquals(4L, b.set(100)!!.naechster(3, null)!!.songId)
-        assertEquals(5L, b.set(100)!!.naechster(4, null)!!.songId)
-        assertEquals(4L, b.set(100)!!.naechster(5, null)!!.songId)
+        assertEquals(4L, b.set(100)!!.kommtNach(3, null))
+        assertEquals(5L, b.set(100)!!.kommtNach(4, null))
+        assertEquals(4L, b.set(100)!!.kommtNach(5, null))
         // Letzter offener Song läuft: nichts mehr danach.
-        assertNull(b.eintragAendern(100, 4) { it.copy(gespielt = true) }.set(100)!!.naechster(5, null))
+        assertNull(b.eintragAendern(100, 4) { it.copy(gespielt = true) }.set(100)!!.kommtNach(5, null))
     }
 
-    /** 27.11. (DANACH-Schild statt Umsortieren): Das Schild geht vor, danach weiter mit dem Plan von oben. */
-    @Test fun danachSchild() {
+    /** 27.11. (wählen statt umsortieren): Der gewählte geht vor, danach weiter mit dem Plan von oben. */
+    @Test fun gewaehlterGehtVor() {
         var b = bestand().eintragAendern(100, 1) { it.copy(gespielt = true) }.eintragAendern(100, 2) { it.copy(gespielt = true) }
-        // Song 3 läuft, Song 5 hat das Schild: erst 5, die Reihenfolge im Set bleibt.
-        assertEquals(5L, b.set(100)!!.naechster(3, 5)!!.songId)
+        // Song 3 läuft, Song 5 ist gewählt: erst 5, die Reihenfolge im Set bleibt.
+        assertEquals(5L, b.set(100)!!.kommtNach(3, 5))
         assertEquals(listOf(1L, 2L, 3L, 4L, 5L), ids(b))
-        // Nach Song 5 (jetzt gespielt) geht der Plan oben weiter: Song 4.
+        // Nach Song 5 geht der Plan oben weiter: Song 4.
         b = b.eintragAendern(100, 3) { it.copy(gespielt = true) }
-        assertEquals(4L, b.set(100)!!.naechster(5, null)!!.songId)
-        // Ein gespieltes oder der laufende Song taugt nicht als Schild.
-        assertEquals(4L, b.set(100)!!.naechster(5, 1)!!.songId)
-        assertEquals(4L, b.set(100)!!.naechster(5, 5)!!.songId)
+        assertEquals(4L, b.set(100)!!.kommtNach(5, null))
+        // Der laufende Song selbst taugt nicht als Wahl.
+        assertEquals(4L, b.set(100)!!.kommtNach(5, 5))
         // Wer zuerst dran ist, wenn das Set beginnt (Vorschau des Folge-Sets).
-        assertEquals(1L, bestand().set(100)!!.anfang(null)!!.songId)
-        assertEquals(4L, bestand().set(100)!!.anfang(4)!!.songId)
+        assertEquals(1L, bestand().set(100)!!.kommtNach(null, null))
+        assertEquals(4L, bestand().set(100)!!.kommtNach(null, 4))
     }
 
     /** 31.12.: Ein gespielter Song kommt beim Antippen sofort und behält seinen Haken; danach geht der Plan weiter. */
@@ -111,10 +105,9 @@ class LogikTest {
         assertEquals(2L, s.kommtNach(3, 2))      // läuft Song 3: der angetippte gespielte kommt danach
         assertEquals(2L, s.kommtNach(null, 2))   // nichts läuft: er liegt bereit
         assertEquals(3L, s.kommtNach(2, null))   // nach ihm der erste offene, Song 1 kommt nicht von selbst wieder
-        assertEquals(listOf(2L, 1L), listOf(s.wasKommt(2).first().songId, b.set(100)!!.eintraege.first { it.gespielt }.songId))
     }
 
-    @Test fun verschiebenUndAlsNaechstes() {
+    @Test fun verschieben() {
         var b = bestand()
         b = b.verschieben(100, 5, 2)
         assertEquals(listOf(1L, 5L, 2L, 3L, 4L), b.set(100)!!.eintraege.map { it.songId })
@@ -122,8 +115,6 @@ class LogikTest {
         assertEquals(listOf(5L, 2L, 3L, 4L, 1L), b.set(100)!!.eintraege.map { it.songId })
         b = b.schieben(100, 4, -1)
         assertEquals(listOf(5L, 2L, 4L, 3L, 1L), b.set(100)!!.eintraege.map { it.songId })
-        b = bestand().alsNaechstes(100, 5, 2)
-        assertEquals(listOf(1L, 2L, 5L, 3L, 4L), b.set(100)!!.eintraege.map { it.songId })
     }
 
     private fun ids(b: Bestand) = b.set(100)!!.eintraege.map { it.songId }
@@ -210,12 +201,10 @@ class LogikTest {
 
     /**
      * Jan 18.12.: „Das mit dem ins Set umziehen finde ich kompliziert.“ Nichts zieht um. Ein Song aus
-     * dem Archiv kommt spontan einmal dran, das Set bleibt, wie Jan es gebaut hat.
+     * dem Archiv oder einem anderen Set kommt dran, ohne dass sich an den Sets etwas ändert.
      */
     @Test fun spontanOhneUmziehen() {
         val b = zweiSets()
-        // Ans-Ende ändert keine Sets, wenn der Song nicht drin steht.
-        assertEquals(b, b.ansEnde(101, 3))
         // Spontan-Song 6 als Nächstes nach 4: Er kommt, danach geht es oben weiter (5).
         val set2 = b.set(101)!!
         assertEquals(6L, set2.kommtNach(4, 6))
@@ -231,9 +220,6 @@ class LogikTest {
         assertEquals(5L, b.eintragAendern(101, 5) { it.copy(gespielt = true) }.set(101)!!.kommtNach(null, 5))
         assertEquals(5L, set2.kommtNach(4, 4))
         assertEquals(false, set2.hat(6)); assertEquals(true, set2.hat(4))
-        // Bühne „Was kommt“: Spontan-Song an seiner Stelle, obwohl er nicht im Set steht.
-        assertEquals(listOf(4L, 6L, 5L), set2.wasKommt(4, 6).map { it.songId })
-        assertEquals(listOf(6L, 4L, 5L), set2.wasKommt(6, null).map { it.songId })
         // „Songs dazu“: was schon im Gig steht, kommt nicht noch einmal und zieht nicht um.
         val c = b.songsHinzufuegen(101, listOf(2, 6, 2, 6))
         assertEquals(listOf(1L, 2L, 3L), idsIn(c, 100))
@@ -303,20 +289,6 @@ class LogikTest {
         assertEquals(emptyMap<Long, Any>(), b.schonImGig(200))
     }
 
-    /** Jans eine Regel (15.11.): Antippen = kommt als Nächstes dran. */
-    /** Wischen nach links: ganz ans Ende, gespielt wird wieder offen, fremde Songs kommen hinten dazu. */
-    @Test fun ansEndeWischen() {
-        var b = bestand().ansEnde(100, 3)
-        assertEquals(listOf(1L, 2L, 4L, 5L, 3L), ids(b))
-        assertEquals(3L, b.eintragAendern(100, 1) { it.copy(gespielt = true) }.set(100)!!.wasKommt(2).last().songId)
-        b = b.eintragAendern(100, 1) { it.copy(gespielt = true) }.ansEnde(100, 1)
-        assertEquals(listOf(2L, 4L, 5L, 3L, 1L), ids(b))
-        assertEquals(false, b.set(100)!!.eintraege.last().gespielt)
-        // 18.12.: Songs außerhalb des Sets werden nicht mehr angehängt (im Archiv wird nicht gewischt).
-        val c = b.copy(songs = b.songs + Song(9, "Wunsch", pfad = "p9"))
-        assertEquals(ids(c), ids(c.ansEnde(100, 9)))
-    }
-
     /** 27.11.: Gig kopieren – Sets, Songs, Automatik-Schalter, alte Joker; neue Nummern; alles ungespielt. */
     @Test fun gigKopieren() {
         val vorlage = bestand().eintragAendern(100, 1) { it.copy(gespielt = true) }.automatikUmschalten(100).let { b -> b.gigAendern(50) { it.copy(joker = listOf(3L)) } }.gig(50)!!
@@ -361,19 +333,5 @@ class LogikTest {
         assertEquals("", b.song(2)!!.ansageVorher)
         assertEquals(20, b.song(3)!!.pauseSek)
         assertEquals(20, b.song(1)!!.pauseSek)
-    }
-
-    @Test fun wasKommtBeginntBeimLaufendenSong() {
-        var b = bestand()
-        b = b.eintragAendern(100, 1) { it.copy(gespielt = true) }.eintragAendern(100, 2) { it.copy(gespielt = true) }
-        // Song 3 läuft, Song 1/2 gespielt: angezeigt werden 3, 4, 5.
-        assertEquals(listOf(3L, 4L, 5L), b.set(100)!!.wasKommt(3).map { it.songId })
-        // Ein übersprungener Song vor dem laufenden kommt als Nächstes (seit 27.11.: Plan von oben).
-        b = b.eintragAendern(100, 2) { it.copy(gespielt = false) }
-        assertEquals(listOf(3L, 2L, 4L, 5L), b.set(100)!!.wasKommt(3).map { it.songId })
-        // Mit Schild auf Song 5: der kommt direkt nach dem laufenden.
-        assertEquals(listOf(3L, 5L, 2L, 4L), b.set(100)!!.wasKommt(3, 5).map { it.songId })
-        // Ohne laufenden Song: alle offenen in Reihenfolge.
-        assertEquals(listOf(2L, 3L, 4L, 5L), b.set(100)!!.wasKommt(null).map { it.songId })
     }
 }

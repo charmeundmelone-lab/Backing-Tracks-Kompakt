@@ -23,6 +23,8 @@ interface Quelle : Closeable {
     val kanaele: Int
     /** Länge in Frames, -1 = unbekannt. */
     val frames: Long
+    /** Stimmt [frames] genau? Bei MP3 und Co. ist die Länge nur geschätzt. */
+    val genau: Boolean get() = true
     /** Liest bis zu [n] Frames nach [ziel] (Platz für n * kanaele). Gibt die Zahl der Frames zurück, 0 = Ende. */
     fun lesen(ziel: FloatArray, n: Int): Int
     fun springen(frame: Long)
@@ -30,17 +32,67 @@ interface Quelle : Closeable {
 
 object Quellen {
     /** Öffnet eine Datei: WAV wird direkt gelesen (bitgenau), alles andere über den Android-Decoder. */
-    fun oeffnen(context: Context, uri: String): Quelle {
-        val u = Uri.parse(uri)
+    fun oeffnen(context: Context, uri: String): Quelle = SichereQuelle { direkt(context, Uri.parse(uri)) }
+
+    private fun direkt(context: Context, u: Uri): Quelle {
         val pfd = oeffneFd(context, u)
-        WavQuelle.oeffnen(pfd)?.let { return it }
+        runCatching { WavQuelle.oeffnen(pfd) }.onFailure { pfd.close(); throw it }.getOrNull()?.let { return it }
         pfd.close()
         return CodecQuelle(context, u)
     }
 
+    /**
+     * Ausfallschutz (1.1.2027): Was Android hier liefert, hängt am Dateidienst des Systems, solange es offen ist. Beendet
+     * Android diesen Dienst (wenig Speicher), beendet es TrikTrak gleich mit, mitten im Song. Die Kopie ([dup]) hängt
+     * nur noch an der Datei selbst, das Original wird sofort geschlossen.
+     */
     private fun oeffneFd(context: Context, u: Uri): ParcelFileDescriptor =
         if (u.scheme == null || u.scheme == "file") ParcelFileDescriptor.open(File(u.path ?: u.toString()), ParcelFileDescriptor.MODE_READ_ONLY)
-        else context.contentResolver.openFileDescriptor(u, "r") ?: error("Datei nicht lesbar: $u")
+        else (context.contentResolver.openFileDescriptor(u, "r") ?: error("Datei nicht lesbar: $u")).use { it.dup() }
+}
+
+/** Die Musikdatei ließ sich mitten im Song nicht weiterlesen. Kein Songende. */
+class Abgerissen(stelle: Long, grund: Exception?) : Exception("Abgerissen bei Frame $stelle: ${grund?.message ?: "Datei zu kurz"}", grund)
+
+/**
+ * Hält den Song am Leben, wenn die Datei mitten im Lesen wegbricht (1.1.2027): Kommt ein Lesefehler, oder hört sie vor
+ * ihrem Ende auf, wird sie neu geöffnet und an derselben Stelle weitergelesen. Hilft das nicht, kommt [Abgerissen].
+ * Vorher sah beides wie ein Songende aus: Haken dran, und der nächste Song startete von selbst.
+ */
+class SichereQuelle(private val oeffnen: () -> Quelle) : Quelle {
+    private var q = oeffnen()
+    override val rate = q.rate
+    override val kanaele get() = q.kanaele
+    override val frames = q.frames
+    override val genau get() = q.genau
+    private var pos = 0L
+
+    override fun lesen(ziel: FloatArray, n: Int): Int {
+        var grund: Exception? = null
+        for (versuch in 1..2) {
+            grund = null
+            val m = try { q.lesen(ziel, n) } catch (e: Exception) { grund = e; 0 }
+            if (m > 0) { pos += m; return m }
+            if (grund == null && (n <= 0 || !genau || frames < 0 || pos >= frames)) return 0
+            if (versuch == 1) try { neuOeffnen() } catch (e: Exception) { grund = e; break }
+        }
+        throw Abgerissen(pos, grund)
+    }
+
+    private fun neuOeffnen() {
+        val neu = oeffnen()
+        if (neu.rate != rate || neu.kanaele != kanaele) { neu.close(); error("Die Datei ist inzwischen eine andere") }
+        runCatching { q.close() }
+        q = neu
+        q.springen(pos)
+    }
+
+    override fun springen(frame: Long) {
+        pos = if (frames >= 0) frame.coerceIn(0L, frames) else maxOf(0L, frame)
+        try { q.springen(pos) } catch (_: Exception) { neuOeffnen() }
+    }
+
+    override fun close() = q.close()
 }
 
 // ── WAV direkt ───────────────────────────────────────────────────────────────
@@ -163,6 +215,7 @@ class CodecQuelle(context: Context, uri: Uri) : Quelle {
     override val rate: Int
     @Volatile override var kanaele: Int; private set
     override val frames: Long
+    override val genau get() = false
     private var float = false
     private var eingabeEnde = false
     private var ausgabeEnde = false

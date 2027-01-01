@@ -18,7 +18,9 @@ data class Abgleichstand(
     val songs: Int,
     val gigs: Int,
     val plan: NeueSongs.Plan,
-    val geholtAm: Long
+    val geholtAm: Long,
+    /** Freier Speicher auf dem Mudita in Bytes, null = unbekannt (1.1.2027). */
+    val frei: Long? = null
 ) {
     /** "aus" = kein Mudita, "warnung" = Testmodus, "offen" = es gibt etwas zu tun, "gut" = alles gleich. */
     val art: String get() = when {
@@ -44,13 +46,14 @@ data class Abgleichstand(
 
     fun satz(jetzt: Long = System.currentTimeMillis()): String {
         val was = teile()
+        val platz = NeueSongs.platzKnapp(frei)?.let { " $it" }.orEmpty()
         return when (art) {
             "warnung" -> TESTMODUS
             "aus" -> "Mudita nicht angeschlossen." +
                 (if (was.isEmpty()) "" else " Bereit liegen: ${was.joinToString(", ")}.") +
                 " Kabel dran und entsperren, dann „Abgleichen“."
-            "offen" -> "Bereit zum Abgleichen: ${was.joinToString(", ")}."
-            else -> "Alles gleich mit dem Mudita" + (if (geholtAm > 0) " (abgeglichen ${wann(geholtAm, jetzt)})." else ".")
+            "offen" -> "Bereit zum Abgleichen: ${was.joinToString(", ")}.$platz"
+            else -> "Alles gleich mit dem Mudita" + (if (geholtAm > 0) " (abgeglichen ${wann(geholtAm, jetzt)})." else ".") + platz
         }
     }
 

@@ -33,48 +33,15 @@ import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.daten.PAUSE_STOPP
 import show.jangregersen.buehne.daten.PAUSE_STUFEN
 import show.jangregersen.buehne.daten.automatikUmschalten
-import show.jangregersen.buehne.daten.dauerMs
-import show.jangregersen.buehne.daten.haeltAn
 import show.jangregersen.buehne.daten.naechsteStufe
-import show.jangregersen.buehne.daten.pauseDanach
 import show.jangregersen.buehne.daten.pauseStufe
 import show.jangregersen.buehne.daten.schieben
 import show.jangregersen.buehne.daten.songAendern
 import show.jangregersen.buehne.daten.verschieben
-import show.jangregersen.buehne.daten.wasKommt
 
 /** Ein Tipp auf das Pausen-Kästchen: nächste Stufe (Stopp → 0 s → 10 s → 30 s → 1 min → 2 min). */
 private fun pauseWeiter(songId: Long) =
     App.ablage.aendern { it.songAendern(songId) { x -> x.copy(pauseSek = naechsteStufe(x.pauseStufe)) } }
-
-/**
- * Jans Wunsch 15.11.: das kleine Pausen-Kästchen aus Fassung 5 (gleiche Größe), antippbar
- * (ein Tipp = nächste Stufe). Seit 5.12. auch „Stopp“ (hält nach diesem Song an). [gilt] = false:
- * Die Automatik des Sets ist aus, die Pause wirkt gerade nicht → grau, bleibt aber einstellbar.
- */
-@Composable
-fun PausenKaestchen(s: Song, farbe: androidx.compose.ui.graphics.Color, kompakt: Boolean = false, gilt: Boolean = true) {
-    val f = if (gilt) farbe else Grau
-    // kompakt (Hauptbildschirm, 20.11.): gleiche Schrift, kurz als Pausenzeichen + Dauer ("‖ 30 s"),
-    // ohne Luft darüber/darunter; steht rechtsbündig unter der Songlänge.
-    val stil = textStil(if (kompakt) 14.sp else 13.sp, f, FontWeight.Bold)
-    Box(
-        Modifier.semantics { contentDescription = "Pause umschalten" }
-            .tipp { pauseWeiter(s.id) }
-            .padding(end = if (kompakt) 0.dp else 8.dp, top = if (kompakt) 0.dp else 3.dp, bottom = if (kompakt) 0.dp else 3.dp)
-    ) {
-        if (kompakt) Row(
-            Modifier.border(1.5.dp, f, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Symbol(if (s.haeltAn) Sym.STOP else Sym.PAUSE, f, 10.dp)
-            T(stufeText(s.pauseStufe), stil, zeilen = 1)
-        }
-        else Box(Modifier.border(1.5.dp, f, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) {
-            T(when { s.haeltAn -> "hält an"; s.pauseDanach > 0 -> "Pause ${pauseText(s.pauseDanach)}"; else -> "ohne Pause" }, stil, zeilen = 1)
-        }
-    }
-}
 
 fun pauseText(sek: Int): String = when {
     sek <= 0 -> "0 s"

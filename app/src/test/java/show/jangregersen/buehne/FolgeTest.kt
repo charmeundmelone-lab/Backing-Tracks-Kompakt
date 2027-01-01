@@ -5,7 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import show.jangregersen.buehne.daten.ArchivSong
 import show.jangregersen.buehne.daten.Bestand
 import show.jangregersen.buehne.daten.Eintrag
 import show.jangregersen.buehne.daten.Gig
@@ -23,7 +22,6 @@ import show.jangregersen.buehne.spiel.folge
 import show.jangregersen.buehne.spiel.kapoSchritt
 import show.jangregersen.buehne.ui.FeldOrt
 import show.jangregersen.buehne.ui.feldTreffer
-import show.jangregersen.buehne.ui.buchstabenZiele
 import show.jangregersen.buehne.ui.kapoTonartText
 
 /** 30.12.: Was kommt als Nächstes, wie lang ist das Set, was muss Jan am Kapo tun. */
@@ -141,15 +139,5 @@ class FolgeTest {
         assertEquals(1, feldTreffer(76f, 30f, orte, 18f))     // Lücke, näher am zweiten
         assertEquals(2, feldTreffer(30f, 72f, orte, 18f))
         assertNull(feldTreffer(120f, 110f, orte, 18f))        // mitten auf einem blassen Buchstaben
-    }
-
-    @Test fun buchstabenFuehrenZumErstenSong() {
-        val z = buchstabenZiele(listOf(ArchivSong(song(1, "99 Luftballons"), false), ArchivSong(song(2, "Abend"), true), ArchivSong(song(3, "Alte Schuhe"), false),
-            ArchivSong(song(4, "Übermorgen"), false), ArchivSong(song(5, "Zug"), true)))
-        assertEquals(0, z['#'])
-        assertEquals(1, z['A'])      // auch wenn der erste schon gespielt ist: Er steht an seinem Platz
-        assertEquals(3, z['U'])      // Ü zählt als U
-        assertEquals(4, z['Z'])
-        assertNull(z['B'])
     }
 }

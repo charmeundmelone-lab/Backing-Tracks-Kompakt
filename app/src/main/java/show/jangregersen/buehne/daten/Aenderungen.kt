@@ -64,9 +64,9 @@ fun Bestand.einmalProGig(): Bestand {
 /** Wie viele Songs stehen in einem Gig mehrfach? (Für den Hinweis nach dem Aufräumen.) */
 fun Bestand.doppelteZahl(): Int = gigs.sumOf { g -> g.sets.flatMap { s -> s.eintraege.map { it.songId } }.let { it.size - it.toSet().size } }
 
-/** Neuer Tag, neue Haken (18.12.): alle Songs des Gigs wieder offen. */
-fun Bestand.hakenWeg(gigId: Long): Bestand = gigAendern(gigId) { g ->
-    g.copy(sets = g.sets.map { s -> s.copy(eintraege = s.eintraege.map { if (it.gespielt) it.copy(gespielt = false) else it }) })
+/** Neuer Tag, neue Haken (18.12.): alle Songs des Gigs wieder offen. [nur] = nur diese (nach dem Soundcheck, 1.1.2027). */
+fun Bestand.hakenWeg(gigId: Long, nur: Set<Long>? = null): Bestand = gigAendern(gigId) { g ->
+    g.copy(sets = g.sets.map { s -> s.copy(eintraege = s.eintraege.map { if (it.gespielt && (nur == null || it.songId in nur)) it.copy(gespielt = false) else it }) })
 }
 
 /** Gig-Tag wie am Gig erlebt: bis 6 Uhr morgens zählt noch der Vortag (Tage seit 1970). */
@@ -82,6 +82,11 @@ fun letzterSpieltag(protokoll: List<String>, gigName: String): Long? = protokoll
     if (teile.size < 4 || teile[1] != gigName) null
     else runCatching { spielTag(java.time.LocalDateTime.parse(teile[0].trim().replace(' ', 'T'))) }.getOrNull()
 }
+
+/** So viele Minuten ist laut Abend-Protokoll schon kein Song mehr gelaufen, egal in welchem Gig. null = noch nie. */
+fun minutenRuhe(protokoll: List<String>, jetzt: java.time.LocalDateTime): Long? = protokoll.asReversed().firstNotNullOfOrNull { z ->
+    runCatching { java.time.LocalDateTime.parse(z.substringBefore(" | ").trim().replace(' ', 'T')) }.getOrNull()
+}?.let { java.time.temporal.ChronoUnit.MINUTES.between(it, jetzt) }
 
 fun Bestand.ausSetNehmen(setId: Long, songId: Long): Bestand =
     setAendern(setId) { s -> s.copy(eintraege = s.eintraege.filterNot { it.songId == songId }) }
@@ -105,16 +110,6 @@ fun Bestand.schieben(setId: Long, songId: Long, richtung: Int): Bestand = setAen
     s.copy(eintraege = l)
 }
 
-/** Legt [songId] direkt hinter den gerade laufenden Song [aktuellId]. */
-fun Bestand.alsNaechstes(setId: Long, songId: Long, aktuellId: Long?): Bestand = setAendern(setId) { s ->
-    val e = s.eintraege.firstOrNull { it.songId == songId } ?: return@setAendern s
-    val rest = s.eintraege.filterNot { it.songId == songId }.toMutableList()
-    val anker = rest.indexOfFirst { it.songId == aktuellId }
-    val idx = if (anker >= 0) anker + 1 else rest.indexOfFirst { !it.gespielt }.let { if (it < 0) rest.size else it }
-    rest.add(idx, e.copy(gespielt = false))
-    s.copy(eintraege = rest)
-}
-
 fun Bestand.gespieltZuruecksetzen(setId: Long): Bestand =
     setAendern(setId) { s -> s.copy(eintraege = s.eintraege.map { it.copy(gespielt = false) }) }
 
@@ -130,30 +125,13 @@ fun Bestand.setSchieben(gigId: Long, setId: Long, richtung: Int): Bestand = gigA
 fun Bestand.ohneSet(setId: Long): Bestand =
     copy(gigs = gigs.map { g -> g.copy(sets = g.sets.filterNot { it.id == setId }) })
 
-/**
- * Der Song, der nach [aktuellId] dran ist (27.11., DANACH-Schild statt Umsortieren): Trägt ein
- * offener Song das Schild ([danachId]), kommt er. Sonst der erste offene Song von oben, also Jans
- * Plan in seiner Reihenfolge. Der aktuelle zählt nie.
- */
-fun SetListe.naechster(aktuellId: Long?, danachId: Long?): Eintrag? =
-    eintraege.firstOrNull { it.songId == danachId && !it.gespielt && it.songId != aktuellId }
-        ?: eintraege.firstOrNull { !it.gespielt && it.songId != aktuellId }
-
-/**
- * Mit welchem Song ein Set beginnt: der mit dem Schild ([danachId], z. B. in der Vorschau des
- * Folge-Sets angetippt), sonst der erste offene.
- */
-fun SetListe.anfang(danachId: Long?): Eintrag? =
-    eintraege.firstOrNull { it.songId == danachId && !it.gespielt } ?: ersterOffener()
-
 fun SetListe.ersterOffener(): Eintrag? = eintraege.firstOrNull { !it.gespielt }
 
 /**
- * Was nach [aktuellId] drankommt, mit Spontan-Songs (18.12., Jan: „zum Set hinzugefügt, aber danach
- * verschwindet er einfach wieder“): Der Song mit dem Schild [danachId] kommt, auch wenn er gar nicht
- * im Set steht (dann ist er nur für dieses eine Mal dabei, das Set ändert sich nicht). Sonst der erste
- * offene von oben. Seit 31.12. kommt auch ein schon gespielter Song, wenn Jan ihn antippt; seinen Haken
- * behält er, damit er nach einem Fehltipp nicht später von selbst noch einmal drankommt.
+ * Was nach [aktuellId] drankommt: der Song, den Jan angetippt hat ([danachId]), sonst der erste offene von oben, also
+ * Jans Plan in seiner Reihenfolge. Der angetippte darf auch in einem anderen Set des Gigs stehen (er bleibt dort) oder
+ * schon gespielt sein (31.12.); seinen Haken behält er dann, damit er nach einem Fehltipp nicht später von selbst noch
+ * einmal drankommt.
  */
 fun SetListe.kommtNach(aktuellId: Long?, danachId: Long?): Long? {
     if (danachId != null && danachId != aktuellId) return danachId
@@ -276,37 +254,85 @@ fun Bestand.setMit(setId: Long, songId: Long): Long? =
     (schonImGig(setId)[songId] ?: emptyList()).sortedBy { if (it.setId == setId) 0 else 1 }.firstOrNull()?.setId
 
 /**
- * Reihenfolge, in der die Songs wirklich drankommen (wie [naechster]): der aktuelle, dann der mit
- * dem Schild, dann alle übrigen offenen von oben.
+ * „+“ im Archiv (1.1.2027, Jan: „songs müssen während des spielens leicht hinzugefügt werden können“): [songId] steht
+ * ab jetzt im Set und kommt gleich nach dem Song, der gerade dran ist ([aktuellId]), also vor allen offenen. Mehrere
+ * ([schonDazu]) kommen in der Reihenfolge, in der Jan sie dazuholt, danach geht sein Plan weiter. Steht der Song
+ * schon irgendwo im Gig, bleibt alles, wie es ist (ein Song pro Gig, nichts zieht um).
  */
-fun SetListe.wasKommt(aktuellId: Long?, danachId: Long? = null): List<Eintrag> {
-    // Spontan-Songs (18.12.) stehen nicht im Set: Sie erscheinen hier trotzdem an ihrer Stelle.
-    val jetzt = (eintraege.filter { it.songId == aktuellId }.ifEmpty { listOfNotNull(aktuellId?.let { Eintrag(it) }) }).take(1)
-    val danachIdFrei = kommtNach(aktuellId, danachId).takeIf { it == danachId }
-    val danach = (eintraege.filter { it.songId == danachIdFrei }.ifEmpty { listOfNotNull(danachIdFrei?.let { Eintrag(it) }) }).take(1)
-    val rest = eintraege.filter { !it.gespielt && it.songId != aktuellId && it.songId != danach.firstOrNull()?.songId }
-    return jetzt + danach + rest
+fun Bestand.dazu(setId: Long, songId: Long, aktuellId: Long?, schonDazu: List<Long> = emptyList()): Bestand =
+    if (songId in schonImGig(setId)) this else setAendern(setId) { s ->
+        val l = s.eintraege.toMutableList()
+        val vor = l.indexOfFirst { !it.gespielt && it.songId != aktuellId && it.songId !in schonDazu }
+        l.add(if (vor < 0) l.size else vor, Eintrag(songId))
+        s.copy(eintraege = l)
+    }
+
+/**
+ * Ein Song aus dem Archiv wurde gespielt: Ab jetzt steht er im Set, hinter dem Song, der vor ihm lief ([nachId]), und
+ * bleibt dort (Jan am 18.12.: „zum Set hinzugefügt, aber danach verschwindet er einfach wieder“). Ohne [nachId] steht
+ * er vor dem ersten offenen.
+ */
+fun Bestand.einfuegenNach(setId: Long, songId: Long, nachId: Long?): Bestand =
+    if (songId in schonImGig(setId)) this else setAendern(setId) { s ->
+        val l = s.eintraege.toMutableList()
+        val anker = l.indexOfFirst { it.songId == nachId }
+        l.add(if (anker >= 0) anker + 1 else l.indexOfFirst { !it.gespielt }.let { if (it < 0) l.size else it }, Eintrag(songId))
+        s.copy(eintraege = l)
+    }
+
+/**
+ * Ein Song, den Jan gerade aus dem Set genommen hat (1.1.2027). Bis zum nächsten Songstart bleibt er durchgestrichen
+ * an seinem Platz stehen: Nichts rutscht unter dem Finger weg, und ein Tipp holt ihn zurück. [nachId] = der Song,
+ * der in der Liste über ihm stand.
+ */
+data class Raus(val setId: Long, val eintrag: Eintrag, val nachId: Long?)
+
+/** Die Setliste, wie sie gerade zu sehen ist: mit den eben herausgenommenen Songs ([raus]) an ihrem alten Platz. */
+fun SetListe.mitRaus(raus: List<Raus>): List<Eintrag> {
+    val l = eintraege.toMutableList()
+    var offen = raus.filter { it.setId == id && !hat(it.eintrag.songId) }
+    while (offen.isNotEmpty()) {
+        // Der Song darüber kann selbst herausgenommen sein, dann ist er vorher dran.
+        val (dran, spaeter) = offen.partition { r -> r.nachId == null || l.any { it.songId == r.nachId } }
+        if (dran.isEmpty()) { l += offen.map { it.eintrag }; break }
+        dran.forEach { r -> l.add(if (r.nachId == null) 0 else l.indexOfFirst { it.songId == r.nachId } + 1, r.eintrag) }
+        offen = spaeter
+    }
+    return l
 }
 
 /**
- * Nimmt [songId] neu ins Set auf, direkt hinter [nachId] (z. B. den laufenden Song).
- * Ohne Anker landet er vor dem ersten ungespielten Song. Ist er schon drin, bleibt alles, wie es ist.
+ * Eine Zeile der Setliste auf der Bühne. [gast] = steht nicht in diesem Set, ist aber gerade dran oder kommt als
+ * Nächstes (aus dem Archiv oder einem anderen Set geholt). [raus] = eben herausgenommen, noch durchgestrichen da.
  */
-fun Bestand.einfuegenNach(setId: Long, songId: Long, nachId: Long?): Bestand = setAendern(setId) { s ->
-    if (s.eintraege.any { it.songId == songId }) return@setAendern s
-    val l = s.eintraege.toMutableList()
-    val anker = l.indexOfFirst { it.songId == nachId }
-    val idx = if (anker >= 0) anker + 1 else l.indexOfFirst { !it.gespielt }.let { if (it < 0) l.size else it }
-    l.add(idx, Eintrag(songId))
-    s.copy(eintraege = l)
-}
+data class Zeile(val songId: Long, val gespielt: Boolean, val gast: Boolean = false, val raus: Boolean = false)
 
 /**
- * Wischen nach links (Jans Wunsch 15.11., wie in der alten App): [songId] rückt ganz ans Ende vom
- * Set und gilt wieder als offen. Seit 18.12. nur für Songs, die im Set stehen (im Archiv wird nicht
- * mehr gewischt).
+ * Alle Zeilen, von oben nach unten: das Set, dazu die Gäste dort, wo sie drankommen. Der aktuelle steht hinter dem,
+ * der vor ihm lief ([zuletztId]), der gewählte ([danachId]) hinter dem aktuellen. Genau dort steht ein Archiv-Song
+ * nach dem Spielen auch im Set ([einfuegenNach]), die Liste rückt also nicht.
  */
-fun Bestand.ansEnde(setId: Long, songId: Long): Bestand = if (set(setId)?.hat(songId) != true) this else setAendern(setId) { s ->
-    val e = (s.eintraege.firstOrNull { it.songId == songId } ?: Eintrag(songId)).copy(gespielt = false)
-    s.copy(eintraege = s.eintraege.filterNot { it.songId == songId } + e)
+fun SetListe.zeilen(aktuellId: Long?, danachId: Long?, zuletztId: Long?, raus: List<Raus>): List<Zeile> {
+    val l = mitRaus(raus).map { Zeile(it.songId, it.gespielt, raus = !hat(it.songId)) }.toMutableList()
+    fun gast(songId: Long?, nachId: Long?) {
+        if (songId == null || l.any { it.songId == songId }) return
+        val anker = l.indexOfFirst { it.songId == nachId }
+        l.add(if (anker >= 0) anker + 1 else l.indexOfFirst { !it.gespielt && !it.raus }.let { if (it < 0) l.size else it }, Zeile(songId, gespielt = false, gast = true))
+    }
+    gast(aktuellId, zuletztId)
+    gast(danachId, aktuellId)
+    return l
 }
+
+/** Merkt sich, wo [songId] in der sichtbaren Liste ([zeilen]) steht, bevor er herausgenommen wird. */
+fun List<Zeile>.rausMerken(setId: Long, songId: Long): Raus {
+    val i = indexOfFirst { it.songId == songId }
+    return Raus(setId, Eintrag(songId, getOrNull(i)?.gespielt == true), take(i.coerceAtLeast(0)).lastOrNull { !it.gast }?.songId)
+}
+
+/** Holt einen eben herausgenommenen Song an seinen alten Platz zurück, mit seinem Haken, falls er einen hatte. */
+fun Bestand.wiederRein(setId: Long, songId: Long, raus: List<Raus>): Bestand =
+    if (songId in schonImGig(setId)) this else setAendern(setId) { s ->
+        val drin = s.eintraege.map { it.songId }.toSet() + songId
+        s.copy(eintraege = s.mitRaus(raus).filter { it.songId in drin })
+    }

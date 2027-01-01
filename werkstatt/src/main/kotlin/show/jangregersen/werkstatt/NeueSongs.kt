@@ -82,4 +82,26 @@ object NeueSongs {
         val i = z.indexOf('|')
         if (i <= 0) null else z.substring(0, i).trim().toLongOrNull()?.let { z.substring(i + 1).trim().substringAfterLast('/') to it }
     }.toMap()
+
+    // ── Platz auf dem Mudita (1.1.2027, Jan: „kein speicherplatz auf n mudita“) ─────
+
+    /** So viel bleibt auf dem Mudita immer frei, sonst wird Android selbst zäh, und TrikTrak könnte Sets nicht mehr speichern. */
+    private const val RESERVE = 300_000_000L
+    /** Darunter steht es schon oben im Kasten, bevor ein neuer Song nicht mehr passt. */
+    private const val KNAPP = 1_000_000_000L
+
+    /** Zeile „frei=<Blöcke> <Blockgröße>“ aus `stat -f` → freie Bytes. */
+    fun freiLesen(ausgabe: String): Long? = Regex("frei=(\\d+) (\\d+)").find(ausgabe)?.let { it.groupValues[1].toLong() * it.groupValues[2].toLong() }
+
+    /** Passen [brauche] Bytes noch auf den Mudita? null = ja, oder es ließ sich nicht feststellen ([frei] null). Sonst der Satz für Jan. */
+    fun platzFehlt(brauche: Long, frei: Long?): String? =
+        if (frei == null || brauche == 0L || brauche + RESERVE <= frei) null
+        else "Auf dem Mudita ist zu wenig Platz: Die Songs brauchen ${menge(brauche)}, frei sind ${menge(frei)}. Es wurde nichts kopiert. " +
+            "Am meisten bringt es, auf dem Mudita geladene Podcasts und Hörbücher zu löschen."
+
+    fun platzKnapp(frei: Long?): String? = frei?.takeIf { it < KNAPP }?.let { "Auf dem Mudita sind nur noch ${menge(it)} frei." }
+
+    /** „280 MB“ oder „4,1 GB“. */
+    fun menge(bytes: Long): String =
+        if (bytes < 1_000_000_000L) "${(bytes + 500_000) / 1_000_000} MB" else "%.1f GB".format(java.util.Locale.GERMANY, bytes / 1e9)
 }

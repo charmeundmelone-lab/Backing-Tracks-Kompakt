@@ -89,10 +89,20 @@ object Geraet {
         val s = seriennummer() ?: throw Fehler("Kein Mudita gefunden. Bitte per USB-Kabel anschließen und entsperren.")
         val ziel = "$ordner/${datei.name}"
         val halb = "$ziel.kommt"
-        // push nimmt den Zielpfad als ein Argument (keine Shell); mv läuft in der Shell, daher maskiert.
-        if (lauf("-s", s, "push", datei.path, halb, sek = 300).first != 0) throw Fehler("„${datei.name}“ kam nicht auf den Mudita. Ist er entsperrt und das Kabel fest?")
-        if (lauf("-s", s, "shell", "mv -f ${shText(halb)} ${shText(ziel)}").first != 0) throw Fehler("„${datei.name}“ ließ sich auf dem Mudita nicht ablegen.")
+        try {
+            // push nimmt den Zielpfad als ein Argument (keine Shell); mv läuft in der Shell, daher maskiert.
+            if (lauf("-s", s, "push", datei.path, halb, sek = 300).first != 0) throw Fehler("„${datei.name}“ kam nicht auf den Mudita. Ist er entsperrt und das Kabel fest?")
+            if (lauf("-s", s, "shell", "mv -f ${shText(halb)} ${shText(ziel)}").first != 0) throw Fehler("„${datei.name}“ ließ sich auf dem Mudita nicht ablegen.")
+        } catch (e: Fehler) {
+            // Die halbe Datei bliebe sonst liegen und nähme dem nächsten Versuch den Platz weg (1.1.2027).
+            runCatching { lauf("-s", s, "shell", "rm -f ${shText(halb)}") }
+            throw e
+        }
     }
+
+    /** Freier Speicher auf dem Mudita in Bytes (1.1.2027), null = nicht zu erfahren. */
+    fun frei(): Long? = seriennummer()?.let { s -> runCatching { NeueSongs.freiLesen(String(lauf("-s", s, "shell", FREI).second)) }.getOrNull() }
+    private const val FREI = "stat -f -c 'frei=%a %S' /sdcard"
 
     /**
      * Text sicher für die Shell auf dem Mudita (Leerzeichen, Apostroph wie in „Can't judge a book“).
@@ -109,11 +119,12 @@ object Geraet {
      * Dann übernimmt es keine Sendung und arbeitet nicht mit Jans Daten. Wartet noch eine Sendung?
      * Beides mit einem einzigen adb-Aufruf.
      */
-    data class Zustand(val testmodus: Boolean, val wartet: Boolean)
+    data class Zustand(val testmodus: Boolean, val wartet: Boolean, val frei: Long? = null)
 
     fun zustand(s: String): Zustand {
-        val namen = String(lauf("-s", s, "shell", "run-as $PAKET ls files").second).lines().map { it.trim() }
-        return Zustand(testmodus = "testmodus" in namen, wartet = "eingang.json" in namen)
+        val aus = String(lauf("-s", s, "shell", "run-as $PAKET ls files; $FREI").second)
+        val namen = aus.lines().map { it.trim() }
+        return Zustand(testmodus = "testmodus" in namen, wartet = "eingang.json" in namen, frei = NeueSongs.freiLesen(aus))
     }
 
     /** TrikTrak nach vorn holen, damit es eine wartende Sendung übernimmt (Jan hat dafür am Laptop „Abgleichen“ gedrückt). */

@@ -23,13 +23,15 @@ object Import {
 
     data class Name(val titel: String, val interpret: String, val tonart: String, val kapo: Int, val bpm: Int)
 
-    fun ordnerHolen(context: Context, baum: Uri, ablage: Ablage, fortschritt: (String) -> Unit): Ergebnis {
+    /** null = der Ordner ist nicht zu lesen oder leer (Android meldet beides gleich). */
+    fun ordnerHolen(context: Context, baum: Uri, ablage: Ablage, fortschritt: (String) -> Unit): Ergebnis? {
         runCatching {
             context.contentResolver.takePersistableUriPermission(baum, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }.onFailure { Log.w(TAG, "Dauerhafte Freigabe fehlgeschlagen: ${it.message}") }
 
-        val wurzel = DocumentFile.fromTreeUri(context, baum) ?: return Ergebnis(0, 0)
+        val wurzel = DocumentFile.fromTreeUri(context, baum) ?: return null
         val alle = runCatching { wurzel.listFiles().toList() }.getOrDefault(emptyList())
+        if (alle.isEmpty()) return null
         var neu = 0; var aktualisiert = 0
 
         fun eintragen(pfad: String, roh: String, dauer: Long) {

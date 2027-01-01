@@ -58,7 +58,6 @@ import show.jangregersen.buehne.audio.Spuren
 import show.jangregersen.buehne.daten.Bestand
 import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.daten.Tempo
-import show.jangregersen.buehne.daten.alsNaechstes
 import show.jangregersen.buehne.daten.ohneSong
 import show.jangregersen.buehne.daten.songAendern
 import show.jangregersen.buehne.lyrics.Abschnitte
@@ -83,7 +82,6 @@ fun SongKarteSeite(navi: Navi, setId: Long, songId: Long) {
     val set = b.set(setId) ?: run { WegHier(navi); return }
     val e = set.eintraege.firstOrNull { it.songId == songId } ?: run { WegHier(navi); return }
     val platz = set.eintraege.indexOf(e) + 1
-    val istAktuell = z.songId == songId
     // An den Song gebunden: Wechselt man mit den Pfeilen, verstummt die Ansage des vorigen.
     var hoert by remember(songId) { mutableStateOf(false) }
     DisposableEffect(songId) { onDispose { if (hoert) App.buehne.notizStoppen() } }
@@ -143,10 +141,11 @@ fun SongKarteSeite(navi: Navi, setId: Long, songId: Long) {
         Row(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextKnopf("Bearbeiten", Modifier.weight(1.25f), Art.DUENN, 50.dp, 15.sp) { navi.zu(Seite.Editor(songId, setId = setId)) }
             TextKnopf("Mixer", Modifier.weight(0.9f), Art.DUENN, 50.dp, 15.sp) { navi.zu(Seite.Mixer(songId)) }
-            TextKnopf("Entfernen", Modifier.weight(1.2f), Art.GESTRICHELT, 50.dp, 15.sp, aktiv = !istAktuell) {
-                navi.zu(Seite.Frage("Aus dem Set nehmen?", "„${song.titel}“ verschwindet aus „${set.name}“. Im Archiv bleibt er.", "Herausnehmen") {
-                    App.buehne.ausSetNehmen(setId, songId); navi.zurueck(); navi.zurueck()
-                })
+            // 1.1.2027: ohne Rückfrage und auch für den Song, der gerade dran ist, wie „−“ an der Zeile. Live steht er dort
+            // noch durchgestrichen und lässt sich zurückholen, zu Hause ist er gleich weg. Im Archiv bleibt er immer.
+            TextKnopf("Aus dem Set", Modifier.weight(1.2f), Art.GESTRICHELT, 50.dp, 15.sp) {
+                App.buehne.ausSetNehmen(setId, songId, zeigen = navi.stapel.none { it is Seite.SetBearbeiten })
+                navi.zurueck()
             }
         }
     }

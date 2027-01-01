@@ -1,40 +1,36 @@
 package show.jangregersen.buehne.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
-import kotlin.math.abs
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 
 /**
  * Liste ohne Scrollen: so viele Zeilen wie auf den Bildschirm passen, Rest auf weiteren Seiten.
@@ -50,12 +46,10 @@ fun <T> SeitenListe(
     zeige: Zeige? = null,
     fussHoehe: Dp = 78.dp,
     oben: Dp = 4.dp,
-    /** Statt einer Fußzeile kleine Seitenpunkte am rechten Rand (Hauptbildschirm, 20.11.). */
-    seitenPunkte: Boolean = false,
+    /** Statt einer Fußzeile ein Balken am rechten Rand: welcher Teil der Liste zu sehen ist (1.1.2027, vorher Punkte). */
+    balken: Boolean = false,
     fuss: @Composable (seite: Int, seiten: Int, proSeite: Int, zurueck: () -> Unit, vor: () -> Unit) -> Unit = { s, n, _, z, v -> Blaetterleiste(s, n, z, v) },
     leer: @Composable () -> Unit = {},
-    /** Bekommt die gerade sichtbaren Einträge (18.12., für die Buchstabenleiste im Archiv). */
-    bereich: MutableState<IntRange>? = null,
     zeile: @Composable (index: Int, eintrag: T) -> Unit
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -73,17 +67,16 @@ fun <T> SeitenListe(
             LaunchedEffect(schluessel, zeige, pro) {
                 val i = zeige.index
                 val s = anker.coerceIn(0, (eintraege.size - 1).coerceAtLeast(0))
-                if (i >= 0 && i !in s until s + pro) anker = (s + Math.floorDiv(i - s, schritt) * schritt).coerceAtLeast(0)
+                if (i < 0) return@LaunchedEffect
+                if (i !in s until s + pro) anker = (s + Math.floorDiv(i - s, schritt) * schritt).coerceAtLeast(0)
+                // Ganz unten: Was danach kommt, stünde erst auf der nächsten Seite. Dann steht der Eintrag jetzt oben.
+                else if (zeige.mitFolgendem && i == s + pro - 1 && i < eintraege.lastIndex) anker = i
             }
         } else LaunchedEffect(schluessel, zeige) { val i = zeige?.index; if (i != null && i >= 0) anker = i }
         // Die Seite beginnt genau beim Anker (ein A–Z-Sprung landet oben auf der Seite).
         val start = anker.coerceIn(0, (eintraege.size - 1).coerceAtLeast(0))
         val seite = if (start + pro >= eintraege.size) seiten - 1 else ((start + schritt - 1) / schritt).coerceAtMost(seiten - 1)
         SeitenGedaechtnis.seiten[schluessel] = start
-        if (bereich != null) {
-            val sicht = start until minOf(eintraege.size, start + pro)
-            SideEffect { if (bereich.value != sicht) bereich.value = sicht }
-        }
         val zurueck = { if (start > 0) anker = (start - schritt).coerceAtLeast(0) }
         val vor = { if (start + pro < eintraege.size) anker = start + schritt }
         Lautstaerketasten { v -> if (v) vor() else zurueck() }
@@ -96,13 +89,10 @@ fun <T> SeitenListe(
             Spacer(Modifier.weight(1f))
             fuss(seite, seiten, pro, zurueck, vor)
         }
-        if (seitenPunkte && seiten in 2..12) Column(
-            Modifier.align(Alignment.CenterEnd).padding(end = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            repeat(seiten) { i ->
-                val form = RoundedCornerShape(2.dp)
-                Box(Modifier.size(7.dp).clip(form).then(if (i == seite) Modifier.background(Schwarz) else Modifier.border(1.5.dp, Schwarz, form)))
-            }
+        if (balken && seiten > 1) Canvas(Modifier.align(Alignment.TopEnd).padding(top = oben + 4.dp, end = 2.dp).width(5.dp).height(zeilenHoehe * pro - 8.dp)) {
+            val n = eintraege.size.toFloat()
+            drawRect(Schwarz, Offset(size.width / 2 - 0.5.dp.toPx(), 0f), Size(1.dp.toPx(), size.height))
+            drawRoundRect(Schwarz, Offset(0f, size.height * start / n), Size(size.width, size.height * minOf(pro.toFloat(), n - start) / n), CornerRadius(size.width / 2))
         }
     }
 }
@@ -114,7 +104,7 @@ private val BLAETTER_SCHWELLE = 48.dp
  * Blättern per Wischen (20.11., statt Lautstärketasten): nach oben wischen = nächste Seite,
  * nach unten = vorige. Kein Gleiten (E-Ink): Die Seite springt beim Loslassen. Ist es klar ein
  * senkrechtes Wischen, verbraucht die Liste die Bewegung, dann löst kein Song-Tipp darunter aus.
- * Waagerechtes Wischen bleibt bei den Zeilen (als Nächstes / ans Ende).
+ * Waagerechtes Wischen tut seit 1.1.2027 nichts mehr (vorher: als Nächstes / ans Ende).
  */
 @Composable
 private fun Modifier.seitenWischen(onVor: () -> Unit, onZurueck: () -> Unit): Modifier {
@@ -156,8 +146,11 @@ private fun Modifier.seitenWischen(onVor: () -> Unit, onZurueck: () -> Unit): Mo
 /** Merkt sich pro Liste den obersten sichtbaren Eintrag, solange die App läuft. */
 object SeitenGedaechtnis { val seiten = mutableMapOf<Any?, Int>() }
 
-/** Sprungwunsch für [SeitenListe]; absichtlich keine data class, damit jeder Sprung neu ist. */
-class Zeige(val index: Int, val nurWennVerdeckt: Boolean = false)
+/**
+ * Sprungwunsch für [SeitenListe]; absichtlich keine data class, damit jeder Sprung neu ist. [mitFolgendem] = auch der
+ * Eintrag dahinter soll zu sehen sein.
+ */
+class Zeige(val index: Int, val nurWennVerdeckt: Boolean = false, val mitFolgendem: Boolean = false)
 
 @Composable
 fun FussZeile(inhalt: @Composable () -> Unit) {

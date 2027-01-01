@@ -1,8 +1,11 @@
 package show.jangregersen.buehne.ui
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +24,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -32,8 +37,14 @@ import show.jangregersen.buehne.fuss.Tat
 
 sealed class Seite {
     data object Gigs : Seite()
-    /** Songs für dieses Set wählen. Das Archiv zum Spielen ist der Reiter „Archiv“ der Hauptseite (18.12.). */
-    data class Archiv(val zielSetId: Long) : Seite()
+    /**
+     * Songs für dieses Set wählen. Das Archiv zum Spielen ist der Reiter „Archiv“ der Hauptseite (18.12.). Buchstabe
+     * und Filter gehören zu dieser Seite und sind weg, sobald Jan sie verlässt (1.1.2027).
+     */
+    class Archiv(val zielSetId: Long) : Seite() {
+        val blick = ArchivBlick(feld = false)
+        val filter = ArchivFilter()
+    }
     /** Set vorbereiten: Reihenfolge, Songs dazu, Einstellungen je Song (getrennt von der Bühne, 15.11.). */
     data class SetBearbeiten(val setId: Long) : Seite()
     data class GigSets(val gigId: Long) : Seite()
@@ -57,9 +68,9 @@ sealed class Seite {
 class Navi {
     val stapel = mutableStateListOf<Seite>(Seite.Gigs, Seite.Setliste)
     val oben: Seite get() = stapel.last()
-    fun zu(s: Seite) { stapel.add(s) }
+    fun zu(s: Seite) { Tippsperre.setzen(); stapel.add(s) }
     fun ersetzen(s: Seite) { stapel[stapel.size - 1] = s }
-    fun zurueck(): Boolean { if (stapel.size <= 1) return false; stapel.removeAt(stapel.size - 1); return true }
+    fun zurueck(): Boolean { if (stapel.size <= 1) return false; Tippsperre.setzen(); stapel.removeAt(stapel.size - 1); return true }
 
     /**
      * Pfeile auf den Einstellungsseiten: Alle Song-Seiten im Stapel zeigen danach den Nachbar-Song.
@@ -88,7 +99,7 @@ class Navi {
     fun zurSetliste() = wegSetzen(wegZurSetliste())
     fun zumGig(gigId: Long) = wegSetzen(listOf(Seite.Gigs, Seite.GigSets(gigId)))
     /** 18.12.: ein Archiv für alles, der Reiter „Archiv“ auf der Hauptseite. */
-    fun zumArchiv() { HauptZustand.reiter = REITER_ARCHIV; zurSetliste() }
+    fun zumArchiv() { HauptZustand.zumArchiv(); zurSetliste() }
 
     private fun wegZurSetliste(): List<Seite> {
         val gig = App.ablage.jetzt.gigVonSet(App.buehne.zustand.value.setId)
@@ -97,10 +108,25 @@ class Navi {
 
     private fun wegSetzen(weg: List<Seite>) {
         if (stapel.toList() == weg) return
+        Tippsperre.setzen()
         // Erst ergänzen, dann kürzen: der Stapel ist nie leer, auch nicht für einen Augenblick.
         stapel.addAll(weg)
         repeat(stapel.size - weg.size) { stapel.removeAt(0) }
     }
+}
+
+/**
+ * Hat sich die Seite gerade unter dem Finger geändert, zählt der nächste Tipp für einen Moment nicht (1.1.2027): Er galt
+ * noch dem, was vorher da stand, und das E-Ink zeigt die neue Seite erst kurz danach. Sonst wählt ein Doppeltipp auf
+ * einen Buchstaben gleich einen Song, und geht ein Song zu Ende, trifft der Finger eine Zeile, die Jan nie sah.
+ *
+ * Play, Stopp und „Jetzt“ gehen immer: Sie liegen auf Hauptbildschirm und Textseite an derselben Stelle.
+ */
+object Tippsperre {
+    private var bis = 0L
+    fun setzen(ms: Long = 700) { bis = maxOf(bis, SystemClock.uptimeMillis() + ms) }
+    /** [um] = wann der Finger aufsetzte. So gilt die Sperre auch, wenn die neue Seite erst noch gezeichnet werden musste. */
+    fun gilt(um: Long) = um < bis
 }
 
 /** Lautstärketasten: die gerade sichtbare Seite meldet sich hier an (true = vor/runter). */
@@ -161,10 +187,20 @@ fun Wurzel(navi: Navi, beenden: () -> Unit) {
     // Auf der obersten Seite tut Zurück nichts: TrikTrak geht so nie aus Versehen zu (B18).
     // Verlassen geht über die Home-Taste.
     BackHandler { navi.zurueck() }
-    Box(Modifier.fillMaxSize().background(Weiss)) {
+    Box(Modifier.fillMaxSize().background(Weiss).pointerInput(Unit) {
+        awaitEachGesture {
+            val runter = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            if (!Tippsperre.gilt(runter.uptimeMillis)) return@awaitEachGesture
+            val spielen = (navi.oben == Seite.Setliste || navi.oben == Seite.Buehne) &&
+                runter.position.y > size.height - 62.dp.toPx() && runter.position.x > 88.dp.toPx()
+            if (spielen) return@awaitEachGesture
+            runter.consume()
+            do { val ev = awaitPointerEvent(PointerEventPass.Initial); ev.changes.forEach { it.consume() } } while (ev.changes.any { it.pressed })
+        }
+    }) {
         when (val s = navi.oben) {
             Seite.Gigs -> GigsSeite(navi)
-            is Seite.Archiv -> ArchivSeite(navi, s.zielSetId)
+            is Seite.Archiv -> ArchivSeite(navi, s)
             is Seite.GigSets -> GigSetsSeite(navi, s.gigId)
             Seite.Setliste -> HauptSeite(navi)
             Seite.Buehne -> BuehneSeite(navi)
@@ -210,37 +246,34 @@ private fun DrosselHinweis() {
 @Composable
 private fun Meldungen(navi: Navi) {
     val z by App.buehne.zustand.collectAsState()
-    Column(Modifier.fillMaxSize().padding(top = 40.dp), verticalArrangement = Arrangement.Top) {
-        val fehler = z.fehler
-        if (fehler != null) {
-            Row(
-                Modifier.fillMaxWidth().padding(10.dp).clip(RoundedCornerShape(14.dp)).background(Weiss)
-                    .border(3.dp, Schwarz, RoundedCornerShape(14.dp)).tipp { App.buehne.fehlerWeg() }.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Etikett("Problem")
-                    T(fehler, textStil(16.sp))
-                }
-                Symbol(Sym.KREUZ, Schwarz, 18.dp)
-            }
-        }
-    }
+    val buehne = navi.oben == Seite.Buehne || navi.oben is Seite.ProbeBuehne
+    // Ein Problem bleibt stehen, bis Jan es antippt. Seit 1.1.2027 unten wie die Hinweise, vorher verdeckte es die
+    // Reiter und damit den Weg zu einem anderen Song. Nie über dem Text, den er gerade singt: Fehlt der nächsten
+    // Musik die Datei, steht das dort in der Zeile mit dem Pfeil.
+    val fehler = z.fehler?.takeIf { !(buehne && z.spielt) }
     // Hinweise: auf den meisten Seiten unten über der Bedienleiste (verdecken nie Kopfband, Zurück
     // oder "Fertig"). Auf der Bühne oben unter dem Kopf (15.11.): unten stehen dort "Danach" und
     // die Knöpfe, genau das, was man nach einem Tipp sehen will. Nach dem Antippen eines Songs
-    // gibt es keinen Hinweis: das Ergebnis steht bei "Danach", dort sitzt auch "Rückgängig".
-    // Kein Klick-Empfänger.
+    // gibt es keinen Hinweis: Das Ergebnis steht bei "Danach". Kein Klick-Empfänger.
     // 30.12. (Jan: „nimmt mir den Platz auf dem Bildschirm“): Beim Zusammenstellen von Sets nie.
     val h = z.hinweis?.takeIf { navi.oben !is Seite.Archiv && navi.oben !is Seite.SetBearbeiten }
-    if (h != null) {
-        val buehne = navi.oben == Seite.Buehne || navi.oben is Seite.ProbeBuehne
-        // Bühne: über "Danach" (dort ist meist Platz frei); oben säßen Kapo und Tonart darunter.
-        val unten = when { buehne -> 112.dp; navi.oben == Seite.Setliste -> PLAYER_HOEHE + 6.dp; else -> 104.dp }
-        Column(Modifier.fillMaxSize().padding(bottom = unten), verticalArrangement = Arrangement.Bottom) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).clip(RoundedCornerShape(14.dp)).background(Schwarz).padding(14.dp)) {
-                T(h, textStil(17.sp, Weiss, FontWeight.Bold), zeilen = 3)
+    if (h == null && fehler == null) return
+    // Bühne: über "Danach" (dort ist meist Platz frei); oben säßen Kapo und Tonart darunter.
+    val unten = when { buehne -> 112.dp; navi.oben == Seite.Setliste -> PLAYER_HOEHE + 6.dp; else -> 104.dp }
+    Column(Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, bottom = unten), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
+        if (fehler != null) Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Weiss)
+                .border(3.dp, Schwarz, RoundedCornerShape(14.dp)).tipp { App.buehne.fehlerWeg() }.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(Modifier.weight(1f)) {
+                Etikett("Problem")
+                T(fehler, textStil(17.sp, gewicht = FontWeight.Bold))
             }
+            Symbol(Sym.KREUZ, Schwarz, 20.dp)
+        }
+        if (h != null) Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Schwarz).padding(14.dp)) {
+            T(h, textStil(17.sp, Weiss, FontWeight.Bold), zeilen = 3)
         }
     }
 }

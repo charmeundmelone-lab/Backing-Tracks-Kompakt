@@ -1358,4 +1358,40 @@ Anlegen das alte Set aktiv, das Archiv zeigte also weiter dessen graue Songs.
 - [x] Y4 Neuer oder kopierter Gig ohne Datum oder von heute: sein erstes Set ist gleich aktiv (`Buehne.neuerGig`), nicht während etwas läuft.
 - [x] Y5 Unit-Tests und der ganze Ablauf auf dem stummen Emulator mit erfundenen Songs: Probe spielen, neuer Gig, Archiv frei, Neustart.
 - [x] Y6 Am 31.12. um 18:11 mit Jans Ja installiert, 67 Songs und 4 Gigs gleich. Rückweg Fassung 33.
-- [ ] Y7 Jan spielt damit.
+- [x] Y7 Jan spielt damit. (Silvester-Gig, siehe Arbeitsliste Z.)
+
+## Arbeitsliste Z: Fassung 35, Bühne neu gedacht (1.1.2027, nach dem Silvester-Gig)
+
+Jan: „mein giig war grauenhaft. songs nicht mehr gefunden. spontane songwechsel sind durch komische applogik kompliziert. und kein
+speicherplatz auf n mudita.“ Dazu: „songsuch ist auch fummelig. es existiert viel logikballast“, „die app macht keinen spass“, „filtir
+sind toll um playlists zu erstelln. aaber sie sollen wieder zurückgestellt werden nach exit“, „songs müssen während des spielens leicht
+hinzugefügt werden könne und entfernt genauso einfach. landslide kam immer wieder, obwohl ich den song gar nicht mehr im set habsen
+wollte. automatik ist also in ordnung“. Auftrag: „Ich erwarte nichts anderes als die perfekte Backing-Track-App.“
+
+**Was das Protokoll vom Gig zeigt (53 Starts, 23:28 bis 3:06):** In 29 von 53 Fällen nahm Jan einen anderen Song als den
+vorgeschlagenen. Ein abgebrochener Song blieb offen und kam deshalb nach jedem Song wieder (Landslide zweimal angefangen, 26 s und 14 s).
+Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neuen Song antippen, Stopp, Play: Es startete wieder der alte.
+
+**Regeln der neuen Fassung**
+- Antippen = kommt als Nächstes. „Jetzt“ in der Leiste wechselt sofort, mit kurzem Ausblenden, und nur, wenn der neue Song geöffnet ist.
+- **Was angefangen war, war dran:** Nimmt Jan einen anderen Song, bekommt der angefangene seinen Haken (ab 10 s, davor Fehlstart). Ein
+  Tipp holt ihn zurück. Übersprungene Songs bleiben offen.
+- „−“ nimmt einen Song aus dem Set, auch den laufenden und den nächsten, ohne Rückfrage. Er steht bis zum nächsten Songstart
+  durchgestrichen da, „+“ holt ihn zurück. „+“ im Archiv holt einen Song ins Set, gleich hinter den laufenden.
+- Ein Archiv-Song, der gespielt wurde, steht danach im Set. Ein Fehltipp hinterlässt nichts.
+- Grau heißt nur noch: gespielt. Automatisch weiter und die Pausen bleiben, wie sie sind.
+
+- [ ] Z1 Ablauf in `spiel/Buehne.kt`: angefangen = war dran, Stopp legt den gewählten Song bereit, `jetzt()`, „−“ und „+“ mit Zurückholen.
+  Weg: Rückgängig mit 8-s-Frist, „ans Ende“, zweierlei Ausblenden.
+- [ ] Z2 Setliste und Archiv mit derselben Zeile: links der Titel (Tipp = als Nächstes), rechts ein festes Feld „−“ oder „+“. Kein Wischen.
+- [ ] Z3 Archiv öffnet mit dem Buchstabenfeld (A–Z groß, Titel oder Künstler), danach nur die Songs mit diesem Buchstaben. Filter gibt es nur
+  noch in „Songs dazu“, und sie sind nach dem Verlassen wieder aus.
+- [ ] Z4 Leiste und Textseite: vier feste Plätze (Text/Liste · Play · Stopp · Jetzt). Das Zwischenbild hat „Liste“ und „−“.
+- [ ] Z5 Ausfälle: Android darf TrikTrak nicht mit seinem Dateidienst beenden, ein Lesefehler mitten im Song ist kein Songende, Dateien
+  öffnen im Hintergrund, Speichern meldet Fehler, Gig-Check auf fehlende Dateien und vollen Speicher.
+- [ ] Z6 Unit-Tests, Silvester-Gig auf dem stummen Emulator nachgespielt, Gegenprüfung durch frische Augen.
+- [x] Z7 Speicher auf dem Mudita: 0,3 → 4,1 GB frei. Aussortierte Backing-Tracks und Tamplin auf die Karte, gehörte Podcasts gelöscht,
+  automatische Downloads aus.
+- [ ] Z8 Installieren (Jans Auftrag vom 1.1.: „ich habe es angeschlossen, du kannst loslegen“), Daten vorher und nachher gleich. Rückweg
+  `.geraet/fassung34-2026-12-31.apk`.
+- [ ] Z9 Jan spielt damit.

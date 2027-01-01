@@ -250,7 +250,7 @@ private fun status(): JSONObject {
     val s = Geraet.seriennummer()
     val z = s?.let { runCatching { Geraet.zustand(it) }.getOrNull() }
     val st = Abgleichstand(s != null, z?.testmodus == true, z?.wartet == true, arbeit.geaendert.size, arbeit.gigsGeaendert.size,
-        NeueSongs.plan(musikVergleich()), arbeit.geholtAm)
+        NeueSongs.plan(musikVergleich()), arbeit.geholtAm, z?.frei)
     return JSONObject().put("art", st.art).put("satz", st.satz()).put("kann", st.kann).put("offen", arbeit.offen())
 }
 
@@ -272,6 +272,8 @@ private fun abgleichen(): JSONObject {
     if (arbeit.offen() == 0 && !plan.einlesen)
         return liste().put("gesendet", listOfNotNull(konfliktMeldung(), "Alles gleich: Der Mudita hat schon alles, und hier ist sein neuester Stand.").joinToString(" "))
     val ordner = NeueSongs.muditaOrdner(arbeit.bestand)
+    // 1.1.2027: erst sehen, ob alles draufpasst, statt mittendrin mit halben Dateien stecken zu bleiben.
+    NeueSongs.platzFehlt(plan.kopieren.sumOf { File(NeueSongs.laptopOrdner, it).length() }, Geraet.frei())?.let { throw Fehler(it) }
     for (n in plan.kopieren) Geraet.musikKopieren(File(NeueSongs.laptopOrdner, n), ordner)
     return sendenAlles(neuSuchen = plan.einlesen, neueSongs = plan.neu.size)
 }

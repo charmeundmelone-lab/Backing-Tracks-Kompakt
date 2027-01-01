@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import show.jangregersen.buehne.App
 import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.spiel.KapoSchritt
 import show.jangregersen.buehne.spiel.kapoSchritt
@@ -70,22 +73,12 @@ fun KapoSchild(song: Song, auffaellig: Boolean, aufSchwarz: Boolean, hoehe: Dp, 
     ) { KapoKurz(song, if (auffaellig) grund else vorne, groesse) }
 }
 
-/** Rückgängig, 8 s nach dem Antippen eines Songs. */
-@Composable
-fun UndoKnopf(aufSchwarz: Boolean, onClick: () -> Unit) {
-    val form = RoundedCornerShape(9.dp)
-    Box(
-        Modifier.width(58.dp).height(34.dp).clip(form).background(if (aufSchwarz) Weiss else Schwarz).tipp(onClick = onClick).semantics { contentDescription = "Rückgängig" },
-        contentAlignment = Alignment.Center
-    ) { Symbol(Sym.UNDO, if (aufSchwarz) Schwarz else Weiss, 21.dp) }
-}
-
 /**
  * Was nach dem laufenden Song kommt, in EINER Zeile: Pfeil, Titel, Kapo und Tonart. Gleich in der Player-Leiste
  * und auf der Textseite (30.12.). [mitHalt] = auch zeigen, dass danach eine Ansage kommt oder angehalten wird.
  */
 @Composable
-fun DanachZeile(folge: show.jangregersen.buehne.spiel.Folge, aktuell: Song, aufSchwarz: Boolean, eingriff: String?, undo: (() -> Unit)?, mitHalt: Boolean = false) {
+fun DanachZeile(folge: show.jangregersen.buehne.spiel.Folge, aktuell: Song, aufSchwarz: Boolean, eingriff: String?, mitHalt: Boolean = false) {
     val vorne = if (aufSchwarz) Weiss else Schwarz
     val grund = if (aufSchwarz) Schwarz else Weiss
     val kommt = folge.song
@@ -98,25 +91,27 @@ fun DanachZeile(folge: show.jangregersen.buehne.spiel.Folge, aktuell: Song, aufS
             val name = kommt?.titel ?: if (folge.ohneSet) "im Archiv wählen" else "Set zu Ende"
             // Die Schrift sitzt tief in ihrer Zeile, deshalb etwas höher.
             Box(Modifier.weight(1f).offset(y = (-2).dp)) { PassenderTitel(if (kommt != null && folge.folgeSet != null) "${folge.folgeSet.name}: $name" else name, { titelStil(it, vorne).knapp() }, 22) }
-            // Solange „Rückgängig“ dasteht (8 s), steht es statt des Kapo-Schilds: So bleibt der Titel ganz.
-            if (kommt != null && undo == null) {
+            if (kommt != null) {
                 if (mitHalt) {
                     if (!folge.weiter) Box(Modifier.semantics { contentDescription = "hält an" }) { Symbol(Sym.STOP, vorne, 16.dp) }
                     else if (aktuell.ansageNachher.isNotBlank() || kommt.ansageVorher.isNotBlank()) Box(Modifier.semantics { contentDescription = "Ansage" }) { Symbol(Sym.MIKRO, vorne, 18.dp) }
                 }
-                KapoSchild(kommt, auffaellig = kapoSchritt(aktuell, kommt)?.wechsel == true, aufSchwarz = aufSchwarz, hoehe = 32.dp, groesse = 22)
+                // Ohne Musikdatei käme er nicht (1.1.2027): Das muss Jan sehen, solange noch ein anderer läuft.
+                val fehlend by App.buehne.fehlend.collectAsState()
+                if (kommt.id in fehlend) T("Datei fehlt", titelStil(22.sp, vorne).knapp(), zeilen = 1)
+                else KapoSchild(kommt, auffaellig = kapoSchritt(aktuell, kommt)?.wechsel == true, aufSchwarz = aufSchwarz, hoehe = 32.dp, groesse = 22)
             }
         }
-        if (undo != null) UndoKnopf(aufSchwarz, undo)
     }
 }
 
 /**
  * Die große Tafel zwischen zwei Songs: Titel, darunter KAPO und TONART so groß, wie es geht, auch
- * aus zwei Metern lesbar. [vorher] = der Song, der gerade zu Ende ging.
+ * aus zwei Metern lesbar. [vorher] = der Song, der gerade zu Ende ging. [raus] = Titel, den Jan hier eben mit „−“
+ * herausgenommen hat: Er steht statt [ober] da, ein Tipp darauf holt ihn zurück ([onZurueck]).
  */
 @Composable
-fun NaechsterTafel(song: Song, vorher: Song?, ober: String, modifier: Modifier = Modifier, rechts: (@Composable () -> Unit)? = null) {
+fun NaechsterTafel(song: Song, vorher: Song?, ober: String, modifier: Modifier = Modifier, raus: String? = null, onZurueck: () -> Unit = {}, rechts: (@Composable () -> Unit)? = null) {
     val schritt = kapoSchritt(vorher, song)
     Column(
         modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 10.dp)
@@ -126,7 +121,14 @@ fun NaechsterTafel(song: Song, vorher: Song?, ober: String, modifier: Modifier =
         // Ohne Set steht hier nichts dazu, dann rückt der Pfeil vor den Titel und die Werte werden größer.
         val oben = ober.isNotEmpty() || rechts != null
         if (oben) Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.weight(1f).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (raus != null) Row(
+                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(9.dp)).border(2.5.dp, Schwarz, RoundedCornerShape(9.dp)).tipp(onClick = onZurueck)
+                    .semantics { contentDescription = "Zurückholen: $raus" }.padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Symbol(Sym.UNDO, Schwarz, 18.dp)
+                T(raus, textStil(17.sp, gewicht = FontWeight.Bold).knapp(), Modifier.weight(1f), zeilen = 1, durchgestrichen = true)
+            } else Row(Modifier.weight(1f).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DanachPfeil(Schwarz, 26.dp)
                 Etikett(ober)
             }

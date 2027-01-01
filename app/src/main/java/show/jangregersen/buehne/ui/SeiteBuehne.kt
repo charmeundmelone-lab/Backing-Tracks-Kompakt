@@ -76,9 +76,13 @@ fun BuehneSeite(navi: Navi, zurueckAmEnde: Boolean = true) {
     // Wie in der alten App: Ist der Song zu Ende (Pause beginnt oder der nächste liegt bereit),
     // geht es von selbst zurück zum Hauptbildschirm. Seit 15.11. abends ist die Bühne nur noch
     // die Text-Ansicht; alles andere zeigt der Hauptbildschirm.
-    val start = remember { z.songId to (z.pause != null) }
+    // 1.1.2027: Läuft gleich der nächste Song mit Text („Jetzt“ oder 0 s Pause), bleibt die Textseite offen.
+    var gezeigt by remember { mutableStateOf(z.songId) }
     LaunchedEffect(z.songId, z.pause != null) {
-        if (zurueckAmEnde && !z.probe && (z.songId != start.first || z.pause != null)) navi.vomText()
+        val neu = z.songId != gezeigt
+        gezeigt = z.songId
+        val gleichWeiter = z.spielt && song?.lyrics?.isNotBlank() == true
+        if (zurueckAmEnde && !z.probe && (z.pause != null || neu && !gleichWeiter)) navi.vomText()
     }
     // In der Pause zeigt der Hauptbildschirm den nächsten Song mit Kapo und Tonart (30.12.).
     if (z.pause != null && !z.probe) return
@@ -122,21 +126,15 @@ fun BuehneSeite(navi: Navi, zurueckAmEnde: Boolean = true) {
         }
         // Im Foto-Test (Testblick) auch bei der Probe, damit der Text so viel Platz hat wie live.
         val testblick by Testblick.position.collectAsState()
-        if (!z.probe || testblick != null) DanachBlock(folge(b, z), song, z.rueckgaengig != null, z.eingriffText)
-        // Drei Knöpfe, immer an derselben Stelle (15.11.): Liste · Play/Pause · Beenden bzw. Überspringen.
-        val knopfH = if (song.lyrics.isNotBlank()) 52.dp else 62.dp // 12.12.: bei Text etwas flacher, mehr Platz für die Zeilen
-        Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, bottom = if (song.lyrics.isNotBlank()) 8.dp else 14.dp, top = 2.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SymbolKnopf(if (z.probe) Sym.LINKS else Sym.LISTE, "Zur Setliste", Modifier.weight(1f), hoehe = knopfH, groesse = 26.dp) { if (z.probe) navi.zurueck() else navi.vomText() }
-            SymbolKnopf(if (z.spielt) Sym.PAUSE else Sym.PLAY, if (z.spielt) "Pause" else "Abspielen", Modifier.weight(1.5f), Art.VOLL, hoehe = knopfH, groesse = 28.dp) { App.buehne.playPause() }
-            when {
-                z.probe -> SymbolKnopf(Sym.STOP, "Stopp", Modifier.weight(1f), hoehe = knopfH, groesse = 27.dp) { App.buehne.stopp() }
-                // 20.11. (Jan): Stopp = anhalten, an den Anfang, zurück zur Set-Ansicht. Der Song bleibt dran.
-                // 12.12. (Jan): ein Tipp genügt, dann blendet er aus und es geht zur Set-Ansicht
-                // (vorher seit 27.11. zwei Tipps mit „Nochmal tippen“).
-                angespielt -> SymbolKnopf(Sym.STOP, "Stopp", Modifier.weight(1f), hoehe = knopfH, groesse = 27.dp) { if (App.buehne.stoppTipp()) navi.vomText() }
-                // Wie in der Leiste: Vor dem Start gibt es nichts zu stoppen, der Platz bleibt frei.
-                else -> Box(Modifier.weight(1f))
-            }
+        if (!z.probe || testblick != null) DanachBlock(folge(b, z), song, z.eingriffText)
+        // Dieselben Knöpfe an derselben Stelle wie in der Player-Leiste. 20.11. (Jan): Stopp = anhalten, an den
+        // Anfang, zurück zur Set-Ansicht.
+        Box(Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp)) {
+            SpielKnoepfe(
+                z, angespielt, spielbar = true, aufSchwarz = false,
+                links = if (z.probe) Sym.LINKS else Sym.LISTE, linksText = if (z.probe) "Zurück" else "Zur Setliste", onLinks = { if (z.probe) navi.zurueck() else navi.vomText() },
+                onStopp = { if (z.probe) App.buehne.stopp() else if (App.buehne.stoppTipp()) navi.vomText() }
+            )
         }
     }
     }
@@ -221,11 +219,11 @@ fun SetEndeHinweis(text: String) {
  * knapp gerechnet: Am Mudita (Statuszeile 36 dp) kostet jedes dp mehr eine Textzeile pro Hälfte, dort nachmessen.
  */
 @Composable
-private fun DanachBlock(folge: Folge, aktuell: Song, rueckgaengig: Boolean, eingriff: String?) {
+private fun DanachBlock(folge: Folge, aktuell: Song, eingriff: String?) {
     Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 4.dp)) {
         Linie(dicke = 2.5.dp)
         Abstand(3.dp)
-        DanachZeile(folge, aktuell, aufSchwarz = false, eingriff = eingriff, undo = if (rueckgaengig) ({ App.buehne.rueckgaengig() }) else null, mitHalt = true)
+        DanachZeile(folge, aktuell, aufSchwarz = false, eingriff = eingriff, mitHalt = true)
     }
 }
 

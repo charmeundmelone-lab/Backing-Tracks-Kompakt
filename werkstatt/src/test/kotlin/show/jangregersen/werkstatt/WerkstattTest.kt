@@ -476,6 +476,23 @@ class WerkstattTest {
         assertTrue(!gleich.einlesen)
     }
 
+    /** 1.1.2027 (Jan: „kein speicherplatz auf n mudita“): vorher sagen, wenn neue Songs nicht mehr draufpassen. */
+    @Test fun platzAufDemMudita() {
+        // So antwortet der echte Mudita (1.1.2027), dahinter die Dateiliste von TrikTrak.
+        assertEquals(1_027_552L * 4096, NeueSongs.freiLesen("bestand.json\nfrei=1027552 4096\n"))
+        assertNull(NeueSongs.freiLesen("bestand.json\nstat: not found\n"))
+        assertNull(NeueSongs.platzFehlt(40_000_000, 4_200_000_000))
+        // 300 MB bleiben immer frei.
+        assertNull(NeueSongs.platzFehlt(40_000_000, 340_000_000))
+        assertEquals("Auf dem Mudita ist zu wenig Platz: Die Songs brauchen 40 MB, frei sind 285 MB. Es wurde nichts kopiert. " +
+            "Am meisten bringt es, auf dem Mudita geladene Podcasts und Hörbücher zu löschen.", NeueSongs.platzFehlt(40_000_000, 285_000_000))
+        // Nichts zu kopieren oder nicht zu erfahren: kein Hindernis.
+        assertNull(NeueSongs.platzFehlt(0, 1_000_000)); assertNull(NeueSongs.platzFehlt(40_000_000, null))
+        assertEquals("4,2 GB", NeueSongs.menge(4_208_852_992))
+        assertEquals("Alles gleich mit dem Mudita. Auf dem Mudita sind nur noch 285 MB frei.", stand().copy(frei = 285_000_000).satz())
+        assertEquals("Alles gleich mit dem Mudita.", stand().copy(frei = 4_200_000_000).satz())
+    }
+
     private val nichts = NeueSongs.Plan(emptyList(), emptyList(), emptyList())
     private fun stand(mudita: Boolean = true, testmodus: Boolean = false, wartet: Boolean = false, songs: Int = 0, gigs: Int = 0,
                       plan: NeueSongs.Plan = nichts, geholtAm: Long = 0) = Abgleichstand(mudita, testmodus, wartet, songs, gigs, plan, geholtAm)

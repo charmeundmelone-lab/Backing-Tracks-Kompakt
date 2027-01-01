@@ -43,4 +43,22 @@ class TagesbuchTest {
         t.freiGespielt(58, 9, 20819)
         assertEquals(mapOf(58L to setOf(9L)), t.frei.value)
     }
+
+    /** 1.1.2027: Beim Soundcheck nur angespielte Songs merkt sich das Tagesbuch getrennt, auch über einen Neustart. */
+    @Test fun nurAngespielt() {
+        val d = datei()
+        val t = Tagesbuch(d)
+        t.nurAngespielt(58, 1, 20818); t.nurAngespielt(58, 2, 20818); t.nurAngespielt(114, 3, 20818)
+        t.freiGespielt(58, 9, 20818)
+        Tagesbuch(d).let { assertEquals(setOf(1L, 2L), it.angespielt(58)); assertEquals(setOf(3L), it.angespielt(114)); assertEquals(setOf(9L), it.frei.value[58L]) }
+        // Später doch ganz gespielt: Der Haken bleibt.
+        t.ganzGespielt(58, 2)
+        assertEquals(setOf(1L), Tagesbuch(d).angespielt(58))
+        t.ganzGespielt(58, 77) // war nie angespielt: nichts passiert
+        t.angespieltWeg(58)
+        Tagesbuch(d).let { assertEquals(emptySet<Long>(), it.angespielt(58)); assertEquals(setOf(3L), it.angespielt(114)) }
+        // Neuer Tag: auch die anderen sind vergessen.
+        t.tagPruefen(20819)
+        assertEquals(emptySet<Long>(), Tagesbuch(d).angespielt(114))
+    }
 }

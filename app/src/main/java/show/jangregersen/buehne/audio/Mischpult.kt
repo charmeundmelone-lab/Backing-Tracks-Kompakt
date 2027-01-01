@@ -44,7 +44,8 @@ class Mischpult(context: Context, private val quellen: List<Quelle>, val pegel: 
     @Volatile private var beendet = false
     @Volatile private var quellenLeer = false
     @Volatile var zuEnde = false; private set
-    @Volatile var fehler: String? = null; private set
+    /** Datei oder Tonausgabe sind mitten im Song ausgefallen (1.1.2027). Dann ist [zuEnde] kein Songende, und dieses Pult bleibt stumm. */
+    @Volatile var gerissen = false; private set
 
     // Nur unter [lock] ändern
     private var sprungZiel = -1L
@@ -198,6 +199,7 @@ class Mischpult(context: Context, private val quellen: List<Quelle>, val pegel: 
         var letzterKopf = -1L
         var letzteMeldung = SystemClock.elapsedRealtime()
         var aussetzerGemeldet = 0
+        var schreibFehler = 0
         val blende = (rate * NAHT_BLENDE_MS / 1000).coerceAtMost(block)
         val alt = FloatArray(blende * 2)
         var bandFaktor = 1f
@@ -289,14 +291,20 @@ class Mischpult(context: Context, private val quellen: List<Quelle>, val pegel: 
                 }
                 // Schreiben, ohne zu blockieren (Pause und Sprung bleiben so sofort wirksam)
                 val w = track.write(aus, offenAb, offen, AudioTrack.WRITE_NON_BLOCKING)
-                if (w < 0) { fehler = "Tonausgabe meldet Fehler $w"; Log.e(TAG, "write $w"); warten(50); continue }
+                if (w < 0) {
+                    Log.e(TAG, "write $w")
+                    // Fängt sich die Tonausgabe nicht binnen einer Sekunde, ist sie weg (1.1.2027, vorher blieb es endlos still).
+                    if (++schreibFehler > 20) error("Tonausgabe meldet Fehler $w")
+                    warten(50); continue
+                }
+                schreibFehler = 0
                 synchronized(lock) { if (sprungZiel < 0) geschrieben += w / 2 }
                 offenAb += w; offen -= w
                 if (offen > 0) warten(if (laeuft) 5 else 500)
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Mischfaden abgebrochen", e)
-            fehler = "$name: ${e.javaClass.simpleName} ${e.message ?: ""}"
+            Log.e(TAG, "$name: Mischfaden abgebrochen", e)
+            gerissen = true
             quellenLeer = true; zuEnde = true
         } finally {
             mitschnitt?.schliessen()

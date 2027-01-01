@@ -101,6 +101,25 @@ private fun RuheErlauben() {
     }
 }
 
+/** Ab hier passen nur noch gut zehn neue Songs drauf. */
+private const val PLATZ_KNAPP_MB = 500L
+
+/** Der Speicher des Mudita wird voll (1.1.2027, Jan: „kein speicherplatz auf n mudita“). Sonst steht hier nichts. */
+@Composable
+private fun PlatzKnapp() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val frei = remember { ctx.filesDir.usableSpace / 1_000_000 }
+    if (frei >= PLATZ_KNAPP_MB) return
+    Column(
+        Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp).fillMaxWidth().border(2.5.dp, Schwarz, RoundedCornerShape(14.dp)).padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Etikett("Speicher fast voll")
+        T("Auf dem Mudita sind nur noch $frei MB frei. Für neue Songs wird es eng.", textStil(17.sp, gewicht = FontWeight.Bold), zeilen = 2)
+        T("Am meisten bringt es, geladene Podcasts und Hörbücher zu löschen.", textStil(15.sp), zeilen = 2)
+    }
+}
+
 // ── Gigs ─────────────────────────────────────────────────────────────────────
 
 @Composable
@@ -112,6 +131,7 @@ fun GigsSeite(navi: Navi) {
     Rahmen(navi, "TrikTrak", "Gigs", kopf = false) {
         Segmente(listOf("Gigs", "Archiv"), 0, Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) { if (it == 1) navi.zumArchiv() }
         RuheErlauben()
+        PlatzKnapp()
         SeitenListe(
             eintraege = gigs, zeilenHoehe = 88.dp, modifier = Modifier.weight(1f), schluessel = "gigs", oben = 10.dp,
             fuss = { s, n, _, z, v ->
