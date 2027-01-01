@@ -68,10 +68,10 @@ private val ZEICHEN_BREITE = 66.dp
 /** Nach einem Tipp auf „+“ oder „−“ zählt der nächste erst dann: Das E-Ink zeigt den ersten mit Verzögerung, und ein ungeduldiger zweiter nähme ihn gleich wieder zurück. */
 private const val ZEICHEN_SPERRE_MS = 1000L
 
-/** „Kapo 2 · G · 3:36“; ohne Kapo steht es ausdrücklich da. */
-fun metaZeile(s: Song) = listOf(
-    if (s.kapo > 0) "Kapo ${s.kapo}" else "ohne Kapo",
-    s.tonart.trim(),
+/** „Kapo 2 · G · 3:36“; ohne Kapo steht es ausdrücklich da. [kurz] = hinter dem Künstler, da wäre sonst die Länge abgeschnitten. */
+fun metaZeile(s: Song, kurz: Boolean = false) = listOf(
+    if (s.kapo > 0) "Kapo ${s.kapo}" else if (kurz) "" else "ohne Kapo",
+    if (kurz) "" else s.tonart.trim(),
     if (s.dauerMs > 0) zeit(s.dauerMs) else ""
 ).filter { it.isNotBlank() }.joinToString(" · ")
 
@@ -128,7 +128,7 @@ fun SongZeile(
                     // 27.11.: Hat der Song, der jetzt dran ist, eine Notiz, steht sie hier; Kapo und Tonart davor nur kurz.
                     val notizHier = jetzt && !raus && !fehlt && s.notiz.isNotBlank()
                     if (notizHier) KapoKurz(s, farbe, 18)
-                    T(when { raus -> "Ist raus · Tipp holt ihn zurück"; fehlt -> "Musikdatei fehlt"; notizHier -> s.notiz; vorne.isNotBlank() -> "$vorne · ${metaZeile(s)}"; else -> metaZeile(s) },
+                    T(when { raus -> "Ist raus · Tipp holt ihn zurück"; fehlt -> "Musikdatei fehlt"; notizHier -> s.notiz; vorne.isNotBlank() -> "$vorne · ${metaZeile(s, kurz = vorne == s.interpret)}"; else -> metaZeile(s) },
                         textStil(metaSp, farbe, if (notizHier || raus || fehlt) FontWeight.Bold else FontWeight.SemiBold), Modifier.weight(1f, fill = false), zeilen = 1)
                     if (art != ZeilenArt.GESPIELT && !raus && !fehlt) {
                         if (mitText && s.lyrics.isNotBlank()) Box(Modifier.semantics { contentDescription = "mit Text" }) { Symbol(Sym.ZEILEN, farbe, 14.dp) }

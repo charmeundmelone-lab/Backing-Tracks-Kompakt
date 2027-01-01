@@ -205,12 +205,12 @@ fun HauptSeite(navi: Navi) {
             when {
                 archivOffen -> ArchivBereich(navi, archivSet)
                 bereit != null && tafel -> {
-                    val platz = tafelSet?.eintraege?.indexOfFirst { it.songId == bereit.id }?.takeIf { it >= 0 }?.let { " · ${it + 1} / ${tafelSet.eintraege.size}" } ?: ""
+                    val platz = tafelSet?.eintraege?.indexOfFirst { it.songId == bereit.id }?.takeIf { it >= 0 }?.let { "${it + 1} / ${tafelSet.eintraege.size}" } ?: ""
                     Lautstaerketasten { }
                     // Hat gerade ein anderes Set angefangen, steht dessen Name dabei.
                     val neuesSet = tafelSet != null && vorherSong != null && (if (z.klingtAus) z.setId else z.nachSet) != tafelSet.id
                     val rausSong = HauptZustand.tafelRaus?.takeIf { z.istRaus(it) }
-                    NaechsterTafel(bereit, vorherSong, ((if (neuesSet) "${tafelSet?.name} beginnt" else "") + platz).removePrefix(" · "),
+                    NaechsterTafel(bereit, vorherSong, if (neuesSet) "${tafelSet?.name} beginnt" else platz,
                         raus = if (tafelSet == null) null else b.song(rausSong)?.titel,
                         onZurueck = { if (tafelSet != null && rausSong != null) HauptZustand.tafelBleibt { App.buehne.insSet(tafelSet.id, rausSong) } },
                         rechts = if (tafelSet == null) null else ({

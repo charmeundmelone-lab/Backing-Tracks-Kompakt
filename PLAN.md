@@ -1375,7 +1375,10 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
 **Regeln der neuen Fassung**
 - Antippen = kommt als Nächstes. „Jetzt“ in der Leiste wechselt sofort, mit kurzem Ausblenden, und nur, wenn der neue Song geöffnet ist.
 - **Was angefangen war, war dran:** Nimmt Jan einen anderen Song, bekommt der angefangene seinen Haken (ab 10 s, davor Fehlstart). Ein
-  Tipp holt ihn zurück. Übersprungene Songs bleiben offen.
+  Tipp holt ihn zurück. Übersprungene Songs bleiben offen. Ab der Hälfte der Länge zählt er als gespielt (ein Archiv-Song steht dann im
+  Set), davor nur als angespielt: Solche sind nach einer Stunde ohne Musik wieder offen, denn Jan probt oft am Nachmittag im selben Gig.
+- Zweiter Tipp auf den gewählten Song nimmt die Wahl zurück, aber erst ab 1,5 s (davor ist es ein Doppeltipp).
+- In der Pause etwas anderes gewählt: Es bleiben mindestens 10 s, um den Kapo umzusetzen.
 - „−“ nimmt einen Song aus dem Set, auch den laufenden und den nächsten, ohne Rückfrage. Er steht bis zum nächsten Songstart
   durchgestrichen da, „+“ holt ihn zurück. „+“ im Archiv holt einen Song ins Set, gleich hinter den laufenden.
 - Ein Archiv-Song, der gespielt wurde, steht danach im Set. Ein Fehltipp hinterlässt nichts.
@@ -1389,7 +1392,11 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
 - [ ] Z4 Leiste und Textseite: vier feste Plätze (Text/Liste · Play · Stopp · Jetzt). Das Zwischenbild hat „Liste“ und „−“.
 - [ ] Z5 Ausfälle: Android darf TrikTrak nicht mit seinem Dateidienst beenden, ein Lesefehler mitten im Song ist kein Songende, Dateien
   öffnen im Hintergrund, Speichern meldet Fehler, Gig-Check auf fehlende Dateien und vollen Speicher.
-- [ ] Z6 Unit-Tests, Silvester-Gig auf dem stummen Emulator nachgespielt, Gegenprüfung durch frische Augen.
+- [ ] Z6 Unit-Tests, Silvester-Gig auf dem stummen Emulator nachgespielt, Gegenprüfung durch frische Augen. Werkzeug dafür:
+  `app/src/androidTest/…/Nachspiel.kt`, nur für den Emulator: `adb shell am instrument -w -e was ablaeufe|gig|sturm
+  show.jangregersen.buehne.test/show.jangregersen.buehne.Nachspiel` (`gig` liest den Abend aus `files/nachspiel.txt`, `sturm` tippt wild,
+  Wiederholung mit `-e saat N`). Ergebnis 1.1.: 51 Starts ohne Fehler, kein abgebrochener Song kam wieder. Dabei gefunden und behoben:
+  Haken landete im alten Gig, wenn der neue mit demselben Song beginnt; „Jetzt“ direkt nach dem Antippen konnte ins Leere gehen.
 - [x] Z7 Speicher auf dem Mudita: 0,3 → 4,1 GB frei. Aussortierte Backing-Tracks und Tamplin auf die Karte, gehörte Podcasts gelöscht,
   automatische Downloads aus.
 - [ ] Z8 Installieren (Jans Auftrag vom 1.1.: „ich habe es angeschlossen, du kannst loslegen“), Daten vorher und nachher gleich. Rückweg

@@ -61,6 +61,8 @@ fun <T> SeitenListe(
         // Gemerkt wird der oberste sichtbare Eintrag (nicht die Seitennummer): ändert sich die
         // Zahl der Zeilen pro Seite (z. B. weil oben das Jetzt-Band erscheint), bleibt er sichtbar.
         var anker by remember(schluessel) { mutableIntStateOf(SeitenGedaechtnis.seiten[schluessel] ?: 0) }
+        // Ein Sprung ans Ende der Liste zeigt die letzte volle Seite, nicht einen Song und darunter Leere (1.1.2027).
+        val letzteVolle = (eintraege.size - pro).coerceAtLeast(0)
         if (zeige?.nurWennVerdeckt == true) {
             // Auswahl in der Liste: Die Seite bleibt stehen (nichts springt unter dem Finger weg).
             // Geblättert wird nur, wenn der Eintrag sonst nicht zu sehen wäre, und dann seitenweise.
@@ -68,12 +70,12 @@ fun <T> SeitenListe(
                 val i = zeige.index
                 val s = anker.coerceIn(0, (eintraege.size - 1).coerceAtLeast(0))
                 if (i < 0) return@LaunchedEffect
-                if (i !in s until s + pro) anker = (s + Math.floorDiv(i - s, schritt) * schritt).coerceAtLeast(0)
+                if (i !in s until s + pro) anker = (s + Math.floorDiv(i - s, schritt) * schritt).coerceIn(0, letzteVolle)
                 // Ganz unten: Was danach kommt, stünde erst auf der nächsten Seite. Dann steht der Eintrag jetzt oben.
-                else if (zeige.mitFolgendem && i == s + pro - 1 && i < eintraege.lastIndex) anker = i
+                else if (zeige.mitFolgendem && i == s + pro - 1 && i < eintraege.lastIndex) anker = minOf(i, letzteVolle)
             }
-        } else LaunchedEffect(schluessel, zeige) { val i = zeige?.index; if (i != null && i >= 0) anker = i }
-        // Die Seite beginnt genau beim Anker (ein A–Z-Sprung landet oben auf der Seite).
+        } else LaunchedEffect(schluessel, zeige) { val i = zeige?.index; if (i != null && i >= 0) anker = minOf(i, letzteVolle) }
+        // Die Seite beginnt genau beim Anker (ein A–Z-Sprung landet oben auf der Seite, außer ganz am Ende).
         val start = anker.coerceIn(0, (eintraege.size - 1).coerceAtLeast(0))
         val seite = if (start + pro >= eintraege.size) seiten - 1 else ((start + schritt - 1) / schritt).coerceAtMost(seiten - 1)
         SeitenGedaechtnis.seiten[schluessel] = start
