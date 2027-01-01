@@ -15,6 +15,8 @@ android {
         // 2 = liest eingang.json (Zum Mudita senden), 3 = auch ganzer Bestand (Wiederherstellen).
         versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 34
         versionName = "0.1"
+        // Spielt ganze Abende auf dem Emulator nach (src/androidTest), steckt nicht in der App.
+        testInstrumentationRunner = "show.jangregersen.buehne.Nachspiel"
     }
 
     signingConfigs {

@@ -31,6 +31,8 @@ class Engine(private val context: Context) {
     private var vorrat: Geladen? = null
     /** Zählt die Aufträge zum Vorladen: Nur der letzte darf seinen Song hinlegen. */
     private var vorratNr = 0
+    /** Für welchen Song gerade geöffnet wird. */
+    private var vorratFuer: Long? = null
     private val haupt = Handler(Looper.getMainLooper())
 
     /** Ein Song ließ sich nicht öffnen: seine Nummer und der Grund. */
@@ -81,17 +83,20 @@ class Engine(private val context: Context) {
      * mitten im laufenden Song.
      */
     suspend fun vorladen(songId: Long, spuren: List<Spur>, mix: Map<String, Int>) {
-        val nr = ++vorratNr
+        // Nur ein anderer Song bricht das Öffnen ab. Song antippen und sofort „Jetzt“ fordert denselben zweimal an: Wer
+        // zuerst fertig ist, liefert ihn. Vorher brach der zweite den ersten ab, und „Jetzt“ tat nichts.
+        if (vorratFuer != songId) { vorratNr++; vorratFuer = songId }
+        val nr = vorratNr
         if (bereit(songId) || aktuell?.songId == songId) return
         val neu = withContext(Dispatchers.IO) { bauen(songId, spuren) }
-        if (nr != vorratNr || aktuell?.songId == songId) { freigeben(neu); return }
+        if (nr != vorratNr || aktuell?.songId == songId || bereit(songId)) { freigeben(neu); return }
         freigeben(vorrat)
         vorrat = neu
         mixAnwenden(neu, mix)
     }
 
     /** Der Laptop hat Musikdateien ersetzt (30.12.): Der vorgeladene Song hielte sonst noch die alte Datei offen. */
-    fun vorratWeg() { vorratNr++; freigeben(vorrat); vorrat = null }
+    fun vorratWeg() { vorratNr++; vorratFuer = null; freigeben(vorrat); vorrat = null }
 
     fun entladen() { ausblendNr++; blendetAus = false; freigeben(aktuell); aktuell = null }
 
@@ -205,7 +210,7 @@ class Engine(private val context: Context) {
         notiz = null
     }
 
-    fun freigebenAlles() { vorratNr++; freigeben(aktuell); freigeben(vorrat); aktuell = null; vorrat = null; notizStoppen() }
+    fun freigebenAlles() { vorratNr++; vorratFuer = null; freigeben(aktuell); freigeben(vorrat); aktuell = null; vorrat = null; notizStoppen() }
 
     // ── Bauen (läuft auch im Hintergrund, ändert hier nichts) ────────────────
 

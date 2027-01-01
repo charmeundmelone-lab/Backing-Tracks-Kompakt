@@ -138,7 +138,9 @@ fun GigsSeite(navi: Navi) {
                 FussZeile {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextKnopf("Neuer Gig", Modifier.weight(1f), Art.VOLL, symbol = Sym.PLUS) { neuerGig(navi) }
-                        TextKnopf("Fußschalter", Modifier.weight(1f)) { navi.zu(Seite.Fuss) }
+                        // Mit Blätter-Pfeilen daneben reicht der Platz nicht für das Wort (stand da als „Fußsch…“).
+                        if (n > 1) SymbolKnopf(Sym.FUSS, "Fußschalter", Modifier.width(56.dp)) { navi.zu(Seite.Fuss) }
+                        else TextKnopf("Fußschalter", Modifier.weight(1f)) { navi.zu(Seite.Fuss) }
                         if (n > 1) {
                             SymbolKnopf(Sym.LINKS, "Vorige Seite", Modifier.width(56.dp), aktiv = s > 0, onClick = z)
                             SymbolKnopf(Sym.RECHTS, "Nächste Seite", Modifier.width(56.dp), aktiv = s < n - 1, onClick = v)

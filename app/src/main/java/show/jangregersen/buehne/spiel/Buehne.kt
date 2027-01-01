@@ -376,6 +376,9 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
     /** Ist jede Musikdatei da? Gemeldet wird nur, was neu fehlt. */
     private fun dateienPruefen() {
         haupt.launch {
+            // Erst den ersten Song in Ruhe laden lassen. Läuft inzwischen einer, wird in der nächsten Ruhe nachgesehen.
+            delay(3000)
+            if (_zustand.value.let { it.spielt || it.pause != null }) { dateienUm = NIE; return@launch }
             val songs = ablage.jetzt.songs
             suspend fun nachsehen() = withContext(Dispatchers.IO) { Dateicheck.fehlend(app, songs) }
             var weg = nachsehen()
@@ -499,14 +502,17 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
      * Jan nimmt jetzt [neuerSong] (null = irgendetwas anderes): Der angefangene davor war damit dran. Er bekommt seinen
      * Haken, außer es war ein Fehlstart. Siehe [Angefangen].
      */
-    private fun angefangenerWarDran(neuerSong: Long?) {
+    private fun angefangenerWarDran(neuerSong: Long?, neuesSet: Long? = null) {
         stelleMerken()
-        val a = angefangen?.takeIf { it.songId != neuerSong } ?: return
+        val a = angefangen?.takeIf { it.songId != neuerSong || !selberGig(it.setId, neuesSet) } ?: return
         angefangen = null
         if (a.tag != heute()) return
         protokoll("gestoppt", a.songId, a.setId, a.nachMs)
         if (a.nachMs >= WAR_DRAN_AB_MS) abhaken(a.setId, a.songId, a.ganz)
     }
+
+    /** Nachmittags geprobt, abends im neuen Gig derselbe erste Song: Das ist ein neuer Anfang, sein Haken gehört in den neuen Gig. */
+    private fun selberGig(a: Long?, b: Long?): Boolean = a == b || ablage.jetzt.gigVonSet(a)?.let { it.id == ablage.jetzt.gigVonSet(b)?.id } == true
 
     /**
      * Ohne Set (18.12.) ist der Song vorbei. Hat Jan schon den nächsten angetippt, liegt der bereit (startet nicht
@@ -798,9 +804,12 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         if (engine.blendetAus) { gleichStarten = true; return }
         val ziel = folge(ablage.jetzt, z).song ?: return
         haupt.launch {
-            if (!engine.bereit(ziel.id)) engine.vorladen(ziel.id, withContext(Dispatchers.IO) { Spuren.finden(app, ziel.pfad) }, ziel.mix)
+            // Zwei Versuche: Kurz danebengehen darf es beim Öffnen, dann soll „Jetzt“ trotzdem wirken.
+            repeat(2) { if (!engine.bereit(ziel.id)) engine.vorladen(ziel.id, withContext(Dispatchers.IO) { Spuren.finden(app, ziel.pfad) }, ziel.mix) }
             // Beim Öffnen vergeht ein Moment: Gilt das alles noch?
             val jetzt = _zustand.value
+            // Der alte Song ging genau dabei zu Ende: Der gewählte wartet schon in der Pause, „Jetzt“ gilt auch da.
+            if (jetzt.pause != null && jetzt.songId == ziel.id) { pauseUeberspringen(); return@launch }
             if (jetzt.songId != z.songId || jetzt.pause != null || engine.blendetAus || folge(ablage.jetzt, jetzt).song?.id != ziel.id) return@launch
             if (!engine.bereit(ziel.id)) {
                 val weiter = if (jetzt.spielt) " „${ablage.jetzt.song(z.songId)?.titel}“ läuft weiter." else ""
@@ -1249,7 +1258,7 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
     private fun laden(song: Song, setId: Long?, probe: Boolean = false, frei: Boolean = false) {
         endeBehandelt = false
         gleichStarten = false; verdraengt = null
-        if (probe) stelleMerken() else angefangenerWarDran(song.id)
+        if (probe) stelleMerken() else angefangenerWarDran(song.id, setId)
         val spuren = Spuren.finden(app, song.pfad)
         if (spuren.isEmpty()) {
             _fehlend.update { it + song.id }
@@ -1289,9 +1298,10 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         val z = _zustand.value
         val frisch = !z.probe && engine.positionMs == 0L && z.songId != null
         // Derselbe Song noch einmal von vorn (nach Stopp oder Fehlstart) ist kein Wechsel.
-        val anderer = frisch && angefangen?.songId != z.songId
+        val derselbe = angefangen?.takeIf { it.songId == z.songId && selberGig(it.setId, z.setId) }
+        val anderer = frisch && derselbe == null
         if (frisch && z.songId != null) {
-            if (anderer) angefangen = Angefangen(z.songId, z.setId, heute())
+            angefangen = derselbe?.copy(setId = z.setId) ?: Angefangen(z.songId, z.setId, heute())
             protokoll("Start", z.songId, z.setId, null)
         }
         engine.play()
