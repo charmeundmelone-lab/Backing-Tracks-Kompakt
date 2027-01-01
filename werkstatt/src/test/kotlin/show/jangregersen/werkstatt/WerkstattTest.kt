@@ -7,7 +7,12 @@ import org.json.JSONObject
 import org.junit.Test
 import show.jangregersen.buehne.daten.Bestand
 import show.jangregersen.buehne.daten.BestandJson
+import show.jangregersen.buehne.daten.Eintrag
+import show.jangregersen.buehne.daten.Geloescht
+import show.jangregersen.buehne.daten.Gig
+import show.jangregersen.buehne.daten.SetListe
 import show.jangregersen.buehne.daten.Song
+import show.jangregersen.buehne.daten.Stelle
 import show.jangregersen.buehne.daten.kopie
 import show.jangregersen.buehne.lyrics.Abgleich
 import show.jangregersen.buehne.lyrics.Ablauf
@@ -393,6 +398,10 @@ class WerkstattTest {
         assertEquals(1, a.gigKonflikte.size)
         // Die Laptop-Fassung ist nicht verloren.
         assertTrue(java.io.File(ordner, "sicherungen").listFiles()!!.any { it.name.startsWith("laptop-gig-") && it.readText().contains("Laptop") })
+        // „Abgleichen“ holt gleich noch einmal: Gemeldet wird der Konflikt trotzdem, und nur einmal.
+        a.vomGeraet(mudita(bar.copy(name = "Am Mudita")))
+        assertEquals(1, a.konflikteNehmen().size)
+        assertTrue(a.konflikteNehmen().isEmpty())
     }
 
     @Test fun gespieltAmMuditaZaehltNichtAlsAenderung() = mitArbeit { a, _ ->
@@ -422,7 +431,7 @@ class WerkstattTest {
     @Test fun gesendetUndUebernommenIstErledigt() = mitArbeit { a, _ ->
         a.vomGeraet(mudita(bar))
         a.gigAendern(null) { g, neueId -> g.copy(name = "Hochzeit", sets = listOf(show.jangregersen.buehne.daten.SetListe(neueId(), "Set 1"))) }
-        a.gigsGesendet(false)
+        a.zumSenden(); a.gigsGesendet(false)
         // Noch nicht übernommen: Laptop-Stand bleibt sichtbar.
         a.vomGeraet(mudita(bar), eingangOffen = true)
         assertTrue(a.bestand.gigs.any { it.name == "Hochzeit" })
@@ -430,6 +439,140 @@ class WerkstattTest {
         a.vomGeraet(mudita(bar, show.jangregersen.buehne.daten.Gig(20, "Hochzeit", 0, listOf(show.jangregersen.buehne.daten.SetListe(21, "Set 1")))))
         assertEquals(listOf("Bar", "Hochzeit"), a.bestand.gigs.map { it.name })
         assertTrue(a.gigsGeaendert.isEmpty() && a.gigsGesendet.isEmpty())
+    }
+
+    // ── 1.1.2027: nichts geht zwischen Laptop und Mudita verloren ─────────────
+    private fun neuerGig(a: Arbeit, name: String) =
+        a.gigAendern(null) { g, neueId -> g.copy(name = name, sets = listOf(show.jangregersen.buehne.daten.SetListe(neueId(), "Set 1"))) }
+
+    /** Jan baut am Laptop weiter, während die Sendung noch auf dem Mudita wartet, und startet die Werkstatt neu. */
+    @Test fun weiterbauenWaehrendDieSendungWartet() = mitArbeit { a, ordner ->
+        a.vomGeraet(mudita(bar))
+        a.gigAendern(10) { g, _ -> g.copy(name = "Eins") }
+        a.zumSenden(); a.gigsGesendet(false)
+        a.gigAendern(10) { g, _ -> g.copy(name = "Zwei") }
+        val b = Arbeit(ordner)
+        b.vomGeraet(mudita(bar), eingangOffen = true)
+        assertEquals("Zwei", b.bestand.gig(10)!!.name)
+        // Der Mudita hat übernommen, was gesendet war: Der Rest bleibt offen und passt auf seinen Stand.
+        val dort = mudita(bar.copy(name = "Eins"))
+        b.vomGeraet(dort)
+        assertEquals("Zwei", b.bestand.gig(10)!!.name)
+        assertTrue(b.gigKonflikte.isEmpty() && b.gigsGesendet.isEmpty())
+        val post = BestandJson.eingangGigsAus(JSONObject(b.zumSenden()))
+        val danach = show.jangregersen.buehne.daten.GigAbgleich.uebernehmen(BestandJson.ausJson(JSONObject(dort)), post).bestand
+        assertEquals(listOf("Zwei"), danach.gigs.map { it.name })
+    }
+
+    /** Weitergebaut wird auch, während [Arbeit.zumSenden] gerade unterwegs ist und der Mudita sofort übernimmt. */
+    @Test fun weiterbauenWaehrendGesendetWird() = mitArbeit { a, _ ->
+        a.vomGeraet(mudita(bar))
+        a.gigAendern(10) { g, _ -> g.copy(name = "Eins") }
+        a.zumSenden()
+        a.gigAendern(10) { g, _ -> g.copy(name = "Zwei") }
+        a.gigsGesendet(true)
+        a.vomGeraet(mudita(bar.copy(name = "Eins")))
+        assertEquals("Zwei", a.bestand.gig(10)!!.name)
+        assertEquals(setOf(10L), a.gigsGeaendert.keys)
+        assertTrue(a.gigKonflikte.isEmpty())
+    }
+
+    /** Ein neuer Gig bekommt am Mudita echte Nummern. Was Jan inzwischen dazugebaut hat, hängt danach am richtigen Gig. */
+    @Test fun neuerGigWeitergebautBekommtDieEchtenNummern() = mitArbeit { a, _ ->
+        a.vomGeraet(mudita(bar))
+        val id = neuerGig(a, "Hochzeit")
+        a.zumSenden(); a.gigsGesendet(false)
+        a.gigAendern(id) { g, neueId -> g.copy(sets = g.sets + show.jangregersen.buehne.daten.SetListe(neueId(), "Set 2")) }
+        a.vomGeraet(mudita(bar, show.jangregersen.buehne.daten.Gig(20, "Hochzeit", 0, listOf(show.jangregersen.buehne.daten.SetListe(21, "Set 1")))))
+        val g = a.bestand.gigs.single { it.name == "Hochzeit" }
+        assertEquals(listOf(20L, 21L), listOf(g.id, g.sets[0].id))
+        assertTrue(g.sets[1].name == "Set 2" && g.sets[1].id < 0)
+        assertEquals(setOf(20L), a.gigsGeaendert.keys)
+        assertTrue(a.gigsGeaendert[20] != null && a.gigKonflikte.isEmpty())
+    }
+
+    /** Gelöscht, während die Sendung unterwegs war: Der Gig verschwindet auch am Mudita, und ein zweiter neuer heißt nicht wie er. */
+    @Test fun neuerGigGeloeschtWaehrendErUnterwegsIst() = mitArbeit { a, _ ->
+        a.vomGeraet(mudita(bar))
+        val eins = neuerGig(a, "Hochzeit")
+        a.zumSenden(); a.gigsGesendet(false)
+        a.gigAendern(eins) { _, _ -> null }
+        val zwei = neuerGig(a, "Kneipe")
+        assertTrue(zwei != eins && a.bestand.gig(zwei)!!.sets[0].id !in listOf(eins, zwei))
+        val dort = mudita(bar, show.jangregersen.buehne.daten.Gig(20, "Hochzeit", 0, listOf(show.jangregersen.buehne.daten.SetListe(21, "Set 1"))))
+        a.vomGeraet(dort)
+        assertEquals(listOf("Bar", "Kneipe"), a.bestand.gigs.map { it.name })
+        val post = BestandJson.eingangGigsAus(JSONObject(a.zumSenden()))
+        val danach = show.jangregersen.buehne.daten.GigAbgleich.uebernehmen(BestandJson.ausJson(JSONObject(dort)), post).bestand
+        assertEquals(setOf("Bar", "Kneipe"), danach.gigs.map { it.name }.toSet())
+    }
+
+    /** Fehlt die Arbeitskopie, hieße jeder offene Gig sonst „am Laptop gelöscht“. */
+    @Test fun ohneArbeitskopieLoeschtAbgleichenNichts() = mitArbeit { a, ordner ->
+        a.vomGeraet(mudita(bar))
+        a.gigAendern(10) { g, _ -> g.copy(name = "Laptop") }
+        ordner.listFiles()!!.filter { it.name.startsWith("bestand.json") }.forEach { it.delete() }
+        val b = Arbeit(ordner)
+        b.vomGeraet(mudita(bar))
+        assertEquals(listOf("Bar"), b.bestand.gigs.map { it.name })
+        assertEquals(0, b.offen())
+    }
+
+    /** Am Laptop nur den Kapo geändert, am Mudita inzwischen neu eingemessen: beides gilt. */
+    @Test fun neuEingemessenAmMuditaBleibtBeiKapoVomLaptop() = mitArbeit { a, _ ->
+        val text = "[Strophe 1]\na\n\n[Refrain]\nb"
+        val alt = Song(1, "Eins", pfad = "x", lyrics = text, marken = "0:1000,1:5000", kapo = 2)
+        a.vomGeraet(muditaJson(alt))
+        a.aendern(1) { it.copy(kapo = 3) }
+        val dort = alt.copy(marken = "0:1500,1:6000")
+        a.vomGeraet(muditaJson(dort))
+        assertEquals(listOf(3, "0:1500,1:6000"), a.bestand.song(1)!!.let { listOf(it.kapo, it.marken) })
+        val (danach, _) = Abgleich.eingang(Bestand(listOf(dort)), BestandJson.eingangAus(JSONObject(a.zumSenden())))
+        assertEquals(listOf(3, "0:1500,1:6000"), danach.song(1)!!.let { listOf(it.kapo, it.marken) })
+    }
+
+    /** 60 Kopien im 5-Minuten-Takt reichten nur fünf Stunden zurück, und eine von Hand benannte Kopie stand immer oben. */
+    @Test fun sicherungenBehaltenJedenTag() = mitArbeit { a, ordner ->
+        val s = java.io.File(ordner, "sicherungen").apply { mkdirs() }
+        fun da() = s.list()!!.filter { it.startsWith("mudita-") }.toSet()
+        java.io.File(s, "mudita-vor-abgleich-20261225-235635.json").writeText("x")
+        for (tag in 20261228..20261231) for (min in 10..40) java.io.File(s, "mudita-$tag-12${min}00.json").writeText("x")
+        a.vomGeraet(mudita(bar))
+        val danach = da()
+        // Die neuesten 60, der letzte Stand der beiden Tage davor und die von Hand benannte.
+        assertEquals(63, danach.size)
+        assertTrue(danach.containsAll(listOf("mudita-vor-abgleich-20261225-235635.json", "mudita-20261228-124000.json", "mudita-20261229-124000.json")))
+        assertEquals(danach.filter { "vor" !in it }.max(), a.muditaSicherungen().first().name)
+        // Derselbe Stand noch einmal: keine neue Kopie.
+        a.vomGeraet(mudita(bar))
+        assertEquals(danach, da())
+    }
+
+    /** Ein neuer Export mit gleicher Länge ist auf das Byte genauso groß wie der alte. */
+    @Test fun neuerExportMitGleicherGroesse() {
+        fun m(g: Long, z: Long) = NeueSongs.Musik(g, z)
+        val laptop = mapOf("A.wav" to m(100, 5000), "B.wav" to m(100, 5000), "C.wav" to m(90, 5000), "Notiz.txt" to m(1, 5000))
+        val dort = NeueSongs.statLesen("100|4000|a.wav\n100|4999|B.wav\n80|1|C.wav\n1|1|Notiz.txt\n")
+        assertEquals(listOf("A.wav"), NeueSongs.verdaechtig(laptop, dort))
+        fun staende(anders: Set<String>) =
+            NeueSongs.vergleichen(laptop.map { it.key to it.value.groesse }, Bestand(), dort.mapValues { it.value.groesse }, anders).associate { it.name to it.stand }
+        assertEquals(mapOf("A.wav" to NeueSongs.Stand.ANDERS, "B.wav" to NeueSongs.Stand.GLEICH, "C.wav" to NeueSongs.Stand.ANDERS), staende(setOf("A.wav")))
+        assertEquals(NeueSongs.Stand.GLEICH, staende(emptySet())["A.wav"])
+    }
+
+    @Test fun pruefsummeUndHalbFertigerExport() {
+        val ordner = java.nio.file.Files.createTempDirectory("werkstatt-musik").toFile()
+        try {
+            val fertig = java.io.File(ordner, "Fertig.wav").apply { writeText("abc") }
+            val abc = "900150983cd24fb0d6963f7d28e17f72"
+            assertEquals(abc, NeueSongs.md5(fertig))
+            assertEquals(mapOf("You Can't Judge.wav" to abc), NeueSongs.md5Lesen("$abc  You Can't Judge.wav\nmd5sum: x: No such file or directory\n"))
+            val waechst = java.io.File(ordner, "Waechst.wav").apply { writeText("a") }
+            val t = Thread { Thread.sleep(150); waechst.appendText("bc") }.apply { start() }
+            assertEquals(listOf(waechst), NeueSongs.wirdGeschrieben(listOf(fertig, waechst), 600))
+            t.join()
+            assertEquals(emptyList<java.io.File>(), NeueSongs.wirdGeschrieben(listOf(fertig, waechst), 50))
+        } finally { ordner.deleteRecursively() }
     }
 
     // ── B12: neue Songs vom Laptop ────────────────────────────────────────────
@@ -446,7 +589,7 @@ class WerkstattTest {
     @Test fun laptopGegenMuditaVergleichen() {
         val b = Bestand(listOf(Song(1, "Perfect", pfad = pfadPerfect)))
         val laptop = listOf("Perfect K1.wav" to 100L, "Neu.wav" to 50L, "Gleich.wav" to 7L, "notizen.txt" to 1L)
-        val mudita = NeueSongs.statLesen("120|Perfect K1.wav\n7|./Gleich.wav\nkaputt\n")
+        val mudita = NeueSongs.statLesen("120|1000|Perfect K1.wav\n7|5|./Gleich.wav\nkaputt\n").mapValues { it.value.groesse }
         val r = NeueSongs.vergleichen(laptop, b, mudita).associateBy { it.name }
         assertEquals(setOf("Perfect K1.wav", "Neu.wav", "Gleich.wav"), r.keys)
         // Perfect wurde neu exportiert (andere Größe), das zeigt die Werkstatt als "anders".
@@ -532,6 +675,22 @@ class WerkstattTest {
         assertEquals("Alles gleich mit dem Mudita (abgeglichen heute 14:45).", s.satz(jetzt))
         assertEquals("10.12. 09:30", Abgleichstand.wann(gestern, jetzt))
         assertEquals("Alles gleich mit dem Mudita.", stand().satz(jetzt))
+    }
+
+    /** Datei `papierkorb.json` auf dem Mudita (1.1.2027): Gelöschtes übersteht Schreiben und Lesen ganz, ein kaputter Eintrag nimmt die anderen nicht mit. */
+    @Test fun papierkorbSchreibenUndLesen() {
+        val song = Song(7, "Jolene", "Dolly", 110, "Am", 2, 3, "musik/Jolene.wav", 191_000, "[Strophe]\nZeile", mix = mapOf("Bass" to 8), pauseSek = 60, notiz = "leise")
+        val set = SetListe(11, "Set 1", listOf(Eintrag(7, true), Eintrag(8)), automatik = false)
+        val korb = listOf(
+            Geloescht(3000, gig = Gig(1, "Neujahr", 20819, listOf(set, SetListe(12, "Set 2")), autoWeiter = false)),
+            Geloescht(2000, gig = Gig(2, "Probe", 0, listOf(set)), platz = 2),
+            Geloescht(1000, song = song, stellen = listOf(Stelle(11, 0, true), Stelle(21, 4)))
+        )
+        val text = BestandJson.korbJson(korb).toString()
+        assertEquals(korb, BestandJson.korbAus(JSONObject(text)))
+        val kaputt = JSONObject(text).apply { getJSONArray("geloescht").getJSONObject(1).getJSONObject("gig").remove("id") }
+        assertEquals(listOf(korb[0], korb[2]), BestandJson.korbAus(kaputt))
+        assertEquals(emptyList<Geloescht>(), BestandJson.korbAus(BestandJson.korbJson(emptyList())))
     }
 
     @Test fun shellTextHaeltApostrophUndLeerzeichen() {

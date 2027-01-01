@@ -54,6 +54,34 @@ object BestandJson {
             }
         } ?: emptyList()
 
+    /** Datei `papierkorb.json` (1.1.2027). */
+    fun korbJson(l: List<Geloescht>): JSONObject = JSONObject().put("geloescht", JSONArray().apply {
+        l.forEach { g ->
+            put(JSONObject().apply {
+                put("zeit", g.zeit); put("platz", g.platz)
+                g.gig?.let { put("gig", gigJson(it)) }
+                g.song?.let { put("song", songJson(it)) }
+                put("stellen", JSONArray().apply {
+                    g.stellen.forEach { s -> put(JSONObject().apply { put("setId", s.setId); put("platz", s.platz); put("gespielt", s.gespielt) }) }
+                })
+            })
+        }
+    })
+
+    /** Ein unlesbarer Eintrag nimmt die anderen nicht mit. */
+    fun korbAus(o: JSONObject): List<Geloescht> = o.getJSONArray("geloescht").let { a ->
+        (0 until a.length()).mapNotNull { i ->
+            runCatching {
+                val x = a.getJSONObject(i)
+                val st = x.optJSONArray("stellen") ?: JSONArray()
+                Geloescht(
+                    x.getLong("zeit"), x.optJSONObject("gig")?.let { gigAus(it) }, x.optInt("platz", Geloescht.GANZ), x.optJSONObject("song")?.let { songAus(it) },
+                    (0 until st.length()).map { j -> st.getJSONObject(j).let { Stelle(it.getLong("setId"), it.getInt("platz"), it.optBoolean("gespielt")) } }
+                )
+            }.getOrNull()
+        }
+    }
+
     private fun songJson(s: Song) = JSONObject().apply {
         put("id", s.id); put("titel", s.titel); put("interpret", s.interpret); put("bpm", s.bpm)
         put("tonart", s.tonart); put("kapo", s.kapo); put("tempo", s.tempo); put("pfad", s.pfad)

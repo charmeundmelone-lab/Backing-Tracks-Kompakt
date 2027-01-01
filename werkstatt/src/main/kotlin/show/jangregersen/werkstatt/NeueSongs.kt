@@ -3,6 +3,7 @@ package show.jangregersen.werkstatt
 import show.jangregersen.buehne.daten.Bestand
 import java.io.File
 import java.net.URLDecoder
+import java.security.MessageDigest
 
 /**
  * B12: Neue oder neu exportierte Songs vom Laptop auf den Mudita. Maßgeblich sind Jans fertige
@@ -41,11 +42,15 @@ object NeueSongs {
 
     data class Datei(val name: String, val groesse: Long, val stand: Stand, val titel: String?)
 
+    /** Eine Musikdatei, auf dem Laptop oder dem Mudita: Größe in Bytes und zuletzt geändert (Sekunden seit 1970). */
+    data class Musik(val groesse: Long, val zeit: Long)
+
     /**
      * Vergleich Laptop ↔ Mudita. [mudita] = Dateiname → Größe auf dem Mudita (null = Mudita nicht
      * angeschlossen; dann zählt nur, ob es schon einen Song mit diesem Dateinamen gibt).
+     * [andererInhalt] = gleich groß, aber laut Prüfsumme neu exportiert ([verdaechtig]).
      */
-    fun vergleichen(laptop: List<Pair<String, Long>>, b: Bestand, mudita: Map<String, Long>?): List<Datei> {
+    fun vergleichen(laptop: List<Pair<String, Long>>, b: Bestand, mudita: Map<String, Long>?, andererInhalt: Set<String> = emptySet()): List<Datei> {
         val songVon = b.songs.mapNotNull { s -> dateiname(s.pfad)?.let { it.lowercase() to s.titel } }.toMap()
         val dort = mudita?.mapKeys { it.key.lowercase() }
         return laptop.filter { istAudio(it.first) }.sortedBy { it.first.lowercase() }.map { (name, groesse) ->
@@ -53,7 +58,7 @@ object NeueSongs {
             val stand = when {
                 dort == null -> if (titel != null) Stand.UNBEKANNT else Stand.NEU
                 name.lowercase() !in dort -> Stand.NEU
-                dort[name.lowercase()] == groesse -> Stand.GLEICH
+                dort[name.lowercase()] == groesse && name !in andererInhalt -> Stand.GLEICH
                 else -> Stand.ANDERS
             }
             Datei(name, groesse, stand, titel)
@@ -77,11 +82,43 @@ object NeueSongs {
         fassungen = dateien.mapNotNull { d -> d.titel?.takeIf { d.stand == Stand.ANDERS } }
     )
 
-    /** Ausgabe von `stat -c '%s|%n'` im Mudita-Ordner → Dateiname → Größe. */
-    fun statLesen(ausgabe: String): Map<String, Long> = ausgabe.lines().mapNotNull { z ->
-        val i = z.indexOf('|')
-        if (i <= 0) null else z.substring(0, i).trim().toLongOrNull()?.let { z.substring(i + 1).trim().substringAfterLast('/') to it }
+    /** Ausgabe von `stat -c '%s|%Y|%n'` im Mudita-Ordner → Dateiname → Größe und Zeit. */
+    fun statLesen(ausgabe: String): Map<String, Musik> = ausgabe.lines().mapNotNull { z ->
+        val t = z.trim().split('|', limit = 3)
+        if (t.size < 3) return@mapNotNull null
+        t[2].substringAfterLast('/') to Musik(t[0].toLongOrNull() ?: return@mapNotNull null, t[1].toLongOrNull() ?: return@mapNotNull null)
     }.toMap()
+
+    // ── Neu exportiert, aber gleich groß (1.1.2027) ─────────────────────────────
+
+    /**
+     * Gleich groß, aber auf dem Laptop neuer: Ein neuer Export mit gleicher Länge hat auf das Byte dieselbe Größe wie der
+     * alte. Ob wirklich etwas anderes drinsteckt, sagt erst die Prüfsumme.
+     */
+    fun verdaechtig(laptop: Map<String, Musik>, mudita: Map<String, Musik>): List<String> {
+        val dort = mudita.mapKeys { it.key.lowercase() }
+        return laptop.filter { (name, hier) -> istAudio(name) && dort[name.lowercase()]?.let { it.groesse == hier.groesse && hier.zeit > it.zeit + 2 } == true }.keys.sorted()
+    }
+
+    /** Ausgabe von `md5sum` → Dateiname → Prüfsumme. */
+    fun md5Lesen(ausgabe: String): Map<String, String> =
+        ausgabe.lines().map { it.trim() }.filter { Regex("[0-9a-f]{32}  .+").matches(it) }.associate { it.drop(34).substringAfterLast('/') to it.take(32) }
+
+    fun md5(datei: File): String {
+        val m = MessageDigest.getInstance("MD5")
+        datei.inputStream().use { s -> val stueck = ByteArray(1 shl 16); while (true) { val n = s.read(stueck); if (n < 0) break; m.update(stueck, 0, n) } }
+        return m.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** Welche Dateien Studio One gerade noch schreibt: Sie wachsen in [warteMs] oder lassen sich nicht öffnen. Sonst käme ein halber Song auf den Mudita. */
+    fun wirdGeschrieben(dateien: List<File>, warteMs: Long = 1500): List<File> {
+        if (dateien.isEmpty()) return emptyList()
+        fun stand() = dateien.map { it.length() to it.lastModified() }
+        val vorher = stand()
+        Thread.sleep(warteMs)
+        val nachher = stand()
+        return dateien.filterIndexed { i, f -> vorher[i] != nachher[i] || runCatching { f.inputStream().close() }.isFailure }
+    }
 
     // ── Platz auf dem Mudita (1.1.2027, Jan: „kein speicherplatz auf n mudita“) ─────
 

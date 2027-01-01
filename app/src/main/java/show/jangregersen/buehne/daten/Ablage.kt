@@ -25,14 +25,22 @@ class Ablage(private val context: Context) {
      * test-bestand.json. Jans bestand.json wird dann weder gelesen noch geschrieben (außer einmal
      * gelesen, um die Spielwiese anzulegen), Post vom Laptop bleibt liegen.
      */
-    val testmodus = File(context.filesDir, "testmodus").exists()
+    val testmodus = Testdatei.run { aufraeumen(context.filesDir); liegt(context.filesDir, "testmodus") }
     private val datei = File(context.filesDir, if (testmodus) "test-bestand.json" else "bestand.json")
     private val sicher = SichereDatei(datei)
+    private val tage = Tageskopien(datei)
+    private val korbDatei = SichereDatei(File(context.filesDir, if (testmodus) "test-papierkorb.json" else "papierkorb.json"))
+    private val _korb = MutableStateFlow(korbDatei.laden { BestandJson.korbAus(JSONObject(it)) } ?: emptyList())
+    /** Zuletzt Gelöschtes, das Neueste zuerst (1.1.2027). Enthält auch, was schon wieder da ist ([Bestand.hat]). */
+    val korb: StateFlow<List<Geloescht>> = _korb.asStateFlow()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var speicherJob: Job? = null
 
-    /** Beim Start war bestand.json kaputt oder weg, es gilt der Stand davor (für den Hinweis an Jan). */
+    /** Beim Start war bestand.json kaputt oder weg, es gilt der Stand davor oder die letzte Tageskopie (für den Hinweis an Jan). */
     var gerettet = false; private set
+
+    /** Weder die Datei noch der Stand davor noch eine Tageskopie war lesbar: Die App ist leer, obwohl es Daten gab (1.1.2027). */
+    var verloren = false; private set
 
     private val _ungesichert = MutableStateFlow(false)
     /** Der letzte Stand ließ sich nicht speichern, meist ist der Speicher voll (1.1.2027). Gespielt wird damit trotzdem, und alle paar Sekunden versucht es die App wieder. */
@@ -51,6 +59,7 @@ class Ablage(private val context: Context) {
             // Den alten Stand als Datei behalten, dann den aufgeräumten speichern.
             // Im Testmodus heißt die Sicherung „test-bestand-vor-aufraeumen-…“ (nicht mit Jans Daten verwechseln).
             runCatching { File(datei.parentFile, "${datei.nameWithoutExtension}-vor-aufraeumen-${System.currentTimeMillis()}.json").writeText(alsJson(roh).toString()) }
+            notieren("beim Öffnen zusammengelegt", "$aufgeraeumt Songs standen doppelt in einem Gig")
             schreiben()
         }
     }
@@ -58,13 +67,65 @@ class Ablage(private val context: Context) {
 
     val jetzt: Bestand get() = _stand.value
 
+    /**
+     * Alles außer Löschen. Fehlt danach ein Gig, ein Set oder ein Song, ist das ein Fehler im Programm, und er bleibt
+     * stehen (1.1.2027, Jan: „dass da nichts verschwinden kann auf mysteriöse Art und Weise“).
+     */
     @Synchronized
     fun aendern(f: (Bestand) -> Bestand) {
-        val neu = f(_stand.value)
-        if (neu == _stand.value) return
+        val alt = _stand.value
+        var neu = f(alt)
+        if (neu == alt) return
+        verschwunden(alt, neu, System.currentTimeMillis()).forEach {
+            Log.e(TAG, "sollte ohne Auftrag verschwinden: ${it.name}", Throwable())
+            notieren("FEHLER, bleibt stehen", it)
+            neu = neu.zurueckgeholt(it)
+        }
+        ausSetsGenommen(alt, neu).forEach { notieren("aus dem Set genommen", it) }
+        setzen(neu)
+    }
+
+    /** Der einzige Weg, auf dem etwas verschwinden darf: Jan hat „Löschen“ getippt. Es liegt danach im Papierkorb. */
+    @Synchronized
+    fun loeschen(f: (Bestand) -> Bestand) {
+        val alt = _stand.value
+        val neu = f(alt)
+        if (neu == alt) return
+        mitschreiben(alt, neu, weglegen(alt, neu), "gelöscht")
+        setzen(neu)
+    }
+
+    private fun setzen(neu: Bestand) {
         _stand.value = neu
         speicherJob?.cancel()
         speicherJob = scope.launch { delay(300); schreiben() }
+    }
+
+    /** Bevor [neu] gilt: Was gegenüber [alt] fehlt, kommt in den Papierkorb. Aufgenommene Ansagen gelöschter Songs bleiben dafür liegen. */
+    private fun weglegen(alt: Bestand, neu: Bestand): List<Geloescht> {
+        val weg = verschwunden(alt, neu, System.currentTimeMillis())
+        if (weg.isNotEmpty()) { _korb.value = _korb.value.mit(weg, alt); korbSichern() }
+        return weg
+    }
+
+    /** Der Papierkorb ließ sich nicht speichern (Speicher voll): Beim nächsten Speichern kommt er vor dem Bestand dran. */
+    private var korbOffen = false
+    private fun korbSichern() {
+        korbOffen = !korbDatei.schreiben(BestandJson.korbJson(_korb.value).toString())
+        if (korbOffen) Log.e(TAG, "Papierkorb nicht gespeichert")
+    }
+
+    private fun mitschreiben(alt: Bestand, neu: Bestand, weg: List<Geloescht>, warum: String) {
+        weg.forEach { notieren(warum, it) }
+        ausSetsGenommen(alt, neu).forEach { notieren("aus dem Set genommen, $warum", it) }
+    }
+
+    private fun notieren(warum: String, g: Geloescht) = notieren(warum, "${g.name} · ${g.art()}")
+
+    /** files/geloescht.txt: was wann verschwand und wodurch, eine Zeile pro Sache (1.1.2027). */
+    private fun notieren(warum: String, was: String) {
+        val zeit = java.time.LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString().replace('T', ' ')
+        runCatching { File(context.filesDir, if (testmodus) "geloescht-test.txt" else "geloescht.txt").appendText("$zeit | $warum | $was\n") }
     }
 
     /** Vergibt eine neue, nie wiederverwendete Nummer. */
@@ -119,8 +180,10 @@ class Ablage(private val context: Context) {
             // davor bleibt als Datei liegen, falls das ein Irrtum war.
             val alt = _stand.value
             val neu = BestandJson.ausJson(o.getJSONObject("bestand")).let { it.copy(naechsteId = maxOf(it.naechsteId, alt.naechsteId)) }.einmalProGig()
-            runCatching { File(datei.parentFile, "bestand-vor-wiederherstellung-${System.currentTimeMillis()}.json").writeText(alsJson(alt).toString()) }
-            if (!annehmen(neu)) return KEIN_PLATZ
+            val kopie = File(datei.parentFile, "bestand-vor-wiederherstellung-${System.currentTimeMillis()}.json")
+            runCatching { kopie.writeText(alsJson(alt).toString()) }
+            // Sonst läge nach jedem Versuch eine weitere Kopie auf dem vollen Speicher.
+            if (!annehmen(neu)) { kopie.delete(); return KEIN_PLATZ }
             f.delete()
             return Post("Vom Laptop wiederhergestellt: ${neu.songs.size} Songs, ${neu.gigs.size} Gigs.")
         }
@@ -149,8 +212,12 @@ class Ablage(private val context: Context) {
 
     /** Der Stand vom Laptop gilt erst, wenn er sicher gespeichert ist (1.1.2027). Sonst bleibt alles, wie es war, und die Sendung liegen. */
     private fun annehmen(neu: Bestand): Boolean {
+        val alt = _stand.value
+        // Erst der Papierkorb: Bricht es dazwischen ab, steht dort höchstens etwas, das noch da ist, und das blendet die Liste aus.
+        val weg = weglegen(alt, neu)
         if (!sicher.schreiben(alsJson(neu).toString())) { Log.e(TAG, "Sendung nicht speicherbar"); return false }
         speicherJob?.cancel(); _stand.value = neu; _ungesichert.value = false
+        mitschreiben(alt, neu, weg, "vom Laptop")
         return true
     }
 
@@ -185,13 +252,18 @@ class Ablage(private val context: Context) {
             Log.e(TAG, "Bestand nicht lesbar, sichere Kopie und nehme den Stand davor", e)
             runCatching { datei.copyTo(File(datei.parentFile, "bestand-defekt-${System.currentTimeMillis()}.json")) }
         }) { ausJson(JSONObject(it)) }
-        gerettet = sicher.ausDavor
-        return b ?: Bestand()
+        // Beides unlesbar: Dann gilt die letzte Tageskopie (1.1.2027).
+        val kopie = if (b == null) tage.neueste { ausJson(JSONObject(it)) } else null
+        gerettet = sicher.ausDavor || kopie != null
+        verloren = sicher.verloren && kopie == null
+        return b ?: kopie ?: Bestand()
     }
 
     /** Schreibt immer den neuesten Stand, auch wenn der Auftrag dazu länger gewartet hat (30.12.). Klappt es nicht, gleich noch einmal. */
     @Synchronized
     private fun schreiben() {
+        if (!testmodus) tage.merken()
+        if (korbOffen) korbSichern()
         val ok = sicher.schreiben(alsJson(_stand.value).toString())
         _ungesichert.value = !ok
         if (ok) return

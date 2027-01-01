@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /** „Gig“-Nummer für Songs, die ganz ohne Set gespielt wurden. Echte Gigs beginnen bei 1. */
 const val OHNE_GIG = 0L
@@ -28,6 +30,8 @@ class Tagesbuch(private val datei: File) {
     /** Heute gespielte Songs, die in keinem Set stehen: Gig-Nummer ([OHNE_GIG] = ohne Set) → Songs. */
     val frei: StateFlow<Map<Long, Set<Long>>> = _frei.asStateFlow()
     private val kurz = mutableMapOf<Long, Set<Long>>()
+    /** Das letzte Speichern ging schief (Speicher voll): [tagPruefen] versucht es einmal pro Minute wieder. */
+    private var offen = false
 
     init {
         runCatching {
@@ -59,7 +63,7 @@ class Tagesbuch(private val datei: File) {
     }
 
     /** Neuer Tag: Was gestern ohne Set gespielt oder angespielt wurde, zählt nicht mehr. */
-    fun tagPruefen(tag: Long) { if (neuerTag(tag)) schreiben() }
+    fun tagPruefen(tag: Long) { if (neuerTag(tag) || offen) schreiben() }
 
     private fun neuerTag(tag: Long): Boolean {
         if (heute == tag) return false
@@ -100,6 +104,7 @@ class Tagesbuch(private val datei: File) {
     fun angespieltWeg(gigId: Long) { if (kurz.remove(gigId) != null) schreiben() }
 
     private fun schreiben() {
+        offen = true
         runCatching {
             val zeilen = tage.map { (g, d) -> "gig $g $d" } +
                 "frei $heute ${_frei.value[OHNE_GIG].orEmpty().joinToString(",")}".trim() +
@@ -108,7 +113,8 @@ class Tagesbuch(private val datei: File) {
             // Erst daneben schreiben, dann tauschen: Geht mittendrin der Strom weg, bleibt der alte Stand ganz.
             val neu = File(datei.parentFile, "${datei.name}.neu")
             neu.writeText(zeilen.joinToString("\n") + "\n")
-            if (!neu.renameTo(datei)) { datei.delete(); neu.renameTo(datei) }
+            Files.move(neu.toPath(), datei.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            offen = false
         }.onFailure { Log.w("Tagesbuch", "Nicht speicherbar: ${it.message}") }
     }
 }

@@ -37,13 +37,14 @@ import show.jangregersen.buehne.fuss.Tat
 
 sealed class Seite {
     data object Gigs : Seite()
+    /** Zuletzt gelöschte Gigs, Sets und Songs, zum Zurückholen (1.1.2027). */
+    data object Geloescht : Seite()
     /**
      * Songs für dieses Set wählen. Das Archiv zum Spielen ist der Reiter „Archiv“ der Hauptseite (18.12.). Buchstabe
-     * und Filter gehören zu dieser Seite und sind weg, sobald Jan sie verlässt (1.1.2027).
+     * und Filter (beides in [blick]) gehören zu dieser Seite und sind weg, sobald Jan sie verlässt (1.1.2027).
      */
     class Archiv(val zielSetId: Long) : Seite() {
         val blick = ArchivBlick(feld = false)
-        val filter = ArchivFilter()
     }
     /** Set vorbereiten: Reihenfolge, Songs dazu, Einstellungen je Song (getrennt von der Bühne, 15.11.). */
     data class SetBearbeiten(val setId: Long) : Seite()
@@ -71,6 +72,12 @@ class Navi {
     fun zu(s: Seite) { Tippsperre.setzen(); stapel.add(s) }
     fun ersetzen(s: Seite) { stapel[stapel.size - 1] = s }
     fun zurueck(): Boolean { if (stapel.size <= 1) return false; Tippsperre.setzen(); stapel.removeAt(stapel.size - 1); return true }
+
+    /**
+     * Die Zurück-Taste am Gerät: Schritt für Schritt zum Hauptbildschirm, und dort ist Schluss (1.1.2027). Vorher landete
+     * Jan beim Spielen mit einem Druck zu viel bei den Gigs, und von dort führte die Taste nirgendwo mehr hin.
+     */
+    fun taste() { when (oben) { Seite.Setliste -> {}; Seite.Gigs -> zurSetliste(); else -> zurueck() } }
 
     /**
      * Pfeile auf den Einstellungsseiten: Alle Song-Seiten im Stapel zeigen danach den Nachbar-Song.
@@ -167,7 +174,7 @@ fun fussTritt(navi: Navi, t: Taste) {
     b.beruehrt()
     Fuss.handler?.let { it(t); return }
     when (val tat = App.belegung.tat(t)) {
-        Tat.PLAY -> b.playPause()
+        Tat.PLAY -> b.playTipp()
         // Wie auf dem Bildschirm: Ohne angefangenen Song ist Stopp ausgegraut und tut nichts.
         Tat.STOPP -> if ((b.angespielt() || b.zustand.value.pause != null || b.zustand.value.probe) && b.stoppTipp() && navi.oben == Seite.Buehne) navi.vomText()
         Tat.ZURUECK -> Tasten.handler?.invoke(false)
@@ -184,9 +191,8 @@ fun fussTritt(navi: Navi, t: Taste) {
 
 @Composable
 fun Wurzel(navi: Navi, beenden: () -> Unit) {
-    // Auf der obersten Seite tut Zurück nichts: TrikTrak geht so nie aus Versehen zu (B18).
-    // Verlassen geht über die Home-Taste.
-    BackHandler { navi.zurueck() }
+    // TrikTrak geht mit Zurück nie aus Versehen zu (B18). Verlassen geht über die Home-Taste.
+    BackHandler { navi.taste() }
     Box(Modifier.fillMaxSize().background(Weiss).pointerInput(Unit) {
         awaitEachGesture {
             val runter = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -200,6 +206,7 @@ fun Wurzel(navi: Navi, beenden: () -> Unit) {
     }) {
         when (val s = navi.oben) {
             Seite.Gigs -> GigsSeite(navi)
+            Seite.Geloescht -> GeloeschtSeite(navi)
             is Seite.Archiv -> ArchivSeite(navi, s)
             is Seite.GigSets -> GigSetsSeite(navi, s.gigId)
             Seite.Setliste -> HauptSeite(navi)

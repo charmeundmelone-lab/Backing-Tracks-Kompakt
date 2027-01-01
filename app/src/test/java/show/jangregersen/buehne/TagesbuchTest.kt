@@ -37,6 +37,20 @@ class TagesbuchTest {
         assertEquals(emptyMap<Long, Set<Long>>(), Tagesbuch(datei("gig 114 20818\nfrei 20818 \n")).frei.value)
     }
 
+    /** Speicher voll: Ohne den Spieltag hielte ein Neustart mitten im Gig den Abend für einen neuen Tag und nähme alle Haken weg. */
+    @Test fun vollerSpeicherWirdNachgeholt() {
+        val d = datei()
+        val t = Tagesbuch(d)
+        // Ein Ordner an der Stelle der Zwischendatei: Schreiben geht so wenig wie bei vollem Speicher.
+        val sperre = File(d.parentFile, "${d.name}.neu").apply { mkdir() }
+        File(sperre, "x").writeText("x")
+        runCatching { t.gigGespielt(58, 20818) } // Log gibt es im Unit-Test nicht
+        assertEquals(null, Tagesbuch(d).tag(58))
+        sperre.deleteRecursively()
+        t.tagPruefen(20818)
+        assertEquals(20818L, Tagesbuch(d).tag(58))
+    }
+
     /** Neuer Tag beim Spielen, ohne dass vorher jemand geprüft hat. */
     @Test fun ersterSongAmNeuenTag() {
         val t = Tagesbuch(datei("frei 20818 5\nspontan 58 20818 6\n"))

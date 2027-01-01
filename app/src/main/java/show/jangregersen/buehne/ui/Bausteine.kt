@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -247,7 +248,9 @@ fun Linie(modifier: Modifier = Modifier, dicke: Dp = 1.dp) =
 
 enum class Sym { PLAY, PAUSE, STOP, WEITER, LISTE, MIKRO, HAKEN, PLUS, MINUS, KREUZ, LINKS, RECHTS, HOCH, RUNTER, ORDNER, PUNKTE, ZEILEN, AUFNAHME, ZURUECK10,
     // 30.12. (Jan: „Statt danach würde auch ein Pfeil reichen … Nicht so vollgepackt“)
-    PFEIL, UNDO, UHR, KAPO, FUSS, LAUTSPRECHER, KOPFHOERER, BLUETOOTH, STECKER }
+    PFEIL, UNDO, UHR, KAPO, FUSS, LAUTSPRECHER, KOPFHOERER, BLUETOOTH, STECKER,
+    // 1.1.2027 (Jan: Filter „möglichst dezent … gerne auch mit Symbolen“): die Noten stehen für langsam, mittel, schnell.
+    TRICHTER, PERSON, NOTE_LANGSAM, NOTE_MITTEL, NOTE_SCHNELL }
 
 @Composable
 fun Symbol(sym: Sym, farbe: Color, groesse: Dp = 22.dp) {
@@ -262,6 +265,8 @@ private fun DrawScope.zeichne(sym: Sym, f: Color) {
         val pa = Path().apply { moveTo(p[0].first * w, p[0].second * h); p.drop(1).forEach { lineTo(it.first * w, it.second * h) }; if (zu) close() }
         if (fuellen) drawPath(pa, f) else drawPath(pa, f, style = strich)
     }
+    fun notenkopf(x: Float, y: Float) = rotate(-22f, Offset(x * w, y * h)) { drawOval(f, Offset((x - 0.18f) * w, (y - 0.13f) * h), Size(0.36f * w, 0.26f * h)) }
+    fun strichAb(x1: Float, y1: Float, x2: Float, y2: Float, dick: Float) = drawLine(f, Offset(x1 * w, y1 * h), Offset(x2 * w, y2 * h), dick * w)
     when (sym) {
         Sym.PLAY -> pfad(0.2f to 0.1f, 0.88f to 0.5f, 0.2f to 0.9f, zu = true, fuellen = true)
         Sym.PAUSE -> { drawRect(f, Offset(0.15f * w, 0.08f * h), Size(0.25f * w, 0.84f * h)); drawRect(f, Offset(0.6f * w, 0.08f * h), Size(0.25f * w, 0.84f * h)) }
@@ -323,6 +328,25 @@ private fun DrawScope.zeichne(sym: Sym, f: Color) {
             pfad(0.36f to 0.1f, 0.36f to 0.4f); pfad(0.64f to 0.1f, 0.64f to 0.4f); pfad(0.5f to 0.7f, 0.5f to 0.94f)
         }
         Sym.ZURUECK10 -> { pfad(0.55f to 0.15f, 0.2f to 0.5f, 0.55f to 0.85f); pfad(0.9f to 0.15f, 0.55f to 0.5f, 0.9f to 0.85f) }
+        Sym.TRICHTER -> pfad(0.08f to 0.14f, 0.92f to 0.14f, 0.6f to 0.54f, 0.6f to 0.9f, 0.4f to 0.76f, 0.4f to 0.54f, zu = true)
+        Sym.PERSON -> {
+            drawCircle(f, 0.19f * w, Offset(0.5f * w, 0.27f * h), style = strich)
+            drawPath(Path().apply {
+                moveTo(0.12f * w, 0.92f * h); cubicTo(0.12f * w, 0.64f * h, 0.28f * w, 0.58f * h, 0.5f * w, 0.58f * h)
+                cubicTo(0.72f * w, 0.58f * h, 0.88f * w, 0.64f * h, 0.88f * w, 0.92f * h)
+            }, f, style = strich)
+        }
+        // Viertel, Achtel, Sechzehntel: je schneller, desto mehr Fähnchen.
+        Sym.NOTE_LANGSAM -> { notenkopf(0.42f, 0.82f); strichAb(0.58f, 0.8f, 0.58f, 0.04f, 0.09f) }
+        Sym.NOTE_MITTEL -> {
+            notenkopf(0.34f, 0.82f); strichAb(0.5f, 0.8f, 0.5f, 0.04f, 0.09f)
+            drawPath(Path().apply { moveTo(0.5f * w, 0.08f * h); cubicTo(0.54f * w, 0.3f * h, 0.78f * w, 0.3f * h, 0.75f * w, 0.56f * h) }, f, style = Stroke(0.09f * w, cap = StrokeCap.Round))
+        }
+        Sym.NOTE_SCHNELL -> {
+            notenkopf(0.2f, 0.84f); notenkopf(0.74f, 0.76f)
+            strichAb(0.36f, 0.82f, 0.36f, 0.1f, 0.09f); strichAb(0.9f, 0.74f, 0.9f, 0.04f, 0.09f)
+            strichAb(0.32f, 0.16f, 0.94f, 0.08f, 0.13f); strichAb(0.36f, 0.4f, 0.9f, 0.33f, 0.13f)
+        }
     }
 }
 

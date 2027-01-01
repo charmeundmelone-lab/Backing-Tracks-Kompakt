@@ -39,6 +39,9 @@ object GigAbgleich {
 
     data class Ergebnis(val bestand: Bestand, val uebernommen: List<String>, val abgelehnt: List<String>)
 
+    /** Songs mit Haken. Der Haken gehört zum Song, nicht zum Set: Zieht der Laptop ihn in ein anderes Set, bleibt er gespielt (1.1.2027). */
+    fun gespielt(g: Gig): Set<Long> = g.sets.flatMap { it.eintraege }.filter { it.gespielt }.map { it.songId }.toSet()
+
     /** Prüft eine Änderung gegen den Mudita-Stand [b]: null = geht durch, sonst der Grund. */
     fun hindernis(b: Bestand, a: Aenderung): String? {
         if (a.basis == null) return null
@@ -54,11 +57,9 @@ object GigAbgleich {
         val nein = mutableListOf<String>()
         val songIds = b.songs.map { it.id }.toSet()
         // Songs, die es auf dem Mudita nicht (mehr) gibt, fallen aus den Sets.
-        fun saeubern(s: SetListe, alt: SetListe?) = s.copy(
+        fun saeubern(s: SetListe, gespielt: Set<Long>) = s.copy(
             id = if (s.id < 0) naechste++ else s.id,
-            eintraege = s.eintraege.filter { it.songId in songIds }.distinctBy { it.songId }.map { e ->
-                e.copy(gespielt = alt?.eintraege?.firstOrNull { it.songId == e.songId }?.gespielt ?: false)
-            }
+            eintraege = s.eintraege.filter { it.songId in songIds }.distinctBy { it.songId }.map { it.copy(gespielt = it.songId in gespielt) }
         )
         for (a in aenderungen) {
             val name = a.gig?.name ?: neu.gig(a.gigId)?.name ?: "Gig"
@@ -73,11 +74,12 @@ object GigAbgleich {
                 }
                 dort == null -> {
                     val gid = if (g.id < 0 || neu.gig(g.id) != null) naechste++ else g.id
-                    neu = neu.copy(gigs = neu.gigs + g.copy(id = gid, sets = g.sets.map { saeubern(it, null) }))
+                    neu = neu.copy(gigs = neu.gigs + g.copy(id = gid, sets = g.sets.map { saeubern(it, emptySet()) }))
                     ok += "„$name“ neu"
                 }
                 else -> {
-                    val ersetzt = g.copy(id = dort.id, sets = g.sets.map { s -> saeubern(s, dort.sets.firstOrNull { it.id == s.id }) })
+                    val gespielt = gespielt(dort)
+                    val ersetzt = g.copy(id = dort.id, sets = g.sets.map { saeubern(it, gespielt) })
                     neu = neu.copy(gigs = neu.gigs.map { if (it.id == dort.id) ersetzt else it })
                     ok += "„$name“"
                 }

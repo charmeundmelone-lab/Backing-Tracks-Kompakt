@@ -74,11 +74,18 @@ object Geraet {
         return false
     }
 
-    /** B12: Dateien im Musikordner auf dem Mudita (Name → Größe). null = kein Mudita da. */
-    fun musikDateien(ordner: String): Map<String, Long>? {
+    /** B12: Dateien im Musikordner auf dem Mudita. null = kein Mudita da, oder sein Ordner ist nicht zu lesen (sonst sähe dort alles wie neu aus). */
+    fun musikDateien(ordner: String): Map<String, NeueSongs.Musik>? {
         val s = seriennummer() ?: return null
-        val (_, aus) = lauf("-s", s, "shell", "cd ${shText(ordner)} && stat -c '%s|%n' *")
-        return NeueSongs.statLesen(String(aus, Charsets.UTF_8))
+        val (code, aus) = lauf("-s", s, "shell", "cd ${shText(ordner)} || exit 9; stat -c '%s|%Y|%n' *")
+        return if (code == 9) null else NeueSongs.statLesen(String(aus, Charsets.UTF_8))
+    }
+
+    /** Prüfsummen dieser Musikdateien auf dem Mudita (1.1.2027 gemessen: sieben Songs, 420 MB, in 2,5 s). */
+    fun pruefsummen(ordner: String, namen: List<String>): Map<String, String> {
+        val s = seriennummer() ?: return emptyMap()
+        val (_, aus) = lauf("-s", s, "shell", "cd ${shText(ordner)} && md5sum ${namen.joinToString(" ") { shText(it) }}", sek = 120)
+        return NeueSongs.md5Lesen(String(aus, Charsets.UTF_8))
     }
 
     /**

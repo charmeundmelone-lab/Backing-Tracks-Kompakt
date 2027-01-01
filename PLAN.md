@@ -1360,7 +1360,7 @@ Anlegen das alte Set aktiv, das Archiv zeigte also weiter dessen graue Songs.
 - [x] Y6 Am 31.12. um 18:11 mit Jans Ja installiert, 67 Songs und 4 Gigs gleich. Rückweg Fassung 33.
 - [x] Y7 Jan spielt damit. (Silvester-Gig, siehe Arbeitsliste Z.)
 
-## Arbeitsliste Z: Fassung 35, Bühne neu gedacht (1.1.2027, nach dem Silvester-Gig)
+## Arbeitsliste Z: Fassung 35 bis 37, Bühne neu gedacht (1.1.2027, nach dem Silvester-Gig)
 
 Jan: „mein giig war grauenhaft. songs nicht mehr gefunden. spontane songwechsel sind durch komische applogik kompliziert. und kein
 speicherplatz auf n mudita.“ Dazu: „songsuch ist auch fummelig. es existiert viel logikballast“, „die app macht keinen spass“, „filtir
@@ -1387,18 +1387,58 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
 - [x] Z1 Ablauf in `spiel/Buehne.kt`: angefangen = war dran, Stopp legt den gewählten Song bereit, `jetzt()`, „−“ und „+“ mit Zurückholen.
   Weg: Rückgängig mit 8-s-Frist, „ans Ende“, zweierlei Ausblenden.
 - [x] Z2 Setliste und Archiv mit derselben Zeile: links der Titel (Tipp = als Nächstes), rechts ein festes Feld „−“ oder „+“. Kein Wischen.
-- [x] Z3 Archiv öffnet mit dem Buchstabenfeld (A–Z groß, Titel oder Künstler), danach nur die Songs mit diesem Buchstaben. Filter gibt es nur
-  noch in „Songs dazu“, und sie sind nach dem Verlassen wieder aus.
+- [x] Z3 Archiv öffnet mit dem Buchstabenfeld (A–Z groß, Titel oder Künstler), danach nur die Songs mit diesem Buchstaben. Filter gab es in
+  Fassung 35 nur noch in „Songs dazu“. Das war falsch gedacht, seit Fassung 36 sind sie wieder im Archiv (Z10).
 - [x] Z4 Leiste und Textseite: vier feste Plätze (Text/Liste · Play · Stopp · Jetzt). Das Zwischenbild hat „Liste“ und „−“.
 - [x] Z5 Ausfälle: Android darf TrikTrak nicht mit seinem Dateidienst beenden, ein Lesefehler mitten im Song ist kein Songende, Dateien
   öffnen im Hintergrund, Speichern meldet Fehler, Gig-Check auf fehlende Dateien und vollen Speicher.
-- [ ] Z6 Unit-Tests, Silvester-Gig auf dem stummen Emulator nachgespielt, Gegenprüfung durch frische Augen. Werkzeug dafür:
+- [x] Z6 Unit-Tests, Silvester-Gig auf dem stummen Emulator nachgespielt, Gegenprüfung durch frische Augen. Werkzeug dafür:
   `app/src/androidTest/…/Nachspiel.kt`, nur für den Emulator: `adb shell am instrument -w -e was ablaeufe|gig|sturm
   show.jangregersen.buehne.test/show.jangregersen.buehne.Nachspiel` (`gig` liest den Abend aus `files/nachspiel.txt`, `sturm` tippt wild,
   Wiederholung mit `-e saat N`). Ergebnis 1.1.: 51 Starts ohne Fehler, kein abgebrochener Song kam wieder. Dabei gefunden und behoben:
   Haken landete im alten Gig, wenn der neue mit demselben Song beginnt; „Jetzt“ direkt nach dem Antippen konnte ins Leere gehen.
 - [x] Z7 Speicher auf dem Mudita: 0,3 → 4,1 GB frei. Aussortierte Backing-Tracks und Tamplin auf die Karte, gehörte Podcasts gelöscht,
   automatische Downloads aus.
-- [ ] Z8 Installieren (Jans Auftrag vom 1.1.: „ich habe es angeschlossen, du kannst loslegen“), Daten vorher und nachher gleich. Rückweg
-  `.geraet/fassung34-2026-12-31.apk`.
-- [ ] Z9 Jan spielt damit.
+- [x] Z8 Installieren (Jans Auftrag vom 1.1.: „ich habe es angeschlossen, du kannst loslegen“), Daten vorher und nachher gleich. Rückweg
+  `.geraet/fassung34-2026-12-31.apk`. Fassung 36 seit 14:44 drauf (Jans Ja).
+- [ ] Z9 Jan spielt damit (erster Gig am 1.1. abends, mit Fassung 36).
+- [x] Z10 Fassung 36: **Filter zurück im Archiv, Jans Wahl A** („möglichst dezent … gerne auch mit Symbolen“). Trichter neben „Alle“, dann
+  eine schmale Zeile über der Liste: Trichter, Kapo, drei Noten für langsam, mittel, schnell. Ein Filter gilt nur, solange die Zeile zu
+  sehen ist: zurück zu den Buchstaben, ein gewählter Song, der Reiter „Set“ oder neu geöffnet = aus. Ein Tipp auf den schwarzen Trichter
+  oder das Kapo-Zeichen setzt alles zurück. Variante B war Jan zu groß. Die Taste am Gerät geht überall denselben Weg wie der Pfeil
+  oben links (`Navi.taste()`). Dazu: letzter Soundcheck-Song wäre abends übersprungen worden, Play-Tipp im Moment des Selbststarts,
+  Stopp + „−“, pausierter Song + anderer angetippt, fehlende Musikdatei (der nächste Song kommt).
+- [x] Z11 Werkstatt: „Abgleichen“ einmal ganz gegen den Emulator durchgespielt (falsches adb, Kopie der Daten, 35 Prüfungen). Gefunden und
+  behoben: Kamen in derselben Sendung neue Songs dazu, ging die Meldung verloren, dass am Mudita etwas anders ist. `installDist` am
+  1.1. 15:13, Rückweg `.geraet/werkstatt-vor-2027-01-01.jar`. Die 5-Minuten-Sicherung legte vom 25.12. bis 1.1. bei jedem Lauf eine Datei
+  an, auch ohne Änderung, und die 60 reichten nur noch fünf Stunden zurück (eine von Claude von Hand benannte Datei stand beim
+  Sortieren oben). Repariert; sie behält jetzt die neuesten 60 und den letzten Stand jedes Tages.
+- [x] Z12 **„dass da Songs manchmal verschwunden sind“, untersucht:** 234 gespeicherte Stände vom 13.11. bis 1.1. nacheinander verglichen.
+  Kein Song und kein Gig ging je von selbst verloren. Vier Songs hatte Jan am 14.11. gelöscht (C3), das Neu-Einlesen holte sie am
+  3.12. zurück, am 4.12. wurden sie mit den Testsongs wieder entfernt. Am 4.12. wurden außerdem viele Songs umbenannt und stehen seitdem
+  unter einem anderen Buchstaben. Musikordner am Laptop und Archiv: 68 zu 68, keiner fehlt. 16 ältere fertige Tracks (Dezember 2024) lagen
+  nie in diesem Ordner und waren deshalb nie in TrikTrak. Bis Fassung 34 waren eingeplante Songs im Archiv grau und leicht zu übersehen.
+- [x] Z13 **Fassung 37, Schutz** (Jan: „dass da nichts verschwinden kann auf mysteriöse Art und Weise“):
+  - Löschen geht nur noch über `Ablage.loeschen` (die drei Knöpfe bei Gig, Set und Song). Alles andere läuft über `aendern`: Fehlt danach
+    etwas, kommt es sofort zurück und steht als FEHLER in `files/geloescht.txt`.
+  - „Zuletzt gelöscht · N“ unten in der Gig-Liste, nur wenn es etwas gibt. Ein Tipp holt Gig, Set oder Song an den alten Platz zurück,
+    30 Tage lang (`daten/Papierkorb.kt`, `files/papierkorb.json`). Was inzwischen neu gebaut ist, geht vor.
+  - Die Frage vor dem Löschen nennt den Namen groß im Titel. Im Emulator traf schnelles Tippen auf dieselbe Stelle immer den nächsten
+    Gig, weil die Liste nachrückt.
+  - `files/geloescht.txt`: was wann wodurch verschwand, auch jeder aus einem Set genommene Song. `files/sicherung/`: letzter Stand
+    jedes Tages, 30 Tage, springt ein, wenn `bestand.json` und `.davor` unlesbar sind.
+  - Geprüft: 36.000 zufällige Bedienschritte im Unit-Test, auf dem Emulator Gigs, Sets und Song gelöscht (auch mit Doppeltipps) und
+    zurückgeholt, danach gleich wie am Anfang; beide Dateien zerstört, die Tageskopie sprang ein.
+- [ ] Z14 Fassung 37 installieren (Jans Ja), APK `.geraet/fassung37-2027-01-01.apk`, Rückweg `.geraet/fassung36-2027-01-01.apk`.
+- [x] Z15 Wischgesten (Jan: „Käme das für uns in Frage?“): Empfehlung NEIN für seitliches Wischen auf Zeilen. Stage Traxx 4 braucht es, weil
+  die Zeilen dort keine Knöpfe haben, und verlangt danach noch einen zweiten Tipp; die Anleitung warnt vor versehentlichem Auslösen
+  auf der Bühne. Auf E-Ink folgt die Zeile dem Finger nicht. Hoch/runter = blättern bleibt. Bis Fassung 34 gab es Wischen (rechts = als
+  Nächstes, links = ans Ende); will Jan es zurück, dann nur zusätzlich zu den Knöpfen.
+- [ ] Z16 Navigation einfacher, Vorschläge 1–3 (Jan: erst nach dem Gig). Songs zwischen Sets umziehen („Songs dazu“: „+“ an grauen Songs holt
+  sie aus dem anderen Set): Vorschlag steht, nur mit Jans Ja bauen.
+- [ ] Z17 Aus der Gegenprüfung, nach dem Gig: „Danach“ zeigt den laufenden Gast-Song selbst (Folge.kt) · `insSet` beachtet das übergebene
+  Set nicht · „−“ und gleich „+“ verliert die Wahl · gelöschter laufender Song · letzter offener Song entfernt, während er nur bereitliegt
+  (`setFertig` in `nachruecken()`) · „Jetzt“ ohne Wirkung, wenn nichts folgt · Vermutung: Speichern unter der Sperre bremst (sichtbar
+  mit `adb logcat -s Mischpult`, „Tonausgabe lief leer“).
+- [ ] Z18 Vorschläge an Jan: C6 ist jetzt leicht zu lösen (beim Neu-Einlesen Dateien auslassen, deren Song im Papierkorb liegt) · es gibt
+  seit Fassung 24 keinen Knopf mehr, um den Musikordner freizugeben · Songs, die Jan nachmittags über die Hälfte probt, sind abends grau.

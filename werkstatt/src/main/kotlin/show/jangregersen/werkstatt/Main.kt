@@ -49,8 +49,27 @@ private fun laeuftSchon(): Int? = (ERSTER_PORT until ERSTER_PORT + 10).firstOrNu
 
 private fun browser(p: Int) = runCatching { ProcessBuilder("cmd", "/c", "start", "", "http://127.0.0.1:$p").start() }
 
+/** Hält, solange dieses Programm läuft. Ohne den Verweis gäbe Java die Sperre irgendwann von selbst frei. */
+private var sperre: java.nio.channels.FileLock? = null
+
+/** Nur eine Werkstatt je Datenordner (1.1.2027). Kopiert die andere gerade Songs, antwortet sie auf [laeuftSchon] nicht, die Sperre hält sie trotzdem. */
+private fun sperren(): Boolean = runCatching {
+    File(datenOrdner).mkdirs()
+    sperre = java.io.FileOutputStream(File(datenOrdner, "werkstatt.sperre")).channel.tryLock()
+    sperre != null
+}.getOrDefault(true)
+
+/**
+ * Den Stand vom Mudita holen. Erst fragen, ob dort noch eine Sendung wartet, dann lesen: Übernähme TrikTrak sie
+ * dazwischen, sähe der alte Stand sonst aus, als hätte der Mudita die Änderungen abgelehnt. Keine Antwort zählt als „wartet noch“.
+ */
+private fun frischHolen() {
+    val wartet = Geraet.wartetNoch() != false
+    arbeit.vomGeraet(Geraet.bestandLesen(), wartet)
+}
+
 fun main(args: Array<String>) {
-    laeuftSchon()?.let { p ->
+    (laeuftSchon() ?: ERSTER_PORT.takeUnless { sperren() })?.let { p ->
         println("Die Werkstatt läuft schon (http://127.0.0.1:$p). Ich öffne nur die Seite. Dieses Fenster kannst du schließen.")
         if ("--ohne-browser" !in args) browser(p)
         return
@@ -68,7 +87,7 @@ fun main(args: Array<String>) {
     // Hängt der Mudita schon am Kabel: gleich frisch holen. Das legt nebenbei eine Sicherung an.
     if (Geraet.seriennummer() != null) {
         println("Hole die Daten vom Mudita …")
-        runCatching { arbeit.vomGeraet(Geraet.bestandLesen(), Geraet.wartetNoch() == true) }.onFailure { println("Holen ging nicht: ${(it as? Fehler)?.meldung ?: it.message}") }
+        runCatching { frischHolen() }.onFailure { println("Holen ging nicht: ${(it as? Fehler)?.meldung ?: it.message}") }
     }
     if ("--ohne-browser" !in args) browser(port)
 }
@@ -240,9 +259,29 @@ private fun songdaten(): JSONObject = liste().put("daten", JSONArray(arbeit.best
 
 /** B12: Jans fertige Songs am Laptop gegen den Mudita-Ordner und die Songs in TrikTrak. */
 private fun musikVergleich(): List<NeueSongs.Datei> {
-    val laptop = NeueSongs.laptopOrdner.listFiles()?.filter { it.isFile }?.map { it.name to it.length() } ?: emptyList()
-    val mudita = runCatching { Geraet.musikDateien(NeueSongs.muditaOrdner(arbeit.bestand)) }.getOrNull()
-    return NeueSongs.vergleichen(laptop, arbeit.bestand, mudita)
+    val laptop = NeueSongs.laptopOrdner.listFiles()?.filter { it.isFile }?.associate { it.name to NeueSongs.Musik(it.length(), it.lastModified() / 1000) }.orEmpty()
+    val ordner = NeueSongs.muditaOrdner(arbeit.bestand)
+    val mudita = runCatching { Geraet.musikDateien(ordner) }.getOrNull()
+    return NeueSongs.vergleichen(laptop.map { it.key to it.value.groesse }, arbeit.bestand, mudita?.mapValues { it.value.groesse }, andererInhalt(ordner, laptop, mudita.orEmpty()))
+}
+
+/** Datei mit Größe und Zeiten → steckt auf dem Mudita etwas anderes drin? Die Seite fragt alle paar Sekunden, gerechnet wird pro Stand nur einmal. */
+private val inhaltAnders = mutableMapOf<String, Boolean>()
+
+/** Gleich groß, aber auf dem Laptop neuer: Da hilft nur die Prüfsumme (1.1.2027). Ist sie gerade nicht zu bekommen, gilt die Datei bis zum nächsten Nachsehen als gleich. */
+private fun andererInhalt(ordner: String, laptop: Map<String, NeueSongs.Musik>, mudita: Map<String, NeueSongs.Musik>): Set<String> {
+    val dort = mutableMapOf<String, NeueSongs.Musik>().apply { mudita.forEach { (n, m) -> put(n.lowercase(), m) } }
+    fun stand(n: String) = "$n ${laptop[n]} ${dort[n.lowercase()]}"
+    val verdaechtig = NeueSongs.verdaechtig(laptop, mudita)
+    val offen = verdaechtig.filter { stand(it) !in inhaltAnders }
+    if (offen.isNotEmpty()) {
+        val summen = runCatching { Geraet.pruefsummen(ordner, offen) }.getOrDefault(emptyMap())
+        for (n in offen) {
+            val hier = runCatching { NeueSongs.md5(File(NeueSongs.laptopOrdner, n)) }.getOrNull()
+            summen[n]?.let { if (hier != null) inhaltAnders[stand(n)] = it != hier }
+        }
+    }
+    return verdaechtig.filter { inhaltAnders[stand(it)] == true }.toSet()
 }
 
 /** 11.12.: Der Kasten oben (ein Satz). Fragt die Seite alle paar Sekunden ab. */
@@ -273,8 +312,12 @@ private fun abgleichen(): JSONObject {
         return liste().put("gesendet", listOfNotNull(konfliktMeldung(), "Alles gleich: Der Mudita hat schon alles, und hier ist sein neuester Stand.").joinToString(" "))
     val ordner = NeueSongs.muditaOrdner(arbeit.bestand)
     // 1.1.2027: erst sehen, ob alles draufpasst, statt mittendrin mit halben Dateien stecken zu bleiben.
-    NeueSongs.platzFehlt(plan.kopieren.sumOf { File(NeueSongs.laptopOrdner, it).length() }, Geraet.frei())?.let { throw Fehler(it) }
-    for (n in plan.kopieren) Geraet.musikKopieren(File(NeueSongs.laptopOrdner, n), ordner)
+    val dateien = plan.kopieren.map { File(NeueSongs.laptopOrdner, it) }
+    NeueSongs.platzFehlt(dateien.sumOf { it.length() }, Geraet.frei())?.let { throw Fehler(it) }
+    NeueSongs.wirdGeschrieben(dateien).firstOrNull()?.let {
+        throw Fehler("„${it.nameWithoutExtension}“ wird gerade noch geschrieben. Bitte den Export abwarten und dann noch einmal „Abgleichen“. Es wurde nichts gesendet.")
+    }
+    for (f in dateien) Geraet.musikKopieren(f, ordner)
     return sendenAlles(neuSuchen = plan.einlesen, neueSongs = plan.neu.size)
 }
 
@@ -287,9 +330,8 @@ private const val HAENGT = "Ist der Mudita entsperrt? Läuft gerade ein Song ode
  * beim Neu-Einlesen dazu (darauf wartet die Werkstatt beim Holen danach).
  */
 private fun sendenAlles(neuSuchen: Boolean, neueSongs: Int = 0): JSONObject {
-    arbeit.vomGeraet(Geraet.bestandLesen(), Geraet.wartetNoch() == true)
-    val konflikt = konfliktMeldung()
-    if (arbeit.offen() == 0 && !neuSuchen) return liste().put("gesendet", konflikt ?: "Alles gleich: Der Mudita hat schon alles.")
+    frischHolen()
+    if (arbeit.offen() == 0 && !neuSuchen) return liste().put("gesendet", konfliktMeldung() ?: "Alles gleich: Der Mudita hat schon alles.")
     val n = arbeit.geaendert.size
     val g = arbeit.gigsGeaendert.size
     val vorher = arbeit.bestand.songs.map { it.id }.toSet()
@@ -300,7 +342,7 @@ private fun sendenAlles(neuSuchen: Boolean, neueSongs: Int = 0): JSONObject {
     arbeit.gigsGesendet(angekommen)
     // Angekommen: frisch holen, dabei fallen die übernommenen Songs aus "geändert" heraus.
     if (angekommen) arbeit.vomGeraet(if (neueSongs > 0) Geraet.bestandMitSongs(vorher.size + neueSongs) else Geraet.bestandLesen())
-    if (!angekommen) return liste().put("gesendet", listOfNotNull(konflikt,
+    if (!angekommen) return liste().put("gesendet", listOfNotNull(konfliktMeldung(),
         "Gesendet, aber TrikTrak hat es noch nicht übernommen. Es liegt auf dem Mudita bereit. $HAENGT").joinToString(" "))
     val dazu = arbeit.bestand.songs.filter { it.id !in vorher }.map { it.titel }
     val was = listOfNotNull(
@@ -309,14 +351,14 @@ private fun sendenAlles(neuSuchen: Boolean, neueSongs: Int = 0): JSONObject {
         dazu.takeIf { it.isNotEmpty() }?.let { "neu in TrikTrak: ${it.joinToString(", ")}" },
         if (neuSuchen && dazu.isEmpty()) "die Musikdateien neu gelesen" else null
     ).joinToString(" · ")
-    return liste().put("gesendet", listOfNotNull(konflikt,
+    return liste().put("gesendet", listOfNotNull(konfliktMeldung(),
         "Abgeglichen. TrikTrak hat alles übernommen: $was.",
         if (n > 0) "Deine Zeiten vom Einmessen sind geblieben, wo der Text gleich blieb." else null,
         if (dazu.size < neueSongs) "Noch nicht alle neuen Songs sind zu sehen. In ein paar Sekunden noch einmal „Abgleichen“." else null
     ).joinToString(" "))
 }
 
-private fun konfliktMeldung(): String? = arbeit.gigKonflikte.takeIf { it.isNotEmpty() }?.let {
+private fun konfliktMeldung(): String? = arbeit.konflikteNehmen().takeIf { it.isNotEmpty() }?.let {
     "Nicht übernommen, weil am Mudita inzwischen geändert: ${it.joinToString(", ")}. Dort gilt der Mudita-Stand; " +
         "deine Laptop-Fassung liegt in „sicherungen“ (Datei laptop-gig-…)."
 }

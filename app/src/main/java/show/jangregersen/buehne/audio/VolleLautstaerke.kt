@@ -14,6 +14,7 @@ import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import show.jangregersen.buehne.daten.Testdatei
 import java.io.File
 
 /**
@@ -106,7 +107,7 @@ object VolleLautstaerke {
         // 30.12. (Jan: „sobald ich rausgehe, dass ich dann wieder Nachrichten bekomme“): Die Ruhe folgt
         // derselben Regel wie die Lautstärke. Vorher blieb sie nach dem Verlassen noch bis zu 15 min an.
         val ruhe = halten
-        val testLeise = File(c.filesDir, "test-leise").exists()
+        val testLeise = Testdatei.liegt(c.filesDir, "test-leise")
         // Testläufe (test-leise) schalten "Bitte nicht stören" nie ein (27.11.): Das Testskript beendet
         // die App am Ende hart, dann blieb die Ruhe an, und Anrufe kamen stumm an.
         if (ruhe && !testLeise) ShowRuhe.an(c) else ShowRuhe.aus(c)
@@ -136,7 +137,7 @@ object VolleLautstaerke {
      */
     fun freigeben() {
         val c = ctx ?: return
-        if (File(c.filesDir, "test-leise").exists()) { File(c.filesDir, "test-gedrosselt").delete(); pruefen(); return }
+        if (Testdatei.liegt(c.filesDir, "test-leise")) { File(c.filesDir, "test-gedrosselt").delete(); pruefen(); return }
         val am = c.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         runCatching { am.setStreamVolume(AudioManager.STREAM_MUSIC, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC), AudioManager.FLAG_SHOW_UI) }
         pruefen()

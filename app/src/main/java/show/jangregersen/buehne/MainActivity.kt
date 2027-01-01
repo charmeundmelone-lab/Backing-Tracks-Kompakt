@@ -1,5 +1,6 @@
 package show.jangregersen.buehne
 
+import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.KeyEvent
@@ -18,6 +19,7 @@ import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import show.jangregersen.buehne.daten.Testdatei
 import show.jangregersen.buehne.fuss.FussFunk
 import show.jangregersen.buehne.fuss.tasteVonCode
 import show.jangregersen.buehne.ui.HauptZustand
@@ -67,10 +69,9 @@ class MainActivity : ComponentActivity() {
             // öffnet die Probe-Bühne dieses Songs, hält sie an und zeigt die Lyrics zur Stelle ms;
             // "ende" schließt sie wieder. Für Jan nie aktiv.
             LaunchedEffect(Unit) {
-                val leise = java.io.File(filesDir, "test-leise")
                 val datei = java.io.File(filesDir, "test-lesezeile")
                 while (true) {
-                    if (leise.exists() && datei.exists()) {
+                    if (Testdatei.liegt(filesDir, "test-leise") && datei.exists()) {
                         val teile = runCatching { datei.readText() }.getOrDefault("").trim().split(Regex("\\s+"))
                         datei.delete()
                         val id = teile.getOrNull(0)?.toLongOrNull()
@@ -95,15 +96,15 @@ class MainActivity : ComponentActivity() {
             // Bytes eines Bluetooth-MIDI-Pakets, z. B. "80 80 C0 00" für A.
             LaunchedEffect(Unit) { App.tritte.collect { fussTritt(navi, it) } }
             LaunchedEffect(Unit) {
-                val leise = java.io.File(filesDir, "test-leise")
                 val datei = java.io.File(filesDir, "test-fuss")
                 while (true) {
-                    if (leise.exists() && datei.exists()) {
+                    val leise = Testdatei.liegt(filesDir, "test-leise")
+                    if (leise && datei.exists()) {
                         val bytes = runCatching { datei.readText().trim().split(Regex("\\s+")).map { it.toInt(16).toByte() }.toByteArray() }.getOrNull()
                         datei.delete()
                         bytes?.let { App.fussPaket(it) }
                     }
-                    delay(if (leise.exists()) 100 else 5000)
+                    delay(if (leise) 100 else 5000)
                 }
             }
             // 21.11. (Jan: in langen Pausen kam die Bildschirmsperre): wach, solange die Show läuft,
@@ -151,6 +152,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Ein abgebrochener Test hat den Testmodus liegen lassen, und der Prozess lebt noch von damals: einmal frisch
+        // anfangen, dann gelten wieder Jans Daten ([Testdatei], 1.1.2027).
+        if (App.ablage.testmodus && !Testdatei.liegt(filesDir, "testmodus") && !App.buehne.zustand.value.spielt) {
+            packageManager.getLaunchIntentForPackage(packageName)?.let { startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)) }
+            Runtime.getRuntime().exit(0)
+        }
         App.buehne.sichtbar = true
         App.fussPruefen()
         App.buehne.beruehrt()

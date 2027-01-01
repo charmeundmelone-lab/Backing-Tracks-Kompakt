@@ -1,5 +1,6 @@
 package show.jangregersen.buehne.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -31,16 +32,21 @@ import androidx.compose.ui.unit.sp
 import show.jangregersen.buehne.App
 import show.jangregersen.buehne.daten.Gig
 import show.jangregersen.buehne.daten.SetListe
+import show.jangregersen.buehne.daten.art
 import show.jangregersen.buehne.daten.automatikUmschalten
 import show.jangregersen.buehne.daten.dauerMs
 import show.jangregersen.buehne.daten.gespieltZuruecksetzen
 import show.jangregersen.buehne.daten.gigAendern
+import show.jangregersen.buehne.daten.hat
 import show.jangregersen.buehne.daten.mitGig
 import show.jangregersen.buehne.daten.kopie
 import show.jangregersen.buehne.daten.ohneGig
 import show.jangregersen.buehne.daten.ohneSet
 import show.jangregersen.buehne.daten.setAendern
 import show.jangregersen.buehne.daten.setSchieben
+import show.jangregersen.buehne.daten.wann
+import show.jangregersen.buehne.daten.zumZurueckholen
+import show.jangregersen.buehne.daten.zurueckgeholt
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
@@ -128,13 +134,17 @@ fun GigsSeite(navi: Navi) {
     val heute = LocalDate.now().toEpochDay()
     val gigs = b.gigs.sortedWith(compareBy({ if (it.datum <= 0) Long.MAX_VALUE else it.datum }, { it.name.lowercase() }))
     val naechster = gigs.firstOrNull { it.datum >= heute }?.id
+    val korb by App.ablage.korb.collectAsState()
+    val weg = remember(b, korb) { korb.zumZurueckholen(b, System.currentTimeMillis()).size }
     Rahmen(navi, "TrikTrak", "Gigs", kopf = false) {
         Segmente(listOf("Gigs", "Archiv"), 0, Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) { if (it == 1) navi.zumArchiv() }
         RuheErlauben()
         PlatzKnapp()
         SeitenListe(
             eintraege = gigs, zeilenHoehe = 88.dp, modifier = Modifier.weight(1f), schluessel = "gigs", oben = 10.dp,
+            fussHoehe = if (weg > 0) 78.dp + KORB_ZEILE else 78.dp,
             fuss = { s, n, _, z, v ->
+                if (weg > 0) KorbZeile(weg) { navi.zu(Seite.Geloescht) }
                 FussZeile {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextKnopf("Neuer Gig", Modifier.weight(1f), Art.VOLL, symbol = Sym.PLUS) { neuerGig(navi) }
@@ -158,6 +168,54 @@ fun GigsSeite(navi: Navi) {
         ) { _, g -> GigKarte(g, g.id == naechster, b.songs.size) { navi.zu(Seite.GigSets(g.id)) } }
     }
 }
+
+// ── Zuletzt gelöscht (1.1.2027) ──────────────────────────────────────────────
+
+private val KORB_ZEILE = 44.dp
+
+/** Steht nur unter den Gigs, wenn es etwas zum Zurückholen gibt. */
+@Composable
+private fun KorbZeile(zahl: Int, onClick: () -> Unit) {
+    Row(
+        Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(KORB_ZEILE).tipp(onClick = onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Symbol(Sym.UNDO, Schwarz, 18.dp)
+        T("Zuletzt gelöscht · $zahl", textStil(16.sp, gewicht = FontWeight.Bold), Modifier.weight(1f), zeilen = 1)
+        Symbol(Sym.RECHTS, Schwarz, 14.dp)
+    }
+}
+
+/** Was in den letzten 30 Tagen gelöscht wurde, das Neueste oben. Ein Tipp holt es zurück. Solange die Seite offen ist, bleibt jede Zeile an ihrem Platz. */
+@Composable
+fun GeloeschtSeite(navi: Navi) {
+    val b by App.ablage.stand.collectAsState()
+    val liste = remember { App.ablage.korb.value.zumZurueckholen(App.ablage.jetzt, System.currentTimeMillis()) }
+    Rahmen(navi, "Ein Tipp holt es zurück", "Zuletzt gelöscht") {
+        SeitenListe(
+            eintraege = liste, zeilenHoehe = 74.dp, modifier = Modifier.weight(1f), schluessel = "geloescht${liste.firstOrNull()?.zeit}", oben = 8.dp,
+            leer = { T("Hier liegt nichts.", titelStil(24.sp), Modifier.padding(18.dp)) }
+        ) { _, g ->
+            val da = b.hat(g)
+            val form = RoundedCornerShape(14.dp)
+            Row(
+                Modifier.padding(horizontal = 14.dp, vertical = 5.dp).fillMaxWidth().height(64.dp).clip(form).border(1.5.dp, Schwarz, form)
+                    .tipp(aktiv = !da) { App.ablage.aendern { it.zurueckgeholt(g) } }.padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(Modifier.weight(1f)) {
+                    T(g.name, titelStil(22.sp), zeilen = 1)
+                    T(if (da) "Wieder da" else "${g.art()} · ${g.wann()}", textStil(14.sp), zeilen = 1)
+                }
+                Symbol(if (da) Sym.HAKEN else Sym.UNDO, Schwarz, 20.dp)
+            }
+        }
+    }
+}
+
+/** Rückfrage vor dem Löschen. Der Name steht groß da (1.1.2027, vorher klein im Satz): Nach jedem Löschen rückt der nächste unter den Finger. */
+fun loeschFrage(navi: Navi, name: String, was: String, aktion: () -> Unit) =
+    navi.zu(Seite.Frage("„$name“ löschen?", "$was Zurückholen geht 30 Tage lang, in der Gig-Liste unter „Zuletzt gelöscht“.", "Löschen", aktion))
 
 @Composable
 private fun GigKarte(g: Gig, naechster: Boolean, @Suppress("UNUSED_PARAMETER") songsGesamt: Int, onClick: () -> Unit) {
@@ -249,7 +307,7 @@ fun GigSetsSeite(navi: Navi, gigId: Long) {
                 // 27.11. (Jans Wunsch aus dem StageTraxx-Vergleich): Kopie. Joker sind seit 18.12. weg
                 // (nie benutzt, das Archiv mit Buchstabenleiste ist schnell genug).
                 "Gig kopieren" to { menue = false; gigKopieren(navi, gigId) },
-                "Gig löschen" to { menue = false; navi.zu(Seite.Frage("Gig löschen?", "„${gig.name}“ mit allen Sets wird gelöscht. Die Songs bleiben im Archiv.", "Löschen") { App.ablage.aendern { it.ohneGig(gigId) }; navi.zurueck(); navi.zurueck() }) }
+                "Gig löschen" to { menue = false; loeschFrage(navi, gig.name, "Der ganze Gig mit ${if (gig.sets.size == 1) "einem Set" else "${gig.sets.size} Sets"} und $songs Songs. Die Songs bleiben im Archiv.") { App.ablage.loeschen { it.ohneGig(gigId) }; navi.zurueck(); navi.zurueck() } }
             )) { menue = false }
             return@Rahmen
         }
@@ -262,7 +320,7 @@ fun GigSetsSeite(navi: Navi, gigId: Long) {
                 if (idx > 0) "Nach vorne" to { App.ablage.aendern { it.setSchieben(gigId, offen.id, -1) }; setMenue = null } else null,
                 if (idx < gig.sets.size - 1) "Nach hinten" to { App.ablage.aendern { it.setSchieben(gigId, offen.id, 1) }; setMenue = null } else null,
                 "Alle wieder auf „nicht gespielt“" to { App.buehne.setOrdnen(offen.id, vonVorn = true) { it.gespieltZuruecksetzen(offen.id) }; setMenue = null },
-                "Set löschen" to { setMenue = null; navi.zu(Seite.Frage("Set löschen?", "„${offen.name}“ wird gelöscht. Die Songs bleiben im Archiv.", "Löschen") { App.ablage.aendern { it.ohneSet(offen.id) }; navi.zurueck() }) }
+                "Set löschen" to { setMenue = null; loeschFrage(navi, offen.name, "Ein Set aus „${gig.name}“ mit ${offen.eintraege.size} Songs. Die Songs bleiben im Archiv.") { App.ablage.loeschen { it.ohneSet(offen.id) }; navi.zurueck() } }
             ), titel = offen.name) { setMenue = null }
             return@Rahmen
         }
@@ -379,6 +437,8 @@ fun Haekchen(an: Boolean) {
 /** Einfaches Menü als ganze Seite: große Zeilen, kein schwebendes Fenster (ruhig auf E-Ink). */
 @Composable
 fun Menue(punkte: List<Pair<String, () -> Unit>>, titel: String? = null, schliessen: () -> Unit) {
+    // Zurück schließt das Menü, nicht gleich die ganze Seite (1.1.2027).
+    BackHandler(onBack = schliessen)
     Lautstaerketasten { }
     Column(Modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (titel != null) T(titel, titelStil(24.sp), Modifier.padding(start = 4.dp, bottom = 4.dp))

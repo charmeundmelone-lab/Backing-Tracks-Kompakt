@@ -1,5 +1,6 @@
 package show.jangregersen.buehne.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -145,6 +146,8 @@ private fun BearbeitenZeile(nr: Int, s: Song, e: Eintrag, automatik: Boolean, on
 
 @Composable
 private fun VerschiebenAnsicht(setId: Long, eintraege: List<Eintrag>, songs: List<Song>, inHand: Long?, onNehmen: (Long?) -> Unit, onFertig: () -> Unit) {
+    // Zurück geht einen Schritt: erst den Song loslassen, dann zu „Set bearbeiten“ (1.1.2027, vorher bis zum Hauptbildschirm).
+    BackHandler { if (inHand != null) onNehmen(null) else onFertig() }
     val songVon = { id: Long -> songs.firstOrNull { it.id == id } }
     Column(Modifier.fillMaxSize()) {
         KopfBand("Set bearbeiten", "Reihenfolge", rechts = { WeisserKnopfImBand("Fertig", onClick = onFertig) })

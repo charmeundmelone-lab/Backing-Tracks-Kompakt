@@ -49,6 +49,15 @@ class GigAbgleichTest {
         assertTrue(r.abgelehnt.isEmpty())
     }
 
+    /** 1.1.2027: Am Laptop in ein anderes Set gezogen. Der Haken gehört zum Song, sonst käme er abends noch einmal. */
+    @Test fun hakenZiehtMitInsAndereSet() {
+        val zwei = gig.copy(sets = gig.sets + SetListe(12, "Set 2", listOf(Eintrag(3))))
+        val laptop = zwei.copy(sets = listOf(SetListe(11, "Set 1", listOf(Eintrag(2))), SetListe(12, "Set 2", listOf(Eintrag(3), Eintrag(1)))))
+        val neu = G.uebernehmen(mudita.copy(gigs = listOf(zwei)), listOf(Aenderung(10, laptop, G.abdruck(zwei)))).bestand.gig(10)!!
+        assertEquals(listOf(Eintrag(2)), neu.sets[0].eintraege)
+        assertEquals(listOf(Eintrag(3), Eintrag(1, gespielt = true)), neu.sets[1].eintraege)
+    }
+
     @Test fun amMuditaGeaendertBleibtDerMuditaStand() {
         val amMudita = mudita.copy(gigs = listOf(gig.copy(name = "Bar (am Mudita umbenannt)")))
         val r = G.uebernehmen(amMudita, listOf(Aenderung(10, gig.copy(name = "Laptop"), G.abdruck(gig))))

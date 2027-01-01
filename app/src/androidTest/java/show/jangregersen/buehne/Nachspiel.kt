@@ -3,9 +3,11 @@ package show.jangregersen.buehne
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.DocumentsContract
 import show.jangregersen.buehne.daten.Eintrag
 import show.jangregersen.buehne.daten.Gig
 import show.jangregersen.buehne.daten.SetListe
@@ -13,6 +15,7 @@ import show.jangregersen.buehne.daten.ersterOffener
 import show.jangregersen.buehne.daten.hat
 import show.jangregersen.buehne.spiel.folge
 import java.io.File
+import java.time.LocalDateTime
 import kotlin.random.Random
 
 /**
@@ -23,7 +26,8 @@ import kotlin.random.Random
  *   adb shell am instrument -w -e was ablaeufe show.jangregersen.buehne.test/show.jangregersen.buehne.Nachspiel
  *
  * was = ablaeufe (jeder Ablauf einmal), sturm (zufällige Finger, -e saat 7 -e dauer 60) oder gig (Abend aus
- * files/nachspiel.txt: erste Zeile der Gig, dann „Set|Song-Nummer|gespielte Sekunden|1 = bis zum Ende“).
+ * files/nachspiel.txt: erste Zeile der Gig, dann „Set|Song-Nummer|gespielte Sekunden|1 = bis zum Ende“). Dazu
+ * ordner: Musikordner freigeben, damit sich „Abgleichen“ der Werkstatt gegen den Emulator prüfen lässt.
  *
  * Läuft nie auf einem echten Gerät: Es baut den Bestand um.
  */
@@ -50,14 +54,39 @@ class Nachspiel : Instrumentation() {
     override fun onStart() {
         if (Build.HARDWARE !in setOf("ranchu", "goldfish")) { ende("Nur auf dem Emulator. Hier wurde nichts angefasst."); return }
         // Die Oberfläche läuft mit: Sie muss jeden Zustand zeichnen können.
+        val fenster = addMonitor(MainActivity::class.java.name, null, false)
         targetContext.packageManager.getLaunchIntentForPackage(targetContext.packageName)
             ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { targetContext.startActivity(it) }
         SystemClock.sleep(2500)
         val t0 = SystemClock.elapsedRealtime()
         try {
-            when (was) { "gig" -> gig(); "sturm" -> sturm(); else -> ablaeufe() }
+            when (was) { "gig" -> gig(); "sturm" -> sturm(); "ordner" -> ordner(fenster.lastActivity); else -> ablaeufe() }
         } catch (e: Throwable) { fehler++; zeilen += "  FEHLER Abbruch: $e" + e.stackTrace.take(4).joinToString("") { "\n         $it" } }
         ende("${zeilen.joinToString("\n")}\n$was: $fehler Fehler in ${(SystemClock.elapsedRealtime() - t0) / 1000} s")
+    }
+
+    /**
+     * Gibt TrikTrak den Musikordner frei, für den Test von „Abgleichen“ gegen den Emulator. Der Knopf dafür („Songs holen“)
+     * fiel am 18.12. mit dem neuen Archiv weg. Den Android-Dialog („Use this folder“, „Allow“) tippt das Skript von außen an.
+     */
+    private fun ordner(seite: Activity?) {
+        val haus = "content://com.android.externalstorage.documents"; val pfad = "primary%3AMusic%2FBacking%20Tracks%2FNothingphone"
+        val baum = Uri.parse("$haus/tree/$pfad")
+        seite ?: error("TrikTrak ging nicht auf")
+        runOnMainSync {
+            @Suppress("DEPRECATION")
+            seite.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .putExtra(DocumentsContract.EXTRA_INITIAL_URI, Uri.parse("$haus/document/$pfad"))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION), 4711)
+        }
+        val bis = SystemClock.elapsedRealtime() + dauerSek * 1000L
+        while (SystemClock.elapsedRealtime() < bis) {
+            SystemClock.sleep(500)
+            if (runCatching { targetContext.contentResolver.takePersistableUriPermission(baum, Intent.FLAG_GRANT_READ_URI_PERMISSION) }.isSuccess) {
+                zeilen += "  ok     Musikordner freigegeben"; return
+            }
+        }
+        error("Der Musikordner wurde nicht freigegeben")
     }
 
     private fun ende(text: String) = finish(if (fehler == 0) Activity.RESULT_OK else Activity.RESULT_CANCELED, Bundle().apply { putString(REPORT_KEY_STREAMRESULT, "\n$text\n") })
@@ -98,6 +127,17 @@ class Nachspiel : Instrumentation() {
     private fun zumEnde() { haupt { b.springen(ton.dauerMs - ton.positionMs - 250) } }
     private fun haken(set: Long, id: Long) = stand.set(set)?.eintraege?.firstOrNull { it.songId == id }?.gespielt
     private fun liste(set: Long) = stand.set(set)?.eintraege?.map { it.songId }.orEmpty()
+
+    /** Das Protokoll um [min] Minuten zurückdatieren, als wäre so lange nichts gelaufen, und TrikTrak sofort nachsehen lassen. */
+    private fun ruhe(min: Long) {
+        val f = File(targetContext.filesDir, "protokoll.txt")
+        f.writeText(f.readLines().joinToString("\n", postfix = "\n") { l ->
+            val um = runCatching { LocalDateTime.parse(l.substringBefore(" | ").replace(' ', 'T')) }.getOrNull()
+            if (um == null) l else um.minusMinutes(min).toString().replace('T', ' ') + " | " + l.substringAfter(" | ")
+        })
+        b.javaClass.getDeclaredField("letzteTagPruefung").apply { isAccessible = true }.setLong(b, 0L)
+        SystemClock.sleep(1400)
+    }
 
     /** Ein frischer Gig mit eigenen Nummern, damit nichts vom vorigen Ablauf nachwirkt. */
     private class Probe(val s1: Long, val s2: Long, val set1: List<Long>, val set2: List<Long>, val archiv: List<Long>)
@@ -310,6 +350,79 @@ class Nachspiel : Instrumentation() {
             pruefe(haupt { laeuft(p.set1[0]) && z.fehler != null }, "Jetzt auf einen Song ohne Datei: der alte läuft weiter, mit Meldung")
             haupt { App.ablage.aendern { st -> st.copy(songs = st.songs.map { if (it.id == p.set1[3]) it.copy(pfad = it.pfad.removeSuffix(".weg")) else it }) } }
         }
+        // ── Prüfbericht vom 1.1.2027 ──
+        ablauf("Soundcheck mit Stopp, eine Stunde Ruhe") { p ->
+            los(p, 40); haupt { b.vorziehen(p.s1, p.set1[3]); b.jetzt() }; gestartet(p.set1[3]); bisStelle(30)
+            haupt { b.stoppTipp() }; SystemClock.sleep(2600); ruhe(30)
+            pruefe(haupt { z.songId == p.set1[3] && haken(p.s1, p.set1[0]) == true }, "nach einer halben Stunde bleibt alles, wie Jan es ließ")
+            ruhe(31)
+            pruefe(haupt { z.songId == p.set1[0] && !z.spielt && p.set1.none { haken(p.s1, it) == true } }, "danach liegt der erste bereit, alle sind offen")
+            haupt { b.vorziehen(p.s1, p.set1[1]); b.playPause() }; gestartet(p.set1[1])
+            pruefe(haupt { haken(p.s1, p.set1[3]) == false && danach() == p.set1[0] }, "abends fehlt der zuletzt geprobte nicht")
+        }
+        ablauf("Soundcheck mit Pause, eine Stunde Ruhe") { p ->
+            los(p, 40); haupt { b.vorziehen(p.s1, p.set1[3]); b.jetzt() }; gestartet(p.set1[3]); bisStelle(30)
+            haupt { b.playPause() }; SystemClock.sleep(300); ruhe(61)
+            pruefe(haupt { z.songId == p.set1[0] && !b.angespielt() && p.set1.none { haken(p.s1, it) == true } }, "der erste liegt bereit, alle sind offen")
+        }
+        ablauf("Play im selben Moment wie der Start") { p ->
+            los(p, 60); zumEnde(); warten(3000) { z.pause != null }
+            haupt { b.playTipp() }; SystemClock.sleep(150)
+            pruefe(haupt { z.pause != null && !z.spielt }, "Tipp genau am Songende: Die Pause bleibt")
+            pruefe(warten(12_000) { laeuft(p.set1[1]) }, "der nächste startet von selbst")
+            haupt { b.playTipp() }; SystemClock.sleep(150)
+            pruefe(haupt { laeuft(p.set1[1]) }, "Tipp genau beim Start: Er läuft weiter")
+            SystemClock.sleep(700); haupt { b.playTipp() }; SystemClock.sleep(150)
+            pruefe(haupt { !z.spielt && z.songId == p.set1[1] && b.angespielt() }, "später hält derselbe Knopf ihn an")
+            haupt { b.playTipp(); b.playTipp() }; SystemClock.sleep(150)
+            pruefe(haupt { laeuft(p.set1[1]) }, "Doppeltipp auf Play startet ihn")
+        }
+        ablauf("Der nächste hat keine Musikdatei") { p ->
+            fun pfad(um: (String) -> String) = haupt { App.ablage.aendern { st -> st.copy(songs = st.songs.map { if (it.id == p.set1[1]) it.copy(pfad = um(it.pfad)) else it }) }; b.musikNeuGelesen() }
+            pfad { "$it.weg" }
+            los(p, 40); zumEnde(); warten(3000) { z.pause != null }
+            pruefe(haupt { z.songId == p.set1[2] && z.fehler != null }, "der übernächste wartet, mit Meldung")
+            haupt { b.pauseUeberspringen() }
+            pruefe(gestartet(p.set1[2]), "und spielt"); bisStelle(60); zumEnde(); warten(3000) { z.pause != null }
+            pruefe(haupt { z.songId } == p.set1[3], "auch danach geht es weiter")
+            haupt { b.stopp() }; pfad { it.removeSuffix(".weg") }
+        }
+        ablauf("Kaputte Ansage") { p ->
+            val f = File(targetContext.filesDir, "kaputt.m4a").apply { writeText("keine Musik") }
+            haupt { App.ablage.aendern { st -> st.copy(songs = st.songs.map { if (it.id == p.set1[1]) it.copy(ansageVorher = f.path) else it }) } }
+            los(p, 40); zumEnde(); warten(3000) { z.pause != null }; SystemClock.sleep(500)
+            pruefe(haupt { (z.pause?.restSek ?: 0) >= 8 && z.fehler != null }, "die Pause bleibt, mit Meldung")
+            f.delete()
+        }
+        ablauf("Erst Song, dann Set 2, dann doch wieder der Song") { p ->
+            los(p, 40)
+            haupt { b.vorziehen(p.s1, p.set1[3]); b.setWaehlen(p.s2) }; SystemClock.sleep(1700)
+            haupt { b.vorziehen(p.s1, p.set1[3]) }
+            pruefe(haupt { danach() == p.set1[3] && z.setDanach == null }, "der letzte Tipp gilt")
+        }
+        ablauf("Angehalten und anderen antippen") { p ->
+            los(p, 40); haupt { b.playPause(); b.vorziehen(p.s1, p.set1[2]) }
+            pruefe(haupt { z.songId == p.set1[2] && !z.spielt && !b.angespielt() && haken(p.s1, p.set1[0]) == true }, "der angetippte liegt bereit, der alte war dran")
+            haupt { b.playPause() }
+            pruefe(gestartet(p.set1[2]), "Play startet ihn, nicht den alten")
+        }
+        ablauf("Angehalten und herausnehmen") { p ->
+            los(p, 40); haupt { b.playPause(); b.ausSetNehmen(p.s1, p.set1[0]) }
+            pruefe(haupt { z.songId == p.set1[1] && !b.angespielt() }, "der nächste liegt bereit")
+            haupt { b.playPause() }
+            pruefe(gestartet(p.set1[1]), "Play startet ihn")
+        }
+        ablauf("Stopp und gleich herausnehmen") { p ->
+            los(p, 40); haupt { b.stoppTipp() }; SystemClock.sleep(200); haupt { b.ausSetNehmen(p.s1, p.set1[0]) }
+            pruefe(warten(4000) { z.songId == p.set1[1] && !z.spielt && !ton.blendetAus }, "ausgeklungen liegt der nächste bereit")
+            haupt { b.playPause() }
+            pruefe(gestartet(p.set1[1]), "Play startet ihn, nicht den herausgenommenen")
+        }
+        ablauf("Stopp, herausnehmen, doch behalten") { p ->
+            los(p, 40); haupt { b.stoppTipp() }; SystemClock.sleep(200)
+            haupt { b.ausSetNehmen(p.s1, p.set1[0]); b.insSet(p.s1, p.set1[0]) }; SystemClock.sleep(3200)
+            pruefe(haupt { z.songId == p.set1[0] && !z.spielt && ton.positionMs == 0L && liste(p.s1) == p.set1 }, "er liegt wieder am Anfang bereit")
+        }
         ablauf("Ohne Set") { p ->
             val (x, y) = p.archiv
             haupt { b.ohneSet(); b.frei(x); b.playPause() }
@@ -347,7 +460,7 @@ class Nachspiel : Instrumentation() {
             when (r.nextInt(20)) {
                 0, 1, 2, 3 -> merke("tipp ${name(song)}") { verlangt += song; b.vorziehen(set, song) }
                 4, 5 -> merke("jetzt") { b.jetzt() }
-                6, 7, 8 -> merke("play") { z.songId?.let { verlangt += it }; b.playPause() }
+                6, 7, 8 -> merke("play") { z.songId?.let { verlangt += it }; b.playTipp() }
                 9, 10 -> merke("stopp") { b.stoppTipp() }
                 11, 12 -> merke("− ${name(song)}") { verlangt -= song; b.ausSetNehmen(set, song) }
                 13, 14 -> merke("+ ${name(song)}") { b.insSet(set, song) }
@@ -369,6 +482,8 @@ class Nachspiel : Instrumentation() {
             }
             // Was als Nächstes dasteht, ist nie ein herausgenommener Song, außer Jan hat ihn selbst gewählt.
             haupt { danach()?.takeIf { z.istRaus(it) && z.danach?.songId != it } }?.let { fehl("${name(it)} steht als Nächster da, obwohl er heraus ist") }
+            // Und bereit liegt er auch nicht: Sonst spielte Play ihn noch einmal (Landslide).
+            haupt { z.songId?.takeIf { !z.spielt && !ton.blendetAus && ton.positionMs == 0L && z.istRaus(it) } }?.let { fehl("${name(it)} liegt bereit, obwohl er heraus ist") }
         }
         zeilen += "  $griffe Griffe, $starts Songstarts, längster Griff $laengsteMs ms, Saat $saat"
     }

@@ -292,11 +292,10 @@ private fun DatenReiter(navi: Navi, song: Song) {
             }
             TextKnopf("Mixer", Modifier.weight(1f), Art.UMRISS, 48.dp, 15.sp) { navi.zu(Seite.Mixer(song.id)) }
             TextKnopf("Löschen", Modifier.weight(1f), Art.GESTRICHELT, 48.dp, 15.sp) {
-                navi.zu(Seite.Frage("Song löschen?", "„${song.titel}“ verschwindet aus dem Archiv und aus allen Sets. Die Audiodatei auf dem Handy bleibt.", "Löschen") {
-                    listOf(song.ansageVorher, song.ansageNachher).filter { it.isNotBlank() }.forEach { runCatching { File(it).delete() } }
-                    App.ablage.aendern { it.ohneSong(song.id) }
+                loeschFrage(navi, song.titel, "Der Song verschwindet aus dem Archiv und aus allen Sets. Die Musikdatei bleibt auf dem Mudita.") {
+                    App.ablage.loeschen { it.ohneSong(song.id) }
                     navi.zurueck(); navi.zurueck()
-                })
+                }
             }
         }
     }

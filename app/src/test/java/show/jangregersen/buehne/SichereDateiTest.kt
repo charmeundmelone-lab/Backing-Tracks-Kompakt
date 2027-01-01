@@ -6,8 +6,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import show.jangregersen.buehne.daten.SichereDatei
+import show.jangregersen.buehne.daten.Tageskopien
 import java.io.File
 import java.nio.file.Files
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** 1.1.2027 (Jan: „kein speicherplatz auf n mudita“): Ein voller Speicher darf keine Sets kosten. */
 class SichereDateiTest {
@@ -71,8 +74,40 @@ class SichereDateiTest {
         assertEquals(0, gemeldet); assertTrue(s.ausDavor)
     }
 
+    /** Dann ist die App leer, und das muss Jan erfahren. Beim allerersten Start ist sie auch leer, aber nichts ist verloren. */
     @Test fun beideKaputt() {
+        SichereDatei(datei).apply { assertNull(laden(lesen = deuten)); assertFalse(verloren) }
         datei.writeText("x"); da("bestand.json.davor").writeText("y")
-        assertNull(SichereDatei(datei).laden(lesen = deuten))
+        SichereDatei(datei).apply { assertNull(laden(lesen = deuten)); assertTrue(verloren); assertFalse(ausDavor) }
+        datei.delete()
+        SichereDatei(datei).apply { assertNull(laden(lesen = deuten)); assertTrue(verloren) }
+        da("bestand.json.davor").writeText("ok 1")
+        SichereDatei(datei).apply { assertEquals("ok 1", laden(lesen = deuten)); assertFalse(verloren); assertTrue(ausDavor) }
+    }
+
+    /** Unter Windows lässt sich eine offene Datei nicht ersetzen. Dann bleibt sie, wie sie war, und nichts Halbes bleibt liegen. */
+    @Test fun offeneDateiBleibtGanz() {
+        val s = SichereDatei(datei)
+        s.schreiben("ok 1")
+        val ging = datei.inputStream().use { s.schreiben("ok 2") }
+        assertEquals(if (ging) "ok 2" else "ok 1", datei.readText())
+        assertTrue(s.schreiben("ok 3")); assertEquals("ok 3", datei.readText())
+        assertEquals(setOf("bestand.json", "bestand.json.davor"), ordner.list()!!.toSet())
+    }
+
+    /** Der letzte Stand jedes Tages bleibt liegen, höchstens so viele wie gewünscht, und die neueste lesbare springt ein. */
+    @Test fun jedenTagEineKopie() {
+        val tage = Tageskopien(datei, behalten = 3)
+        fun amTag(tag: Int, text: String) {
+            datei.writeText(text); datei.setLastModified(LocalDate.of(2027, 1, tag).atTime(20, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli())
+        }
+        tage.merken(LocalDate.of(2027, 1, 1)); assertNull(tage.neueste(deuten))
+        amTag(1, "ok eins"); tage.merken(LocalDate.of(2027, 1, 1)); assertNull("am selben Tag noch keine", tage.neueste(deuten))
+        tage.merken(LocalDate.of(2027, 1, 2)); assertEquals("ok eins", tage.neueste(deuten))
+        amTag(2, "ok zwei"); tage.merken(LocalDate.of(2027, 1, 5))
+        amTag(2, "ok später"); tage.merken(LocalDate.of(2027, 1, 5)); assertEquals("die erste Kopie eines Tages bleibt", "ok zwei", tage.neueste(deuten))
+        amTag(5, "ok fünf"); tage.merken(LocalDate.of(2027, 1, 6)); amTag(6, "kaputt"); tage.merken(LocalDate.of(2027, 1, 7))
+        assertEquals(setOf("bestand-2027-01-02.json", "bestand-2027-01-05.json", "bestand-2027-01-06.json"), da("sicherung").list()!!.toSet())
+        assertEquals("ok fünf", tage.neueste(deuten))
     }
 }

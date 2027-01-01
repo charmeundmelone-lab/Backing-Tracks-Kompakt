@@ -49,13 +49,25 @@ installieren() {
   if spielt; then echo "ABBRUCH: TrikTrak spielt gerade einen Song."; exit 3; fi
   stempel=$(date +%Y-%m-%d-%H%M)
   sichern "$R/.geraet/bestand-$stempel-vor-install.json"
+  # Ohne lesbare Sicherung wird nicht installiert (1.1.2027). Rückweg auf eine ältere Fassung: adb install -r -d <apk>,
+  # nie deinstallieren, damit wären Jans Daten weg.
+  grep -q '"songs"' "$R/.geraet/bestand-$stempel-vor-install.json" || { echo "ABBRUCH: Die Sicherung vom Mudita ist leer oder nicht lesbar. Es wurde nichts installiert."; exit 4; }
   # Windows-Pfad nötig: adbs schaltet die Pfad-Umwandlung von Git-Bash aus.
   apk=$(cygpath -w "$R/app/build/outputs/apk/debug/app-debug.apk")
+  davor=$(adbs shell dumpsys window | grep -m1 mCurrentFocus)
   erg=$(adbs install -r "$apk" 2>&1 | tail -1)
   case "$erg" in Success*) echo "OK    App installiert" ;; *) echo "INSTALLATION FEHLGESCHLAGEN: $erg" ;; esac
   sichern "$O-nach-install.json"
   if cmp -s "$R/.geraet/bestand-$stempel-vor-install.json" "$O-nach-install.json"; then echo "OK    Jans Daten nach dem Installieren unverändert"; else echo "ACHTUNG: Daten weichen ab"; fi
   rm -f "$O-nach-install.json"
+  # 1.1.2027: Schreibt Jan gerade in einer anderen App (WhatsApp …), bleibt sein Bildschirm, wie er ist. Zu richten gibt
+  # es nichts, solange „Bitte nicht stören“ aus ist.
+  case "$davor" in
+    *"$PKG"*|*[Ll]auncher*|*inkos*|*NotificationShade*|*null*|"") ;;
+    *) if adbs shell dumpsys notification | grep -q "mZenMode=ZEN_MODE_OFF"; then
+         echo "OK    „Bitte nicht stören“ ist aus. TrikTrak nicht geöffnet, vorne ist eine andere App."; return
+       fi ;;
+  esac
   # Lehre 27.11.: Die Installation beendet TrikTrak hart. Lief vorher eine Show, bleibt „Bitte nicht
   # stören“ an (Anrufe stumm). Einmal öffnen und mit Home verlassen gibt die alte Einstellung zurück.
   adbs shell monkey -p $PKG -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
@@ -66,6 +78,13 @@ installieren() {
   else echo "ACHTUNG: „Bitte nicht stören“ ist noch an – nachsehen"; fi
 }
 
+# Baut Jan gerade an einem Set? Dann wurde bestand.json in der letzten Minute gespeichert (1.1.2027). Das Installieren
+# beendet TrikTrak hart, seine letzte Änderung wäre weg.
+baut() {
+  set -- $(adbs shell "date +%s; run-as $PKG stat -c %Y files/bestand.json" | tr -d '\r')
+  [ $# = 2 ] && [ $(($1 - $2)) -lt 60 ]
+}
+
 # installieren erst, wenn 3 Minuten am Stück keine Musik lief (länger als die längste Pause zwischen
 # zwei Songs, 2 min): so wird nie ein laufendes Set mit Automatik abgebrochen. Wartet höchstens 60 min.
 wartend() {
@@ -73,7 +92,7 @@ wartend() {
   while [ "$(date +%s)" -lt $ende ]; do
     # Fehlt der Mudita (Kabel ab), zählt das nicht als Stille (27.11. am Gerät gesehen).
     if ! "$ADB" devices | grep -q "LD20241004967.*device"; then still=0
-    elif spielt; then still=0; else still=$((still + 15)); fi
+    elif spielt || baut; then still=0; else still=$((still + 15)); fi
     if [ $still -ge 180 ]; then echo "3 min still um $(date +%H:%M)"; installieren; return; fi
     sleep 15
   done

@@ -1,7 +1,8 @@
 # TrikTrak-Sicherung: Hängt der Mudita per USB am Laptop, wird die TrikTrak-Datenbank (bestand.json)
 # kopiert, aber nur, wenn sie sich seit der letzten Kopie geändert hat. Liest nur, ändert am Mudita nichts.
 # Ablage wie bei der Werkstatt: TrikTrak-Werkstatt\sicherungen\mudita-JJJJMMTT-HHMMSS.json (die
-# Werkstatt zeigt sie auf der Seite "Sicherungen" und kann von dort wiederherstellen). Die neuesten 60 bleiben.
+# Werkstatt zeigt sie auf der Seite "Sicherungen" und kann von dort wiederherstellen). Es bleiben die neuesten 60
+# und dazu der letzte Stand jedes Tages.
 # Läuft als Windows-Aufgabe "TrikTrak-Sicherung" alle 5 Minuten (ohne Fenster über TrikTrak-Sicherung-Start.exe).
 
 $ErrorActionPreference = 'Stop'
@@ -19,6 +20,13 @@ function Notiz([string]$text) {
     # Log klein halten: die letzten 300 Zeilen reichen.
     $alle = @(Get-Content -Path $log -Encoding UTF8)
     if ($alle.Count -gt 400) { $alle | Select-Object -Last 300 | Set-Content -Path $log -Encoding UTF8 }
+}
+
+# Alle eigenen Sicherungen, neueste zuerst. Nur Namen mit Zeitstempel: Vom 25.12.2026 bis 1.1.2027 stand eine von Hand
+# benannte Kopie (mudita-vor-abgleich-...) beim Sortieren oben. Damit sah jeder Stand wie neu aus, es kam alle fuenf
+# Minuten eine Datei dazu, und die 60 reichten nur noch fuenf Stunden zurueck.
+function Sicherungen {
+    Get-ChildItem -Path $ablage -Filter 'mudita-*.json' | Where-Object { $_.Name -match '^mudita-\d{8}-\d{6}\.json$' } | Sort-Object Name -Descending
 }
 
 # Startet einen Befehl ohne Fenster und bricht nach $sek Sekunden ab (adb hängt manchmal).
@@ -54,14 +62,16 @@ try {
     try { $daten = $text | ConvertFrom-Json } catch { $daten = $null }
     if ($null -eq $daten -or $null -eq $daten.songs -or @($daten.songs).Count -eq 0) { Notiz 'Daten vom Mudita nicht lesbar oder ohne Songs (übersprungen).'; Remove-Item $tmp -Force; exit 0 }
 
-    $letzte = Get-ChildItem -Path $ablage -Filter 'mudita-*.json' | Sort-Object Name -Descending | Select-Object -First 1
+    $letzte = Sicherungen | Select-Object -First 1
     if ($letzte -and (Get-FileHash $letzte.FullName).Hash -eq (Get-FileHash $tmp).Hash) { Remove-Item $tmp -Force; exit 0 }   # unverändert
 
     $ziel = Join-Path $ablage ('mudita-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.json')
     Move-Item -Path $tmp -Destination $ziel -Force
     Notiz ("gesichert: " + (Split-Path $ziel -Leaf) + "  (" + @($daten.songs).Count + " Songs, " + @($daten.gigs).Count + " Gigs)")
 
-    Get-ChildItem -Path $ablage -Filter 'mudita-*.json' | Sort-Object Name -Descending | Select-Object -Skip $behalten | Remove-Item -Force
+    $alle = @(Sicherungen)
+    $letzteProTag = @($alle | Group-Object { $_.Name.Substring(7, 8) } | ForEach-Object { $_.Group[0].Name })
+    $alle | Select-Object -Skip $behalten | Where-Object { $letzteProTag -notcontains $_.Name } | Remove-Item -Force
 } catch {
     try { Notiz ('Fehler: ' + $_.Exception.Message) } catch {}
 }
