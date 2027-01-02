@@ -1489,7 +1489,7 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   selbst in 0:26“, Ziffern 95 px hoch. Titel, Kapo und Tonart stehen schon auf der Tafel, sie bleiben so groß wie vorher. Hält es an, steht
   dort keine Zahl. Die Leiste unter der Liste ist unverändert. Geprüft auf dem stummen Emulator: 228 + 47 + 24 Unit-Tests, alle Abläufe, zwei
   Tipp-Stürme (391, 392), je 0 Fehler, dazu Fotos. Seit 2.1. um 00:38 auf dem Mudita, dort habe ich nur den Hauptbildschirm angesehen.
-- [ ] Z23 **Navigation: ein Druck, und du bist auf der Setliste** (VORSCHLAG vom 2.1., erst mit Jans Ja bauen). Jan: „der hardwareseitige Zurück-Button … hat jetzt
+- [ ] Z23 **Navigation: ein Druck, und du bist auf der Setliste** (Jans Ja am 2.1. nachts: „Ja, bauen“, mit nur einem Archiv. Auf den Mudita erst mit einem weiteren Ja). Jan: „der hardwareseitige Zurück-Button … hat jetzt
   teilweise keine Funktion mehr … als ich dich beauftragt habe, möglichst effizient zu sein, da hatte ich was anderes gemeint … Möglichst wenige
   Klicks sind wichtig. Aber trotzdem eine wirklich gute Übersicht, eine vernünftige Logik dahinter und etwas Einheitliches.“
   - Im Emulator auf 17 Bildschirmen gedrückt: Tot ist die Taste nur auf der Setliste (mit und ohne laufenden Song) und auf der Seite „Ohne Set“.
@@ -1521,3 +1521,9 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   - Offen: Meint Jan mit „Anfang“ die Setliste oder die Übersicht mit den Gigs? Steht als Auswahl in der Frage an ihn.
   - Bilder: `.geraet/vorschlag-navigation-3-2027-01-02.png` (alles) und `.geraet/vorschlag-viele-gigs-2027-01-02.png` (Übersicht), Quelle
     `.geraet/vorschlag-navigation-3-2027-01-02.js` (nicht im Repo, zeigt Jans Songs).
+- [ ] Z24 **Stimmungsliste** (Jans Idee vom 2.1. nachts, per Sprache: NUR PRÜFEN und morgens Vorschläge zeigen, nichts bauen). Eine feste Liste für alle
+  Gigs mit oft gespielten, tanzbaren Songs, um auf die Stimmung im Saal einzugehen. Ein Knopf am Fußschalter und einer in der App: einmal drücken
+  öffnet sie, noch einmal drücken startet sie. Was an dem Abend schon gespielt ist, wird übersprungen, und was aus ihr läuft, gilt auch im Set als
+  gespielt. Zurück ins Set geht es auch ohne Fußschalter, und benutzbar ist sie auch ganz ohne ihn. Seine Bedingungen: „der Button muss so gut
+  platziert sein, dass er die jetzige Form der Trick Track App nicht stört“, „mit einem lange Drücken kann man diese Liste bearbeiten“, „das muss
+  ja alles miteinander richtig gut verzahnt werden“, „das muss wirklich Hand und Fuß haben“.
