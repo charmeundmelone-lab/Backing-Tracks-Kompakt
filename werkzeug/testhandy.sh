@@ -64,5 +64,5 @@ case "${1:-}" in
     log="$O/affe-$2.log"; adbe logcat -c
     adbe shell "monkey -p $P -c android.intent.category.LAUNCHER -s $2 --throttle 110 --pct-touch 74 --pct-motion 4 --pct-majornav 18 --pct-syskeys 0 --pct-nav 0 --pct-trackball 0 --pct-appswitch 0 --pct-flip 0 --pct-rotation 0 --pct-pinchzoom 0 --pct-anyevent 4 ${3:-450}" > "$log" 2>&1
     echo "Saat $2: $(grep -c 'CRASH\|NOT RESPONDING' "$log") Abstürze · $(grep 'Events injected\|aborted' "$log" | tr '\n' ' ')"; abstuerze ;;
-  *) sed -n 2,16p "$0"; exit 1 ;;
+  *) sed -n 2,14p "$0"; exit 1 ;;
 esac
