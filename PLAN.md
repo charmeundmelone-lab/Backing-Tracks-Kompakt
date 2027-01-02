@@ -1511,7 +1511,12 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
     auf den Titel im Archiv „kommt als Nächstes“, bei „Songs dazu“ dagegen „ins Set“. Grau heißt dort „steht in einem anderen Set“, sonst „schon
     gespielt“, dazu andere Filter und Knöpfe. Vorschlag: „Songs dazu“ öffnet das Archiv vom Hauptbildschirm mit offener Filterzeile, im Reiter
     zählt die Set-Länge mit. Überall gilt: Titel = als Nächstes, „+“ = ins Set, „−“ = raus. Nachteil: Beim Bauen muss man das Plus treffen,
-    heute reicht dort die ganze Zeile. Bild `.geraet/vorschlag-ein-archiv-2027-01-02.png`.
+    heute reicht dort die ganze Zeile. Jan dazu: „das klappt gut mit dem Plus“. Bild `.geraet/vorschlag-ein-archiv-2027-01-02.png`.
+  - Frei spielen (Jan am 2.1.: „ich möchte manchmal einfach, ohne dass ich irgendwo, erst 'n Gig öffnen muss oder 'n Set oder so, einfach frei
+    spielen“, „einfach nach Lust und Laune“). Gibt es heute als „Ohne Set spielen“ in der Set-Klappe: Das Archiv geht auf, nichts startet von
+    selbst, nach jedem Song geht es wieder auf, und das bleibt über das Schließen hinaus so (`letztes-set.txt` = `frei:…`), bis Jan ein Set wählt
+    oder ein Gig-Tag kommt. Im neuen Entwurf heißt der Punkt „Frei spielen“ und steht links fest unter den Gigs, nicht rechts unter den Sets
+    (im Bild steht dort noch „Ohne Set“). Links passen dann fünf Gigs ohne Blättern, rechts sechs Sets.
   - Klicks heute → neu: zurück zum Anfang bis zu 5 → 1, nächsten Song beim Singen umwählen 3 → 2, Set aus einem anderen Gig 5 → 3, neuer Gig 4 → 2, anderes Set 2 → 2.
   - Offen: Meint Jan mit „Anfang“ die Setliste oder die Übersicht mit den Gigs? Steht als Auswahl in der Frage an ihn.
   - Bilder: `.geraet/vorschlag-navigation-3-2027-01-02.png` (alles) und `.geraet/vorschlag-viele-gigs-2027-01-02.png` (Übersicht), Quelle
