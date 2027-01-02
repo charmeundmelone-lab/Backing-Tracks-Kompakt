@@ -1576,8 +1576,10 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   - Songauswahl überdenken: An Silvester wären von den zehn vorgeschlagenen um 1:52 Uhr sechs und um 3:07 Uhr acht schon ganz gespielt gewesen, und
     neun der zehn stehen in seinen Neujahr-Sets 3 und 4. Die Liste wäre fast leer, wenn er sie braucht. Besser mehr Songs oder solche, die er nicht
     fest in die Sets legt (25 haben den Stempel „schnell“).
-  - Ohne Bauen ausprobieren: Archiv → Filter → Zeichen „schnell“ zeigt heute schon diese 25, gespielte grau, ein Tipp auf den Titel = kommt als
-    Nächstes. Greift er beim nächsten Gig danach, lohnt die Liste. Die Joker-Liste hat er nie benutzt.
+  - **Jan am 2.1. nachmittags:** Der Filter „schnell“ ist NICHT seine Liste, nicht wieder als Ersatz anbieten. Er meint eine „global gültige
+    Setlist“: Es gibt sie nur einmal, mit Songs, die er selbst aussucht, und sie ist bei jedem Gig dieselbe. So gezeichnet in
+    `.geraet/erklaerung-liste-fuer-alle-gigs-2027-01-02.png`, seine Bestätigung ist offen. Play bleibt dort klein an seinem Platz wie in der App, im
+    Bild „schlank“ war es zu breit.
   - Falle beim Bauen: `folge()` ist nur die Anzeige und das Vorladen. Was wirklich startet, holt `Buehne` an fünf Stellen selbst mit `kommtNach`.
     Ein Zweig nur in `folge()` zeigt „Kiss“ und spielt den Set-Song. Erst eine gemeinsame Rechnung, dann die Liste.
   - Der Taster am Fuß wird erst nach der Messung X1/X2 entschieden, alle vier sind belegt.
@@ -1623,7 +1625,9 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   1. **Kleines Reparatur-Paket (wäre Fassung 42):**
      a) Song aus einem anderen Set mit einem Tipp herüberholen (Z16b), das ist sein Wunsch vom 1.1.
      b) Drei nachgestellte Fehler aus Z17: letzter offener Song heraus → Set 2 liegt bereit; „−“ und gleich „+“ behält die Wahl; „Jetzt“ nur, wenn
-        es etwas tut.
+        es etwas tut. Zum ersten: Die Liste bleibt bei Set 1 stehen, damit „+“ den Song noch zurückholt, nur die Leiste zeigt den ersten Song
+        von Set 2 (mit „Set 2“ daneben). `setFertig` allein würde auf Set 2 springen, und der durchgestrichene Song wäre nicht mehr zu sehen.
+        Erklärbilder Heute/Danach: `.geraet/erklaerung-reparatur-1` bis `-5-2027-01-02.png` (in Worten hatte Jan sie teilweise nicht verstanden).
      c) Kabel vor Bluetooth (`setPreferredDevice` an der Tonspur). Im Audio-Dienst von MuditaOS nachgelesen (`AudioDeviceInventory`): Wer zuletzt
         verbunden wird, bekommt den Ton. Kabel nach den Kopfhörern gesteckt: Kabel. Verbinden sich die Kopfhörer, während das Kabel steckt: Der Ton
         springt in die Kopfhörer. Für den Fußschalter ist Bluetooth am Gig an. Passiert ist es noch nie. Erst am Mudita messen, dann als sicher
