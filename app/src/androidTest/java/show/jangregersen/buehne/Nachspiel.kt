@@ -98,11 +98,16 @@ class Nachspiel : Instrumentation() {
 
     /** Die längste Zeit, die ein Griff auf sich warten ließ: So lange stand die Oberfläche. */
     private var laengsteMs = 0L
+    /** Bei welchem Griff und wann das war. */
+    private var laengsteBei = ""
+    private var zuletzt = "Anfang"
+    private val beginn = SystemClock.elapsedRealtime()
     private fun <T> haupt(tun: () -> T): T {
         var r: Result<T>? = null
         val t = SystemClock.elapsedRealtime()
         runOnMainSync { r = runCatching(tun) }
-        laengsteMs = maxOf(laengsteMs, SystemClock.elapsedRealtime() - t)
+        val dauer = SystemClock.elapsedRealtime() - t
+        if (dauer > laengsteMs) { laengsteMs = dauer; laengsteBei = "$zuletzt, Sekunde ${(t - beginn) / 1000}" }
         return r!!.getOrThrow()
     }
 
@@ -165,7 +170,7 @@ class Nachspiel : Instrumentation() {
 
     private fun ablauf(name: String, tun: (Probe) -> Unit) {
         if (nur !in name) return
-        zeilen += name
+        zeilen += name; zuletzt = name
         val p = neu()
         if (pruefe(haupt { z.songId == p.set1[0] && !z.spielt && z.setId == p.s1 }, "erster Song liegt bereit")) tun(p)
     }
@@ -471,7 +476,7 @@ class Nachspiel : Instrumentation() {
             pruefe(gestartet(y), "Jetzt wechselt auch hier")
             zumEnde(); pruefe(warten(3000) { !z.spielt && z.songId == null }, "danach wartet TrikTrak auf die nächste Wahl")
         }
-        zeilen += "Längster Griff: $laengsteMs ms"
+        zeilen += "Längster Griff: $laengsteMs ms ($laengsteBei)"
     }
 
     // ── Zufällige Finger ─────────────────────────────────────────────────────
@@ -489,7 +494,7 @@ class Nachspiel : Instrumentation() {
         var griffe = 0
         var starts = 0; var letzteNr = haupt { z.startNr }
         val bis = SystemClock.elapsedRealtime() + dauerSek * 1000L
-        fun merke(t: String, tun: () -> Unit) { letzte += t; while (letzte.size > 14) letzte.removeFirst(); haupt(tun) }
+        fun merke(t: String, tun: () -> Unit) { zuletzt = t; letzte += t; while (letzte.size > 14) letzte.removeFirst(); haupt(tun) }
         fun fehl(text: String) { fehler++; zeilen += "  FEHLER Griff $griffe: $text   [${haupt(::lage)}]\n         ${letzte.joinToString(" · ")}" }
         while (SystemClock.elapsedRealtime() < bis && fehler < 5) {
             griffe++
@@ -525,7 +530,7 @@ class Nachspiel : Instrumentation() {
             // Und bereit liegt er auch nicht: Sonst spielte Play ihn noch einmal (Landslide).
             haupt { z.songId?.takeIf { !z.spielt && !ton.blendetAus && ton.positionMs == 0L && z.istRaus(it) } }?.let { fehl("${name(it)} liegt bereit, obwohl er heraus ist") }
         }
-        zeilen += "  $griffe Griffe, $starts Songstarts, längster Griff $laengsteMs ms, Saat $saat"
+        zeilen += "  $griffe Griffe, $starts Songstarts, längster Griff $laengsteMs ms ($laengsteBei), Saat $saat"
     }
 
     // ── Der Abend noch einmal ────────────────────────────────────────────────

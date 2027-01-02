@@ -164,6 +164,8 @@ class MainActivity : ComponentActivity() {
         // Kommt sie nicht auf voll (Gehörschutz-Sperre), zeigt die Wurzel einen großen Hinweis mit
         // Knopf "Ton freigeben" (VolleLautstaerke.gedrosselt).
         show.jangregersen.buehne.audio.VolleLautstaerke.sichtbar(true)
+        // Lange bevor sie kommt: um einen Neustart bitten (2.1.2027).
+        App.buehne.problemMelden { show.jangregersen.buehne.audio.Hoerschutz.meldung(this) }
     }
 
     override fun onStop() {

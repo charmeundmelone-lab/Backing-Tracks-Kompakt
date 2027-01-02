@@ -1316,6 +1316,16 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
 
     fun fehlerWeg() { _zustand.update { it.copy(fehler = null) } }
 
+    /**
+     * Ein Problem, das Zeit hat: steht da, bis Jan es wegtippt oder einen Song startet. Nie, während etwas läuft oder
+     * in der Set-Pause, und nie über einem anderen Problem. [text] wird nur gefragt, wenn es jetzt passt.
+     */
+    fun problemMelden(text: () -> String?) {
+        val z = _zustand.value
+        if (z.spielt || z.pause != null || z.fehler != null || showLaeuft.value) return
+        text()?.let { t -> _zustand.update { it.copy(fehler = t) } }
+    }
+
     fun hinweis(text: String) {
         _zustand.update { it.copy(hinweis = text) }
         hinweisJob?.cancel()

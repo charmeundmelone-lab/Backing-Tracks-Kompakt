@@ -1360,7 +1360,7 @@ Anlegen das alte Set aktiv, das Archiv zeigte also weiter dessen graue Songs.
 - [x] Y6 Am 31.12. um 18:11 mit Jans Ja installiert, 67 Songs und 4 Gigs gleich. Rückweg Fassung 33.
 - [x] Y7 Jan spielt damit. (Silvester-Gig, siehe Arbeitsliste Z.)
 
-## Arbeitsliste Z: Fassung 35 bis 39, Bühne neu gedacht (1.1.2027, nach dem Silvester-Gig)
+## Arbeitsliste Z: Fassung 35 bis 40, Bühne neu gedacht (1.1.2027, nach dem Silvester-Gig)
 
 Jan: „mein giig war grauenhaft. songs nicht mehr gefunden. spontane songwechsel sind durch komische applogik kompliziert. und kein
 speicherplatz auf n mudita.“ Dazu: „songsuch ist auch fummelig. es existiert viel logikballast“, „die app macht keinen spass“, „filtir
@@ -1456,15 +1456,31 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   Geprüft auf dem stummen Emulator: 224 + 47 + 24 Unit-Tests, alle Abläufe (neu: „Große Tafel nur nach einem Songende“), zwei Tipp-Stürme, je 0
   Fehler, dazu alle Wege von Hand mit Fotos. Installiert am 1.1. um 16:17 (Jan: „Ja, bitte jetzt aufspielen“), Daten gleich. Am Mudita nur Start und
   Hauptbildschirm angesehen, Tafel und Pausen-Tipp dort nicht. APK `.geraet/fassung38-2027-01-01.apk`.
-- [ ] Z21 **Fassung 39, Androids Hörschutz nie mehr mitten im Song** (Jan nach dem Neujahrsgig: „android hat gefragt ob ich sicher bin die
+- [ ] Z21 **Androids Hörschutz nie mehr mitten im Song** (Jan nach dem Neujahrsgig: „android hat gefragt ob ich sicher bin die
   lautstärke so laut zu machen … das darf nicht passieren“). Am 1.1. um 18:56:35, 2:49 min im Song, drehte Android auf Stufe 2 von 15.
   Nachgelesen im Android des Mudita (`services.jar`): Jede Minute Musik über der Schwelle an USB, Kabel oder Bluetooth zählt, egal aus
   welcher App, nach 20 Stunden sperrt es. Nach dem OK beginnt der Zähler bei 1. Damit ist B24 überholt, dort hatte TrikTrak nur den Hinweis.
-  Jetzt stellt TrikTrak den Zähler beim Öffnen zurück, solange nichts läuft (`audio/Hoerschutz.kt`): Einstellung schreiben, dann den
-  Ton-Dienst alles neu einlesen lassen (Aufruf 48, gilt nur für dieses MuditaOS, sonst tut er nichts). Braucht einmal ein Recht per adb.
-  Fehlt es oder kommt ein MuditaOS-Update, steht eine Karte auf der Gig-Seite. **Nach jedem Update die Nummer neu nachlesen** (steht in der
-  Datei). Verworfen: andere Ton-Art (`USAGE_ASSISTANT`) würde nicht gezählt, läuft aber über einen Ausgang, der am Mudita Aussetzer hat.
-- [ ] Z22 **Fassung 39, Countdown zur großen Tafel** (Jan: „gut sichtbar bis zum nächsten song. weil manchmal fällt mir nicht auf wenn dder song auf auto
+  - **Fassung 39** (2.1. um 00:38 installiert, Jan: „Ja, aufspielen“, Daten gleich, Recht `WRITE_SECURE_SETTINGS` gegeben) wollte den Zähler bei
+    jedem Öffnen zurückstellen. **Der Mudita lehnt das ab:** Den Ton-Dienst neu einlesen lassen dürfen nur Systemprogramme
+    (`reloadAudioSettings` → SecurityException MANAGE_ROLE_HOLDERS). Im Emulator war das nicht zu sehen.
+  - Darum am 2.1. gegen 00:45 vom Laptop aus zurückgestellt, seitdem zählt er wieder ab null. Das geht nur mit diesem MuditaOS
+    (`…/20261116`) so: `settings put secure unsafe_volume_music_active_ms 2; service call audio 48`. 2 statt 1, sonst hält TrikTrak die Zahl für
+    seine eigene. Der Dienst liest dabei auch alle gespeicherten Lautstärken neu ein: Klingeln über Bluetooth sprang von 9 auf 2
+    (zurückgestellt), also vorher und nachher `dumpsys audio` vergleichen.
+  - **Fassung 40:** Beim Hochfahren liest der Dienst den Zähler aus den Einstellungen, und dort darf TrikTrak lesen und schreiben. Es merkt sich
+    Androids Zahl (`files/hoerschutz.txt`) und stellt sie beim Öffnen, Verlassen und Ausschalten auf Anfang. Jeder Neustart des Mudita setzt
+    die 20 Stunden damit zurück. Ab 12 gezählten Stunden steht beim Öffnen im Problem-Feld „Schalte den Mudita vor dem nächsten Gig einmal aus
+    und wieder ein …“, höchstens einmal pro Stunde, nie während der Show, ein Tipp nimmt es weg. Kommt TrikTrak nicht an den Zähler (z. B. nach
+    einem MuditaOS-Update), steht dort „Steck den Mudita … an den Laptop und sag Claude Bescheid“. Die Karte auf der Gig-Seite aus 39 ist weg.
+  - Geprüft mit 40 auf dem stummen Emulator (Android 15, dort arbeitet der Zähler genauso): 230 + 47 + 24 Unit-Tests, alle Abläufe und ein
+    Tipp-Sturm (401), je 0 Fehler. Ausschalten mit offenem TrikTrak: danach Zähler 1, keine Meldung mehr. Meldung mit und ohne Recht, bei
+    5,5 Stunden keine, Tipp und Play nehmen sie weg, Fotos angesehen. **Noch nicht geprüft: ein Neustart am Mudita selbst.**
+  - Nicht geklärt: In zwei von fünf Stürmen stand die Oberfläche einmal 1,9 und 2,8 s, in den drei danach höchstens 0,1 bis 0,4 s (39 und 40
+    gleich). Das Nachspiel nennt jetzt den Griff dazu. In den drei Läufen war es das Öffnen der App, kein Griff beim Spielen.
+  - Verworfen: andere Ton-Art (`USAGE_ASSISTANT`) würde nicht gezählt, läuft aber über einen Ausgang, der am Mudita Aussetzer hat. Nicht
+    ausprobiert: ein USB-Adapter ohne Mikrofon-Eingang. Gezählt werden nur Kabel, Bluetooth und USB-Headsets, der jetzige gilt als Headset.
+- [x] Z22 **Fassung 39, Countdown zur großen Tafel** (Jan: „gut sichtbar bis zum nächsten song. weil manchmal fällt mir nicht auf wenn dder song auf auto
   weiter läuft“). Solange die Tafel steht und es von selbst weitergeht, gehört der Platz über den Knöpfen nur der Zeit: „startet von
   selbst in 0:26“, Ziffern 95 px hoch. Titel, Kapo und Tonart stehen schon auf der Tafel, sie bleiben so groß wie vorher. Hält es an, steht
-  dort keine Zahl. Die Leiste unter der Liste ist unverändert.
+  dort keine Zahl. Die Leiste unter der Liste ist unverändert. Geprüft auf dem stummen Emulator: 228 + 47 + 24 Unit-Tests, alle Abläufe, zwei
+  Tipp-Stürme (391, 392), je 0 Fehler, dazu Fotos. Seit 2.1. um 00:38 auf dem Mudita, dort habe ich nur den Hauptbildschirm angesehen.

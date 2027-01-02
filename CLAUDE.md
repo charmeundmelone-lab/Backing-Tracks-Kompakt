@@ -53,7 +53,11 @@ Werkstatt benutzen denselben Text- und Ablauf-Code.
 
 ## Übergabe an die nächste Session (geschrieben 2026-11-15, ca. 00:55; Nachträge D, E, F unten drüber)
 
-**Stand 2.1.2027 ~00:40: Fassung 39 GEBAUT, NICHT INSTALLIERT (Z21 Hörschutz, Z22 Countdown zur Tafel), am Mudita läuft 38.** Neujahrsgig mit 38: Jan „passt.“, aber Androids Hörschutz drehte mitten im Song den Ton ab, und er übersieht manchmal, dass es von selbst weitergeht. Zum Aufspielen gehört EINMAL (bleibt bei neuen Fassungen): `adb -s LD20241004967 shell pm grant show.jangregersen.buehne android.permission.WRITE_SECURE_SETTINGS`, beides nur mit Jans Ja. Danach TrikTrak öffnen und prüfen: `dumpsys audio | grep mMusicActiveMs` muss auf 1 springen (vorher 11580001), Lautstärken und `mZenMode` unverändert, `logcat -s Hoerschutz`. Kommt je ein MuditaOS-Update, steht auf der Gig-Seite eine Karte: Aufrufnummer neu nachlesen (`audio/Hoerschutz.kt`).
+**Stand 2.1.2027 ~01:15: Fassung 39 INSTALLIERT (00:38, Jan: „Ja, aufspielen“), Fassung 40 GEBAUT, NICHT INSTALLIERT (Arbeitsliste Z21/Z22).** Neujahrsgig mit 38: Jan „passt.“, aber Androids Hörschutz drehte um 18:56 mitten im Song den Ton ab, und er übersieht manchmal, dass es von selbst weitergeht. Der Countdown zur großen Tafel ist mit 39 drauf.
+- **Hörschutz:** 39 darf den 20-Stunden-Zähler am Mudita nicht selbst zurückstellen (das dürfen nur Systemprogramme) und zeigt darum auf der Gig-Seite dauernd „Steck den Mudita an den Laptop und sag Claude Bescheid“. Gegen 00:45 vom Laptop aus zurückgestellt, seitdem sind 20 Stunden laute Musik frei, gut vier Abende. Fassung 40 zählt mit und bittet ab 12 Stunden um einen Neustart des Mudita, der stellt den Zähler zurück (`audio/Hoerschutz.kt`).
+- **Als Nächstes, nur mit Jans Ja:** `.geraet/fassung40-2027-01-02.apk` installieren, TrikTrak öffnen, den Mudita einmal aus- und einschalten (die PIN tippt Jan). Danach muss `dumpsys audio | grep -E "mMusicActiveMs|mSafeMediaVolumeState"` 1 und INACTIVE zeigen; 0 und ACTIVE hieße, der Mudita liest den Zähler beim Hochfahren nicht ein (im Code nachgelesen, am Gerät noch nie ausprobiert).
+- Das Recht `WRITE_SECURE_SETTINGS` ist gegeben und bleibt bei neuen Fassungen. Rückweg: `adb -s LD20241004967 install -r -d .geraet/fassung38-2027-01-01.apk`.
+- Beim Messen am Mudita: Ist TrikTrak offen, ist der Wecker stumm und `mZenMode` 1, das ist seine Show-Ruhe. Verglichen wird immer bei geschlossenem TrikTrak.
 
 **Stand 1.1.2027 ~16:25: Fassung 38 INSTALLIERT (16:17, Arbeitsliste Z, Jans Ja), davor 37 (15:46) und 36 (14:44).** Auslöser war der misslungene Silvester-Gig (Jan: „grauenhaft“, „die app macht keinen spass“).
 - **Rückweg:** `adb -s LD20241004967 install -r -d .geraet/fassung37-2027-01-01.apk` (auch `fassung36-2027-01-01.apk`, `fassung35-2027-01-01.apk`, `fassung34-2026-12-31.apk`; der Weg 34 → 35 → 34 ist geprüft, Daten bleiben). **NIE deinstallieren**, das löscht alle Sets und Texte (`allowBackup=false`). Werkstatt: `.geraet/werkstatt-vor-2027-01-01.jar`.
@@ -236,7 +240,7 @@ in Set 1 und 2 nichts. Jan hat "Englishman in New York" an den Anfang von Set 1 
 - B23 Show-Ruhe (`audio/ShowRuhe.kt`): "Bitte nicht stören" nur für Medien, solange TrikTrak die
   Lautstärke hält; danach genau die alte Regel zurück (Merker `files/ruhe-vorher.txt`). Jan hat
   den Zugriff erteilt (Einstellungen → Zugriff während „Bitte nicht stören“ → TrikTrak).
-- B24: Androids Gehörschutz-Sperre für Kopfhörer/USB (Kompakt: Stufe 2 von 15, praktisch stumm)
+- B24 (Stand seit 2.1.2027: Z21): Androids Gehörschutz-Sperre für Kopfhörer/USB (Kompakt: Stufe 2 von 15, praktisch stumm)
   blockiert das Hochstellen ohne Meldung und kommt nach Spielzeit wieder. Jetzt großer Hinweis
   "Ton gedrosselt" mit Knopf "Ton freigeben" (`VolleLautstaerke.gedrosselt`, `freigeben()`).
   Simulation: `files/test-leise` + `files/test-gedrosselt`.

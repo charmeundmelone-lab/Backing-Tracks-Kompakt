@@ -33,10 +33,10 @@ import java.io.File
  * Gehörschutz-Sperre (14.11., Jan am Gig: nach der Android-Frage "über den Schwellenwert?" kam kein
  * Ton mehr): Android lässt Kopfhörer/USB-Adapter erst nach einem OK im System-Fenster über eine
  * Schwelle (beim Kompakt Stufe 2 von 15) und schaltet diese Sperre nach 20 Stunden lauter Musik
- * wieder ein, am 1.1.2027 mitten im Song. Seit 2.1.2027 stellt [Hoerschutz] diesen Zähler bei jedem
- * Öffnen zurück. Ist die Sperre doch einmal an (z. B. nach vielen Stunden Podcast), blockiert Android
- * das Hochstellen ohne Meldung: [gedrosselt] meldet das sofort, die App zeigt einen großen Hinweis,
- * und [freigeben] holt das System-Fenster mit dem OK-Knopf von selbst hervor.
+ * wieder ein, am 1.1.2027 mitten im Song. Seit 2.1.2027 zählt [Hoerschutz] mit und meldet sich lange
+ * vorher. Ist die Sperre doch einmal an, blockiert Android das Hochstellen ohne Meldung: [gedrosselt]
+ * meldet das sofort, die App zeigt einen großen Hinweis, und [freigeben] holt das System-Fenster mit
+ * dem OK-Knopf von selbst hervor.
  *
  * Zusammen mit der Lautstärke schaltet [ShowRuhe] "Bitte nicht stören" ein und wieder aus.
  *
@@ -73,10 +73,12 @@ object VolleLautstaerke {
             override fun onReceive(c: Context, i: Intent) {
                 // Entsperrt: Kommt TrikTrak dabei nicht nach vorn, hat Jan es verlassen.
                 if (i.action == Intent.ACTION_USER_PRESENT) gleichPruefen()
+                // Ausschalten, ohne TrikTrak vorher zu verlassen: Auch dann soll der Neustart zählen.
+                else if (i.action == Intent.ACTION_SHUTDOWN) Hoerschutz.mitzaehlen(c)
                 else if (i.getIntExtra(STROM, AudioManager.STREAM_MUSIC) == AudioManager.STREAM_MUSIC) pruefen()
             }
         }
-        val filter = IntentFilter(GEAENDERT).apply { addAction(Intent.ACTION_USER_PRESENT) }
+        val filter = IntentFilter(GEAENDERT).apply { addAction(Intent.ACTION_USER_PRESENT); addAction(Intent.ACTION_SHUTDOWN) }
         ContextCompat.registerReceiver(c, empfaenger, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         // Kopfhörer oder USB dran/ab: Der neue Ausgang hat seine eigene Stufe.
         (c.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.registerAudioDeviceCallback(object : AudioDeviceCallback() {
@@ -92,8 +94,7 @@ object VolleLautstaerke {
     fun sichtbar(an: Boolean) {
         sichtbar = an
         if (an) verlassen = false
-        // Nie, während ein Song, eine Pause oder die Show läuft, und immer vor dem Hochstellen.
-        if (an && !spielt() && !showLaeuft()) ctx?.let { Hoerschutz.zuruecksetzen(it) }
+        ctx?.let { Hoerschutz.mitzaehlen(it) }
         pruefen()
     }
 
