@@ -1500,9 +1500,14 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
     ich ja mehrere Male, ähm, und das ist nur ein Beispiel, dann muss ich ja mehrere Male klicken.“ Im Emulator gezählt: heute bis zu fünfmal
     (Gig umbenennen: Tastatur, Eingabe, Gig-Menü, Gig-Seite, Gig-Liste).
   - Vorschlag: Die Setliste ist der Anfang, **ein Druck auf die Taste führt von jeder Seite sofort dorthin.** Auf der Setliste selbst wechselt sie
-    hin und her: läuft ein Song mit Text, zum Text, sonst zur Übersicht. Die Übersicht ist die Set-Klappe an ihrem Platz, darunter die anderen Gigs (Tipp klappt ihre Sets auf) und „Neuer
-    Gig“. Gig-Liste und Gig-Seite fallen als Wahlseiten weg, Ändern geht über „…“. Alle Nebenseiten bekommen oben links denselben Knopf
+    hin und her: läuft ein Song mit Text, zum Text, sonst zur Übersicht. Die Übersicht liegt
+    an der Stelle der Set-Klappe und hat zwei Spalten: links die Gigs, rechts die Sets des angetippten Gigs und „Ohne Set“, darunter Bearbeiten,
+    Neuer Gig und Fußschalter. Ein Tipp auf einen Gig zeigt nur seine Sets, gewechselt wird erst mit dem Tipp auf ein Set. Gig-Liste und Gig-Seite fallen als Wahlseiten weg, Ändern geht über „…“. Alle Nebenseiten bekommen oben links denselben Knopf
     (Vorschlag 1 vom 1.1.), er geht genau eine Seite zurück und sagt, wohin. Ein Doppeldruck darf nur einmal zählen, weil das E-Ink nachhinkt.
+  - Viele Gigs (Jan: „Und wenn ich mehr Gigs habe, muss ich dann nach unten scrollen oder wie?“): Untereinander passten neben vier Sets nur zwei
+    weitere Zeilen, darum die zwei Spalten. Sechs Gigs und fünf Sets passen ohne Blättern, danach wischt man wie in der Setliste. Der aktuelle Gig
+    steht oben, dann die kommenden, alte unten (heute nach Datum aufsteigend, `SeitenGigs.kt`).
   - Klicks heute → neu: zurück zum Anfang bis zu 5 → 1, nächsten Song beim Singen umwählen 3 → 2, Set aus einem anderen Gig 5 → 3, neuer Gig 4 → 2, anderes Set 2 → 2.
   - Offen: Meint Jan mit „Anfang“ die Setliste oder die Übersicht mit den Gigs? Steht als Auswahl in der Frage an ihn.
-  - Bild: `.geraet/vorschlag-navigation-2-2027-01-02.png`, Quelle `.geraet/vorschlag-navigation-2-2027-01-02.js` (nicht im Repo, zeigt Jans Songs).
+  - Bilder: `.geraet/vorschlag-navigation-3-2027-01-02.png` (alles) und `.geraet/vorschlag-viele-gigs-2027-01-02.png` (Übersicht), Quelle
+    `.geraet/vorschlag-navigation-3-2027-01-02.js` (nicht im Repo, zeigt Jans Songs).
