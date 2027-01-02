@@ -1439,13 +1439,15 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   Nächstes, links = ans Ende); will Jan es zurück, dann nur zusätzlich zu den Knöpfen.
 - [x] Z16 Navigation einfacher, Vorschläge 1–3: aufgegangen in Z23, gebaut am 2.1.
 - [ ] Z16b Songs zwischen Sets umziehen: Vorschlag steht, nur mit Jans Ja bauen. Seit Z23 zeigt „Songs dazu“ bei Songs aus einem anderen Set dessen
-  Namen und ein „−“ (dort herausnehmen), danach „+“ (hierher). Das sind zwei Tipps statt einem, umziehen geht also schon.
+  Namen und ein „−“ (dort herausnehmen), danach „+“ (hierher). Das sind zwei Tipps statt einem, umziehen geht dort also schon. Im Archiv
+  auf dem Hauptbildschirm nicht: Da macht „+“ das „−“ rückgängig, der Song geht an seinen alten Platz im alten Set (`insSet`, `wiederRein`).
 - [ ] Z17 Aus der Gegenprüfung, nach dem Gig: „Danach“ zeigt den laufenden Gast-Song selbst (Folge.kt) · `insSet` beachtet das übergebene
   Set nicht · „−“ und gleich „+“ verliert die Wahl · gelöschter laufender Song · letzter offener Song entfernt, während er nur bereitliegt
   (`setFertig` in `nachruecken()`) · „Jetzt“ ohne Wirkung, wenn nichts folgt · Vermutung: Speichern unter der Sperre bremst (sichtbar
   mit `adb logcat -s Mischpult`, „Tonausgabe lief leer“).
 - [ ] Z18 Vorschläge an Jan: C6 ist jetzt leicht zu lösen (beim Neu-Einlesen Dateien auslassen, deren Song im Papierkorb liegt) · es gibt
-  seit Fassung 24 keinen Knopf mehr, um den Musikordner freizugeben · Songs, die Jan nachmittags über die Hälfte probt, sind abends grau.
+  seit Fassung 24 keinen Knopf mehr, um den Musikordner freizugeben · Songs, die Jan nachmittags nur anspielt, sind abends wieder offen
+  (gelöst am 1.1., `soundcheckVorbei`), ganz gespielte bleiben bis zum nächsten Tag grau.
 - [x] Z19 **Fassung 38, große Tafel nur nach einem Songende** (Jan vor dem Neujahrsgig: „das ist sehr störend … eigentlich nur dazu gedacht, …
   wenn ein Song endet und der neue Song bereitgelegt wird“). Nachgestellt in Fassung 37: Sie kam auch beim zweiten Tipp auf den Song, der
   bereitliegt, und nach jeder Wahl im Archiv, und die Zurück-Taste tat dort nichts. Jetzt gilt eine Regel (`HauptZustand.tafelGilt`,
@@ -1528,7 +1530,13 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
     auf ein Set in der Gig-Seite bearbeitet es, gewählt wird in der Übersicht. „Songs dazu“: nur „+“ stellt ins Set, die Zeile heißt „kommt als Nächstes“.
   - Geprüft auf dem stummen Emulator: 239 + 47 + 24 Unit-Tests, 35 Abläufe (neu: frei spielen, mitten im Set), Tipp-Stürme 11 bis 14 und 1350 zufällige
     Tipps samt Zurück-Taste auf der Oberfläche, alles ohne Fehler. Jede Seite als Foto angesehen, mit und ohne laufenden Song.
-    Bewusste Ausnahme: Ist im Song-Editor die Tastatur offen, klappt der erste Druck nur sie zu.
+  - **Nachtrag 2.1. vormittags, auch in Fassung 41 (Jan: „Bitte löse noch das tastaturproblem mit den zwei Klicks“):** Ein Druck führt jetzt auch
+    bei offener Tastatur zur Setliste, auf jeder Seite (`onInterceptKeyBeforeSoftKeyboard` in `Wurzel`, vorher nur auf der Eingabe-Seite). Nur
+    zuklappen geht mit dem Haken auf der Tastatur. Getipptes am Song bleibt immer, seitdem auch die Notiz (`Seite.Eingabe.sofort`); ein neuer Name
+    oder Gig gilt erst mit OK.
+    Dabei gefunden: Beim Interpret und bei der Tonart lag das Feld unter der Tastatur, man tippte blind. Jetzt rückt es darüber (`ueberDerTastatur`).
+    Prüfung `testhandy.sh tasten` (16 Punkte, 0 Fehler, die alte Fassung fällt durch), dazu eine Probe-Fassung mit dem Platzmachen von
+    Android 12. NICHT geprüft: Jans eigene Tastatur (HeliBoard) am Mudita.
   - `testlauf.sh ablauf|neu|alles|schnell` ist gesperrt: Die Schritte kennen nur die alte Oberfläche und träfen am Mudita etwas anderes. Ersatz:
     `werkzeug/testhandy.sh` (stummer Emulator: Abläufe, Stürme, zufällige Finger, Fotos).
   - Bilder: `.geraet/vorschlag-navigation-3-2027-01-02.png` (alles) und `.geraet/vorschlag-viele-gigs-2027-01-02.png` (Übersicht), Quelle
@@ -1571,3 +1579,20 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   - Vorgeschichte: Die Joker-Liste pro Gig (27.11. bis 18.12.) hat er nie benutzt, sie ist raus. Unterschied jetzt: eine Liste für alle Gigs, ein
     Knopf, sie überspringt von selbst.
   - Offen für Jan: Platz des Knopfs (A), und ob der 2. Druck beim Singen nach dem Song (Favorit) oder sofort wechselt. Dann erst bauen.
+- [ ] Z25 **Alle offenen Vorschläge, sortiert** (Jan am 2.1. vormittags: „Gib mir danach alle deine besten Vorschläge“). Nichts davon ist gebaut,
+  jeder braucht sein Ja. Alles am Code gegengeprüft, damit nichts dabei ist, was es schon gibt.
+  1. Fassung 41 aufspielen (Z23, samt Tastatur). 2. Stimmungsliste (Z24).
+  3. Fußschalter kurz und lang belegen (Arbeitsliste X). Erst X1 und X2 mit Jan, rund zehn Minuten: messen, ob „lang“ am Chocolate geht, und die
+     Tastengruppen absichern. Heute kann ein Tritt auf zwei Taster zugleich alle vier tot machen.
+  4. Song in ein anderes Set schieben (Z16b): auf der Song-Karte (lang drücken) eine Zeile mit allen Sets des Gigs, das jetzige schwarz, ein Tipp auf
+     ein anderes und er zieht ans Ende dieses Sets, mit seinem Haken. Die Setliste selbst bleibt, wie sie ist.
+  5. Kabel vor Bluetooth: Steckt das Kabel, geht der Ton immer dorthin (`setPreferredDevice` an der Tonspur). Heute warnt nur das Schild im Kopf.
+     Am Mudita testen, bevor es als sicher gilt.
+  6. Fehlgriff auf Stopp (P4): ein paar Sekunden lang am freien Platz ganz rechts „weiter ab 1:23“. Stopp bleibt ein Tipp, nichts verrutscht.
+  7. Gelöscht bleibt gelöscht (C6): `Import.eintragen` schaut nicht in den Papierkorb, darum kommen gelöschte Songs zurück, sobald das Abgleichen neue
+     Dateien einlesen lässt. Und die Datei bleibt beim Löschen liegen (rund 70 MB je Song): unter „Gelöscht“ ein Knopf „Platz freigeben“.
+  8. Setliste verschicken: in der Übersicht als PDF teilen, zum Beispiel über WhatsApp, mit leerem Feld für die Tonart (so wie Jan sie am 1.1. wollte).
+  9. Nothing Phone als Ersatz: TrikTrak dort mit denselben Songs und Sets, das Abgleichen hält beide gleich.
+  10. Songs verlustfrei packen (FLAC). Gemessen am 2.1. an sechs Songs: bitgenau gleich, rund 425 → 183 MB (43 %), aus 4,7 GB würden rund 2. Offen: Start,
+      Vorladen und Akku am Mudita; `CodecQuelle` meldet `genau = false`, das muss vorher stimmen. Erst, wenn der Platz knapp wird.
+  - Abgeraten: Wischen in der Liste (Z15). Leiser stellen wegen des Hörschutzes will Jan nicht (Z21).

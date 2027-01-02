@@ -39,15 +39,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onInterceptKeyBeforeSoftKeyboard
-import androidx.compose.ui.input.key.type
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -131,10 +131,8 @@ fun SongKarteSeite(navi: Navi, setId: Long, songId: Long) {
                 Etikett("Notiz")
                 Abstand(4.dp)
                 TextKnopf(song.notiz.ifBlank { "Notiz schreiben" }, Modifier.fillMaxWidth(), if (song.notiz.isBlank()) Art.GESTRICHELT else Art.UMRISS, 50.dp, 17.sp) {
-                    navi.zu(Seite.Eingabe("Notiz", song.notiz, hinweis = "Für „${song.titel}“. Kurz, z. B. „Drop D“ oder „Einsatz nach 2 Takten“. Leer = keine Notiz.") { t ->
-                        songAendern(songId) { it.copy(notiz = t.trim().take(NOTIZ_MAX)) }
-                        navi.zurueck()
-                    })
+                    navi.zu(Seite.Eingabe("Notiz", song.notiz, hinweis = "Für „${song.titel}“",
+                        sofort = { t -> songAendern(songId) { it.copy(notiz = t.trim().take(NOTIZ_MAX)) } }) { navi.zurueck() })
                 }
             }
         }
@@ -229,9 +227,30 @@ private fun Feld(etikett: String, wert: String, modifier: Modifier = Modifier, z
     }
 }
 
+/** Steht die Schreibmarke in dieser Zeile, meldet sie, von wo bis wo die Zeile in der Seite reicht. */
+@Composable
+private fun Modifier.tippzeile(melden: (IntRange) -> Unit): Modifier {
+    val wo = remember { arrayOf(0..0) }
+    return onPlaced { val y = it.positionInParent().y.toInt(); wo[0] = y..y + it.size.height }.onFocusChanged { if (it.hasFocus) melden(wo[0]) }
+}
+
+/**
+ * Die Tastatur verdeckt auf dem Kompakt die halbe Seite, Interpret und Tonart tippte man darum blind (2.1.2027). Liegt die
+ * [zeile] mit der Schreibmarke darunter, rückt der Inhalt hoch: Sie steht dann da, wo sonst der Titel steht, bei einer sehr
+ * hohen Tastatur gerade noch darüber. Ohne Tastatur ändert sich nichts.
+ */
+private fun Modifier.ueberDerTastatur(zeile: () -> IntRange) = clipToBounds().layout { inhalt, platz ->
+    val p = inhalt.measure(platz.copy(minHeight = platz.maxHeight, maxHeight = Constraints.Infinity))
+    layout(p.width, platz.maxHeight) {
+        val zuTief = zeile().last + 14.dp.roundToPx() - platz.maxHeight
+        p.place(0, if (zuTief > 0) -maxOf(zuTief, zeile().first + 2.dp.roundToPx()) else 0)
+    }
+}
+
 @Composable
 private fun DatenReiter(navi: Navi, song: Song) {
     val ctx = LocalContext.current
+    var tippt by remember { mutableStateOf(0..0) }
     val z by App.buehne.zustand.collectAsState()
     val hoertProbe = z.probe && z.songId == song.id && z.spielt
     val tipps = remember { mutableStateListOf<Long>() }
@@ -249,10 +268,10 @@ private fun DatenReiter(navi: Navi, song: Song) {
     DisposableEffect(Unit) { onDispose { if (App.buehne.zustand.value.probe) App.buehne.probeEnde() } }
     Lautstaerketasten { }
     // Seit den Pfeilen (14.11.) enger gebaut, damit Probe/Mixer/Löschen unten sichtbar bleiben.
-    Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 5.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Feld("Titel", song.titel) { t -> songAendern(song.id) { it.copy(titel = t) } }
-        Feld("Interpret", song.interpret) { t -> songAendern(song.id) { it.copy(interpret = t) } }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().ueberDerTastatur { tippt }.padding(start = 14.dp, end = 14.dp, top = 5.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Feld("Titel", song.titel, Modifier.tippzeile { tippt = it }) { t -> songAendern(song.id) { it.copy(titel = t) } }
+        Feld("Interpret", song.interpret, Modifier.tippzeile { tippt = it }) { t -> songAendern(song.id) { it.copy(interpret = t) } }
+        Row(Modifier.tippzeile { tippt = it }, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Feld("Tonart", song.tonart, Modifier.weight(1f)) { t -> songAendern(song.id) { it.copy(tonart = t) } }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Etikett("Kapo")
@@ -511,22 +530,18 @@ fun MixerSeite(navi: Navi, songId: Long) {
 
 // ── Eingabe und Rückfrage ────────────────────────────────────────────────────
 
-@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun EingabeSeite(navi: Navi, s: Seite.Eingabe) {
     var text by remember(s) { mutableStateOf(s.start) }
     val fokus = remember { FocusRequester() }
     LaunchedEffect(s) { runCatching { fokus.requestFocus() } }
-    // Die Tastatur gehört zu dieser Seite: Ein Druck auf Zurück verlässt sie gleich ganz. Android schlösse sonst erst nur die Tastatur.
-    Column(Modifier.fillMaxSize().onInterceptKeyBeforeSoftKeyboard { e ->
-        if (e.key == Key.Back && e.type == KeyEventType.KeyUp) navi.taste()
-        e.key == Key.Back
-    }) {
+    Column(Modifier.fillMaxSize()) {
         SeitenKopf(navi, s.titel)
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (s.hinweis.isNotBlank()) T(s.hinweis, textStil(16.sp))
+            // Wird es mit der Tastatur eng, gibt der Hinweis nach, nie das Feld oder „OK“.
+            if (s.hinweis.isNotBlank()) T(s.hinweis, textStil(16.sp), Modifier.weight(1f, fill = false), zeilen = 4)
             BasicTextField(
-                value = text, onValueChange = { text = it }, singleLine = true, textStyle = textStil(24.sp),
+                value = text, onValueChange = { text = it; s.sofort(it) }, singleLine = true, textStyle = textStil(24.sp),
                 keyboardOptions = KeyboardOptions(keyboardType = if (s.zahl) KeyboardType.Number else KeyboardType.Text, capitalization = KeyboardCapitalization.Sentences, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { s.ok(text) }),
                 modifier = Modifier.fillMaxWidth().height(58.dp).border(2.5.dp, Schwarz, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp).focusRequester(fokus)

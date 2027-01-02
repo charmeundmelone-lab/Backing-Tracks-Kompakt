@@ -12,6 +12,7 @@
 #   … spiel ablaeufe [Name]             Abläufe aus Nachspiel.kt, alle oder nur die, die so heißen
 #   … spiel sturm SAAT [SEKUNDEN]       Tipp-Sturm; vor einer neuen Fassung mehrere Saaten, eine allein übersieht Seltenes
 #   … affe SAAT [TIPPS]                 zufällige Finger samt Zurück-Taste auf der echten Oberfläche, zählt Abstürze
+#   … tasten                            auf jeder Seite mit Tastatur tippen: Feld zu sehen, EIN Druck zur Setliste, Text noch da (rund 1,5 Minuten)
 set -u
 export MSYS_NO_PATHCONV=1
 R="$(cd "$(dirname "$0")/.." && pwd -W)"
@@ -64,5 +65,6 @@ case "${1:-}" in
     log="$O/affe-$2.log"; adbe logcat -c
     adbe shell "monkey -p $P -c android.intent.category.LAUNCHER -s $2 --throttle 110 --pct-touch 74 --pct-motion 4 --pct-majornav 18 --pct-syskeys 0 --pct-nav 0 --pct-trackball 0 --pct-appswitch 0 --pct-flip 0 --pct-rotation 0 --pct-pinchzoom 0 --pct-anyevent 4 ${3:-450}" > "$log" 2>&1
     echo "Saat $2: $(grep -c 'CRASH\|NOT RESPONDING' "$log") Abstürze · $(grep 'Events injected\|aborted' "$log" | tr '\n' ' ')"; abstuerze ;;
-  *) sed -n 2,14p "$0"; exit 1 ;;
+  tasten) daten > /dev/null; auf; sleep 3; node "$R/werkzeug/testhandy.js" tasten "$SDK/platform-tools/adb.exe" "$O/daten/bestand.json" ;;
+  *) sed -n 2,15p "$0"; exit 1 ;;
 esac

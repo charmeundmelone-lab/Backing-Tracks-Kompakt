@@ -38,8 +38,9 @@ Werkstatt benutzen denselben Text- und Ablauf-Code.
 2. Installieren nur mit Jans Ja: `sh werkzeug/testlauf.sh wartend` (wartet 3 min ohne Musik, sichert,
    vergleicht, öffnet danach TrikTrak einmal und gibt „Bitte nicht stören“ zurück).
 3. Bedienung auf dem stummen Test-Handy am Laptop prüfen, nicht am Mudita: `sh werkzeug/testhandy.sh start` (im
-   Hintergrund), `bereit`, dann `spiel ablaeufe`, mehrere Saaten `spiel sturm` und `affe`. Jeder neue Ablauf
-   bekommt einen Schritt in `Nachspiel.kt`. Die alten Läufe `testlauf.sh ablauf|neu|alles|schnell` sind gesperrt.
+   Hintergrund), `bereit`, dann `spiel ablaeufe`, mehrere Saaten `spiel sturm`, `affe` und, sobald ein Textfeld oder
+   die Zurück-Taste betroffen ist, `tasten` (Bildschirm-Tastatur). Jeder neue Ablauf bekommt einen Schritt in
+   `Nachspiel.kt`. Die alten Läufe `testlauf.sh ablauf|neu|alles|schnell` sind gesperrt.
 4. Fotos jedes geänderten Bildschirms ansehen (`testhandy.sh tour`, viele auf einem Blatt): nichts abgeschnitten,
    nichts verdeckt (Hinweise liegen unten über der Liste), Schrift groß genug.
 5. Danach: `mZenMode` aus, Jans `bestand.json` vorher/nachher gleich bzw. jede Abweichung per diff erklärt.
@@ -53,10 +54,11 @@ Werkstatt benutzen denselben Text- und Ablauf-Code.
 
 ## Übergabe an die nächste Session (geschrieben 2026-11-15, ca. 00:55; Nachträge D, E, F unten drüber)
 
-**Stand 2.1.2027 ~03:30: Fassung 41 GEBAUT, NICHT INSTALLIERT (Arbeitsliste Z23, Jans „Ja, bauen“). Auf den Mudita erst mit einem weiteren Ja, das habe ich ihm versprochen.** Installiert ist Fassung 40. APK `.geraet/fassung41-2027-01-02.apk`, Bild für Jan `.geraet/fassung41-navigation-gebaut-2027-01-02.png`.
+**Stand 2.1.2027 ~10:15: Fassung 41 GEBAUT, NICHT INSTALLIERT (Arbeitsliste Z23, Jans „Ja, bauen“). Auf den Mudita erst mit einem weiteren Ja, das habe ich ihm versprochen.** Installiert ist Fassung 40. APK `.geraet/fassung41-2027-01-02.apk`, Bild für Jan `.geraet/fassung41-navigation-gebaut-2027-01-02.png`.
 - **Neue Navigation:** Die Setliste ist der Anfang. Die Zurück-Taste führt von jeder Seite mit EINEM Druck dorthin (Jan: zum Anfang nie mehrmals drücken). Auf der Setliste wechselt sie zum Text, wenn ein Song mit Text läuft, sonst zur Übersicht. Die Regel steht an einer Stelle, `druck` in `ui/Wurzel.kt`, nie pro Seite neu erfinden. `ui/Uebersicht.kt` (links Gigs, rechts Sets, „Frei spielen“) ersetzt Set-Klappe, Gig-Liste und „Ohne Set“. Jede Nebenseite hat oben links `SeitenKopf` mit „‹ wohin“, eine Seite zurück.
 - **Ein Archiv statt zwei:** „Songs dazu“ ist das Archiv vom Hauptbildschirm mit offener Filterzeile. Überall gilt: Titel = kommt als Nächstes, „+“ = ins Set, „−“ = raus, auch aus einem anderen Set.
-- **Als Nächstes:** (1) Sagt Jan Ja: `testlauf.sh wartend`, am Mudita Setliste, Übersicht, Text und Zurück-Taste ansehen. (2) Stimmungsliste (Z24): geprüft, Vorschläge mit drei Bildern liegen bei ihm. NICHT bauen, bevor er Ja sagt.
+- **Tastatur (2.1. vormittags, Jans Auftrag, steckt in derselben APK):** Auch bei offener Bildschirm-Tastatur reicht EIN Druck auf Zurück. `Wurzel` fängt ihn vor der Tastatur ab, für alle Seiten, darum auf einzelnen Seiten nichts Eigenes einbauen. Nur zuklappen = Haken auf der Tastatur. Was Jan an einem Song tippt, ist mit jedem Buchstaben gespeichert (Notiz über `Seite.Eingabe.sofort`), Namen und neue Gigs brauchen OK. Das Feld, in dem er tippt, rückt über die Tastatur (`ueberDerTastatur` in `SeitenSong.kt`). Das Test-Handy hat Android 15 und macht der Tastatur keinen Platz, der Mudita (Android 12) tut es selbst; `imePadding()` in `Wurzel` gleicht das aus.
+- **Als Nächstes:** (1) Sagt Jan Ja: `testlauf.sh wartend`, am Mudita Setliste, Übersicht, Text und Zurück-Taste ansehen, dazu die Tastatur (HeliBoard: Feld darüber, ein Druck, Haken klappt zu). (2) Stimmungsliste (Z24): geprüft, Vorschläge mit drei Bildern liegen bei ihm. NICHT bauen, bevor er Ja sagt.
 - NICHT geprüft am Mudita: alles aus 41, dazu aus 39/40 Fußschalter und echter Ton, die großen Ziffern vom Mikroständer aus, Abgleichen während ein Song läuft, ein Song über das Kabel nach dem Neustart.
 
 **Stand 2.1.2027 ~01:45: Fassung 40 INSTALLIERT (01:21, Jans Ja per Sprache), davor 39 (00:38). Arbeitsliste Z21/Z22 fertig.** Neujahrsgig mit 38: Jan „passt.“, aber Androids Hörschutz drehte um 18:56 mitten im Song den Ton ab, und er übersieht manchmal, dass es von selbst weitergeht. Seit 39 steht zur großen Tafel ein großer Countdown.

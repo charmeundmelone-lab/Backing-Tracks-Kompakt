@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -24,8 +25,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onInterceptKeyBeforeSoftKeyboard
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
@@ -67,7 +74,8 @@ sealed class Seite {
     /** Fußschalter: was tut jeder Taster (30.12.). */
     data object Fuss : Seite()
     data class FussWahl(val taste: Taste) : Seite()
-    class Eingabe(val titel: String, val start: String, val zahl: Boolean = false, val hinweis: String = "", val ok: (String) -> Unit) : Seite()
+    /** [sofort] gilt bei jedem Buchstaben: Was Jan zu einem Song tippt, bleibt auch dann, wenn er mit der Zurück-Taste geht. Namen und neue Gigs brauchen [ok]. */
+    class Eingabe(val titel: String, val start: String, val zahl: Boolean = false, val hinweis: String = "", val sofort: (String) -> Unit = {}, val ok: (String) -> Unit) : Seite()
     class Frage(val titel: String, val text: String, val ja: String, val aktion: () -> Unit) : Seite()
     class Menue(val titel: String, val punkte: List<Pair<String, () -> Unit>>) : Seite()
 }
@@ -236,11 +244,18 @@ fun fussTritt(navi: Navi, t: Taste) {
 
 // ── Wurzel ───────────────────────────────────────────────────────────────────
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun Wurzel(navi: Navi, beenden: () -> Unit) {
     // TrikTrak geht mit Zurück nie aus Versehen zu (B18). Verlassen geht über die Home-Taste.
     BackHandler { navi.taste() }
-    Box(Modifier.fillMaxSize().background(Weiss).pointerInput(Unit) {
+    // Ist die Tastatur offen, bekäme sie den Druck zuerst und klappte nur zu. Hier kommt er vorher an, auf jeder Seite
+    // (2.1.2027, Jan: „das tastaturproblem mit den zwei Klicks“). Nur zuklappen geht mit dem Haken auf der Tastatur.
+    Box(Modifier.fillMaxSize().background(Weiss).onInterceptKeyBeforeSoftKeyboard { e ->
+        if (e.key == Key.Back && e.type == KeyEventType.KeyUp && !e.nativeKeyEvent.isCanceled) navi.taste()
+        e.key == Key.Back
+    // Platz für die Tastatur: Der Mudita (Android 12) verkleinert die Seite selbst, ab Android 15 muss die App es tun.
+    }.imePadding().pointerInput(Unit) {
         awaitEachGesture {
             val runter = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (!Tippsperre.gilt(runter.uptimeMillis)) return@awaitEachGesture
