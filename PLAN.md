@@ -1476,6 +1476,8 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
     Tipp-Sturm (401), je 0 Fehler. Ausschalten mit offenem TrikTrak: danach Zähler 1, keine Meldung mehr. Meldung mit und ohne Recht, bei
     5,5 Stunden keine, Tipp und Play nehmen sie weg, Fotos angesehen. Installiert am 2.1. um 01:21 (Jan: „dann spielen wir
     jetzt mal die neue Fassung erst mal drauf“), Daten gleich. **Neustart am Mudita um 01:23: danach Zähler 1, Sperre INACTIVE, Daten gleich.**
+    Beim Neustart stellt Android das Kabel auf Stufe 2 und Bluetooth auf 10 (vorher je 15). TrikTrak stellt beim Öffnen und 1,5 s nach dem
+    Einstecken wieder auf voll, das habe ich nur im Code gelesen. **Noch nicht gehört: ein Song über das Kabel nach einem Neustart.**
     Jan kennt den Neustart und bleibt dabei. Den Mudita leiser stellen und am Pult ausgleichen „kommt nicht in Frage“.
   - Denkbare Ergänzung, nur mit Jans Ja: Die Sicherung am Laptop (läuft alle 5 min, wenn der Mudita dranhängt) stellt den Zähler gleich mit zurück.
   - Nicht geklärt: In zwei von fünf Stürmen stand die Oberfläche einmal 1,9 und 2,8 s, in den drei danach höchstens 0,1 bis 0,4 s (39 und 40
@@ -1487,16 +1489,20 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   selbst in 0:26“, Ziffern 95 px hoch. Titel, Kapo und Tonart stehen schon auf der Tafel, sie bleiben so groß wie vorher. Hält es an, steht
   dort keine Zahl. Die Leiste unter der Liste ist unverändert. Geprüft auf dem stummen Emulator: 228 + 47 + 24 Unit-Tests, alle Abläufe, zwei
   Tipp-Stürme (391, 392), je 0 Fehler, dazu Fotos. Seit 2.1. um 00:38 auf dem Mudita, dort habe ich nur den Hauptbildschirm angesehen.
-- [ ] Z23 **Navigation: drei Bildschirme, eine Taste** (VORSCHLAG vom 2.1., erst mit Jans Ja bauen). Jan: „der hardwareseitige Zurück-Button … hat jetzt
+- [ ] Z23 **Navigation: ein Druck, und du bist auf der Setliste** (VORSCHLAG vom 2.1., erst mit Jans Ja bauen). Jan: „der hardwareseitige Zurück-Button … hat jetzt
   teilweise keine Funktion mehr … als ich dich beauftragt habe, möglichst effizient zu sein, da hatte ich was anderes gemeint … Möglichst wenige
   Klicks sind wichtig. Aber trotzdem eine wirklich gute Übersicht, eine vernünftige Logik dahinter und etwas Einheitliches.“
   - Im Emulator auf 17 Bildschirmen gedrückt: Tot ist die Taste nur auf der Setliste (mit und ohne laufenden Song) und auf der Seite „Ohne Set“.
     Das kam mit Fassung 37 (`Navi.taste`), damit ein Druck zu viel nicht bei den Gigs landet. Sonst geht sie überall eine Seite zurück.
   - Dazu uneinheitlich: Ein Set wählt man an drei Stellen (Set-Klappe, Gig-Seite, Gig-Liste). „Alle Gigs“ öffnet nur den einen Gig. Nach einer Wahl
     im Archiv kommt beim Singen der Text von selbst zurück, nach einer Wahl in der Setliste nicht.
-  - Vorschlag: Text ⇄ Setliste ⇄ Übersicht. Die Taste wechselt hin und her: läuft ein Song mit Text, zwischen Text und Setliste, sonst zwischen
-    Setliste und Übersicht. Die Übersicht ist die Set-Klappe an ihrem Platz, darunter die anderen Gigs (Tipp klappt ihre Sets auf) und „Neuer
+  - Im ersten Entwurf ging die Taste Seite für Seite zurück. Jans Einwand (2.1., per Sprache): „wenn ich jetzt zum Anfang gehen will, dann muss
+    ich ja mehrere Male, ähm, und das ist nur ein Beispiel, dann muss ich ja mehrere Male klicken.“ Im Emulator gezählt: heute bis zu fünfmal
+    (Gig umbenennen: Tastatur, Eingabe, Gig-Menü, Gig-Seite, Gig-Liste).
+  - Vorschlag: Die Setliste ist der Anfang, **ein Druck auf die Taste führt von jeder Seite sofort dorthin.** Auf der Setliste selbst wechselt sie
+    hin und her: läuft ein Song mit Text, zum Text, sonst zur Übersicht. Die Übersicht ist die Set-Klappe an ihrem Platz, darunter die anderen Gigs (Tipp klappt ihre Sets auf) und „Neuer
     Gig“. Gig-Liste und Gig-Seite fallen als Wahlseiten weg, Ändern geht über „…“. Alle Nebenseiten bekommen oben links denselben Knopf
-    („‹ Set 1“, Vorschlag 1 vom 1.1.), die Taste tut dasselbe. Ein Doppeldruck darf nur einmal zählen, weil das E-Ink nachhinkt.
-  - Klicks heute → neu: nächsten Song beim Singen umwählen 3 → 2, Set aus einem anderen Gig 5 → 3, neuer Gig 4 → 2, anderes Set 2 → 2.
-  - Bild: `.geraet/vorschlag-navigation-2027-01-02.png`, Quelle `.geraet/vorschlag-navigation-2027-01-02.js` (nicht im Repo, zeigt Jans Songs).
+    (Vorschlag 1 vom 1.1.), er geht genau eine Seite zurück und sagt, wohin. Ein Doppeldruck darf nur einmal zählen, weil das E-Ink nachhinkt.
+  - Klicks heute → neu: zurück zum Anfang bis zu 5 → 1, nächsten Song beim Singen umwählen 3 → 2, Set aus einem anderen Gig 5 → 3, neuer Gig 4 → 2, anderes Set 2 → 2.
+  - Offen: Meint Jan mit „Anfang“ die Setliste oder die Übersicht mit den Gigs? Steht als Auswahl in der Frage an ihn.
+  - Bild: `.geraet/vorschlag-navigation-2-2027-01-02.png`, Quelle `.geraet/vorschlag-navigation-2-2027-01-02.js` (nicht im Repo, zeigt Jans Songs).
