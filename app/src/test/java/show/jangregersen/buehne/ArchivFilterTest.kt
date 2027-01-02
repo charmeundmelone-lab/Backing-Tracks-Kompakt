@@ -10,12 +10,11 @@ import show.jangregersen.buehne.daten.Tempo
 import show.jangregersen.buehne.ui.ArchivBlick
 import show.jangregersen.buehne.ui.ArchivFilter
 import show.jangregersen.buehne.ui.HauptZustand
-import show.jangregersen.buehne.ui.Navi
 import show.jangregersen.buehne.ui.Seite
 import show.jangregersen.buehne.ui.filterbar
 import show.jangregersen.buehne.ui.kapos
 
-/** Filter im Archiv und die Zurück-Taste (1.1.2027). */
+/** Filter im Archiv (1.1.2027). */
 class ArchivFilterTest {
     private fun song(id: Long, titel: String, kapo: Int = 0, tempo: Int = Tempo.OHNE) = Song(id, titel, kapo = kapo, tempo = tempo, pfad = "$id.wav")
     private val songs = listOf(
@@ -96,15 +95,10 @@ class ArchivFilterTest {
         assertTrue(archiv.feld); assertFalse(archiv.filterZeile); assertFalse(archiv.filter.aktiv); assertFalse(archiv.kuenstler)
     }
 
+    /** Beim Füllen eines Sets steht gleich die Liste mit der Filterzeile da, aber ohne Filter (Jan: „filtir sind toll um playlists zu erstelln“). */
     @Test fun jedeSeiteSongsDazuFaengtOhneFilterAn() {
         val erste = Seite.Archiv(1); erste.blick.filter.kapoTipp(2)
-        assertFalse(Seite.Archiv(1).blick.filter.aktiv)
-    }
-
-    @Test fun zurueckTasteBleibtBeimHauptbildschirmStehen() {
-        val navi = Navi()
-        val vorher = navi.stapel.toList()
-        repeat(3) { navi.taste() }
-        assertEquals(Seite.Setliste, navi.oben); assertEquals(vorher, navi.stapel.toList())
+        val blick = Seite.Archiv(1).blick
+        assertFalse(blick.feld); assertTrue(blick.filterZeile); assertFalse(blick.filter.aktiv); assertNull(blick.buchstabe)
     }
 }

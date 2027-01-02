@@ -468,13 +468,24 @@ class Nachspiel : Instrumentation() {
             haupt { b.ausSetNehmen(p.s1, p.set1[0]); b.insSet(p.s1, p.set1[0]) }; SystemClock.sleep(3200)
             pruefe(haupt { z.songId == p.set1[0] && !z.spielt && ton.positionMs == 0L && liste(p.s1) == p.set1 }, "er liegt wieder am Anfang bereit")
         }
-        ablauf("Ohne Set") { p ->
+        ablauf("Frei spielen") { p ->
             val (x, y) = p.archiv
             haupt { b.ohneSet(); b.frei(x); b.playPause() }
             pruefe(gestartet(x) && haupt { z.frei }, "frei aus dem Archiv")
             bisStelle(40); haupt { b.frei(y); b.jetzt() }
             pruefe(gestartet(y), "Jetzt wechselt auch hier")
             zumEnde(); pruefe(warten(3000) { !z.spielt && z.songId == null }, "danach wartet TrikTrak auf die nächste Wahl")
+        }
+        ablauf("Mitten im Set frei spielen und zurück") { p ->
+            val x = p.archiv[0]
+            los(p, 40); haupt { b.ohneSet() }
+            pruefe(haupt { laeuft(p.set1[0]) && danach() == null }, "der Song läuft weiter, danach ist frei")
+            haupt { b.frei(x); b.jetzt() }; pruefe(gestartet(x) && haupt { z.frei }, "Archiv-Song läuft ohne Set")
+            bisStelle(40); haupt { b.setWaehlen(p.s1) }
+            pruefe(haupt { laeuft(x) && danach() == p.set1[1] }, "Set 1 gewählt: danach kommt der erste offene Song")
+            zumEnde(); pruefe(warten(4000) { !z.spielt && z.setId == p.s1 && z.songId == p.set1[1] }, "er liegt bereit, und das Set ist, wie es war")
+            pruefe(haupt { liste(p.s1) == p.set1 }, "der freie Song steht nicht im Set")
+            haupt { b.playPause() }; pruefe(gestartet(p.set1[1]), "Play spielt dort weiter")
         }
         zeilen += "Längster Griff: $laengsteMs ms ($laengsteBei)"
     }

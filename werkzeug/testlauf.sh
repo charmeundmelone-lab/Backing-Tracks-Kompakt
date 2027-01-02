@@ -5,15 +5,9 @@
 #   sh werkzeug/testlauf.sh installieren   Mudita-Daten sichern, App installieren, Daten vergleichen,
 #                                          danach „Bitte nicht stören“ zurückgeben (GERÄTE-REGEL: nur mit Jans Ja im Chat)
 #   sh werkzeug/testlauf.sh wartend        wie installieren, aber erst nach 3 min ohne Musik (Jan spielt evtl.)
-#   sh werkzeug/testlauf.sh ablauf         Bedienung am Mudita im TESTMODUS durchspielen: eigene
-#                                          Spielwiese (Gig "Testlauf"), Jans Daten bleiben unberührt.
-#                                          Fotos + Bericht nach .geraet/testlauf/ (uebersicht.html)
-#   sh werkzeug/testlauf.sh alles          bauen, dann ablauf (installiert NICHT)
-#   sh werkzeug/testlauf.sh schnell        bauen, installieren, ablauf in einem Rutsch (nur mit Jans Ja)
 #
-# Der Ablauf bricht sofort ab, wenn TrikTrak gerade einen Song spielt, wenn eine andere App nach
-# vorne kommt (Jan benutzt den Mudita) oder wenn der Bildschirm gesperrt ist. Am Ende werden
-# Jans Daten (bestand.json) vorher/nachher Byte für Byte verglichen.
+# GESPERRT seit 2.1.2027: ablauf, neu, alles, schnell. Sie tippen nach den Wörtern der alten Oberfläche und
+# träfen am Mudita heute etwas anderes. Die Bedienung prüft Nachspiel.kt auf dem stummen Emulator, dazu Fotos.
 set -u
 # Umlaute beim Vergleichen (grep -i) richtig behandeln.
 export LC_ALL=C.UTF-8
@@ -465,12 +459,9 @@ neu() {
 }
 
 case "${1:-}" in
-  neu) neu ;;
   bauen) bauen ;;
   installieren) installieren ;;
   wartend) wartend ;;
-  ablauf) ablauf ;;
-  alles) bauen; ablauf ;;
-  schnell) bauen; installieren; ablauf ;;
-  *) sed -n 2,15p "$0" ;;
+  ablauf|neu|alles|schnell) echo "GESPERRT: Dieser Ablauf kennt nur die alte Oberfläche und würde am Mudita Falsches antippen. Siehe Kopf dieser Datei."; exit 5 ;;
+  *) sed -n 2,10p "$0" ;;
 esac

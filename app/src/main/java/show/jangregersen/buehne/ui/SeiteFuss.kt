@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -53,7 +54,8 @@ fun FussSeite(navi: Navi) {
     LaunchedEffect(Unit) { App.fuss.nochmal() }
     LaunchedEffect(nr) { if (nr > 0) { delay(TRITT_ZEIGEN_MS); tritt = null } }
 
-    Rahmen(navi, "TrikTrak", "Fußschalter") {
+    Column(Modifier.fillMaxSize()) {
+        SeitenKopf(navi, "Fußschalter")
         Column(Modifier.padding(horizontal = 14.dp).weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(26.dp).tipp { if (stand == FussFunk.Stand.KOPPELN) ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, verticalAlignment = Alignment.CenterVertically) {
                 T(
@@ -107,7 +109,8 @@ fun FussWahlSeite(navi: Navi, taste: Taste) {
     val genaue = remember { App.buehne.songsMitTeilen() }
     // Auch hier löst ein Tritt nichts aus.
     Fusstasten { }
-    Rahmen(navi, "Fußschalter", "Taster $taste tut …") {
+    Column(Modifier.fillMaxSize()) {
+        SeitenKopf(navi, "Taster $taste tut …")
         SeitenListe(
             eintraege = Tat.entries, zeilenHoehe = 64.dp, modifier = Modifier.weight(1f), schluessel = "fusswahl-$taste", oben = 6.dp,
             zeige = remember(taste) { Zeige(jetzt.ordinal, nurWennVerdeckt = true) }

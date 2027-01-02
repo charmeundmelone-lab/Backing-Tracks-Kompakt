@@ -601,7 +601,7 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         _zustand.update { it.copy(setDurch = null, setDanach = null, danach = null) }
     }
 
-    /** Set-Klappe „Ohne Set“: Jan spielt frei aus dem Archiv. Läuft gerade ein Song, erst danach. */
+    /** „Frei spielen“ in der Übersicht: Jan spielt aus dem Archiv, ohne Set. Läuft gerade ein Song, erst danach. */
     fun ohneSet() {
         val z = _zustand.value
         if (z.probe) { hinweis("Erst das Probehören beenden."); return }
@@ -615,7 +615,7 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         ohneSetJetzt()
     }
 
-    /** Aus welchem Gig Jan ins freie Spielen ging: die Set-Klappe zeigt dessen Sets für den Rückweg. */
+    /** Aus welchem Gig Jan ins freie Spielen ging: In der Übersicht steht er oben, mit seinen Sets für den Rückweg. */
     var gigVorFrei: Long? = null
         private set
 
@@ -930,6 +930,9 @@ class Buehne(private val app: Application, private val ablage: Ablage) {
         val z = _zustand.value
         return z.spielt || (z.pause == null && engine.hatSpuren && engine.positionMs > 0)
     }
+
+    /** Ein Song mit Text läuft oder steht mittendrin auf Pause: Die Zurück-Taste führt dann von der Setliste zum Text (2.1.2027). */
+    fun textDran(): Boolean = !_zustand.value.probe && angespielt() && ablage.jetzt.song(_zustand.value.songId)?.lyrics?.isNotBlank() == true
 
     /**
      * Gewähltes Set beginnt nach dem laufenden Song: jetzt bereitlegen. true = ist passiert.

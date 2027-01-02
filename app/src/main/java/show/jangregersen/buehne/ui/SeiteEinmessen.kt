@@ -1,6 +1,5 @@
 package show.jangregersen.buehne.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -43,8 +42,8 @@ import show.jangregersen.buehne.lyrics.Zeitplan
  * „<Teil> kommt jetzt“ (12.12.: der geplante Teil kommt in der Aufnahme nicht, ein Tipp wirft ihn
  * raus und misst den nächsten anderen Teil ein; ersetzt „Auslassen“) und „Anderer Teil“ (alles
  * andere, aus der Liste). Läuft der Song bis zum Ende und es stehen noch geplante Teile offen,
- * fragt die Seite einmal: „Diese Teile kamen nicht. Weglassen?“. „Fertig“ geht ohne Frage zurück
- * (dann wird später weiter eingemessen).
+ * fragt die Seite einmal: „Diese Teile kamen nicht. Weglassen?“. Der Knopf oben links geht ohne Frage
+ * zurück (dann wird später weiter eingemessen).
  * [vonVorn]: vorher alle Zeiten löschen (erst, wenn der Song wirklich läuft).
  */
 @Composable
@@ -108,17 +107,8 @@ fun EinmessenSeite(navi: Navi, songId: Long, abMs: Long = 0, vonVorn: Boolean = 
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().background(Schwarz).padding(start = 18.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Etikett("Einmessen", farbe = Weiss)
-                    LaufZeit(dauer)
-                }
-                T(song.titel, titelStil(24.sp, Weiss), zeilen = 1)
-            }
-            // Während der Frage am Songende kein „Fertig“: es wäre dasselbe wie „Behalten“.
-            if (!restFrage) WeisserKnopfImBand("Fertig") { fertig() }
-        }
+        // Gespeichert ist schon jeder Tipp. Bei der Frage am Songende heißt Zurück „Behalten“.
+        SeitenKopf(navi, song.titel, stand = { Etikett("Einmessen", farbe = Weiss); LaufZeit(dauer) }, zurueck = { fertig() })
         if (restFrage) {
             RestFrage(Einmessung.uebrig(ablauf).map { Ablauf.name(abschnitte, ablauf[it]) }, Modifier.weight(1f),
                 weglassen = { setzen(Einmessung.ohneUebrige(ablauf)); fertig() }, behalten = { fertig() })

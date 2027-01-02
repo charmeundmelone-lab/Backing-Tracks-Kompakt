@@ -26,7 +26,7 @@ data class Geloescht(
         const val GANZ = -1
         /** So viele bleiben in der Datei, egal wie alt. Nach Anzahl statt nach Datum: Eine falsch gehende Uhr wirft so nichts weg. */
         const val HOECHSTENS = 100
-        /** So lange stehen sie zum Zurückholen in der Gig-Liste. */
+        /** So lange stehen sie zum Zurückholen in der Übersicht unter „Gelöscht“. */
         const val TAGE = 30
     }
 }
@@ -126,5 +126,5 @@ fun Geloescht.wann(jetzt: LocalDateTime = LocalDateTime.now(), zone: ZoneId = Zo
 /** Der Papierkorb, nachdem [weg] aus [alt] gelöscht wurde, das Neueste zuerst. Was Jan davor schon zurückgeholt hatte, fällt heraus. */
 fun List<Geloescht>.mit(weg: List<Geloescht>, alt: Bestand): List<Geloescht> = (weg + filterNot { alt.hat(it) }).take(Geloescht.HOECHSTENS)
 
-/** Was davon in der Gig-Liste zum Zurückholen steht: alles aus den letzten 30 Tagen, das wirklich fehlt. */
+/** Was davon in der Übersicht zum Zurückholen steht: alles aus den letzten 30 Tagen, das wirklich fehlt. */
 fun List<Geloescht>.zumZurueckholen(b: Bestand, jetzt: Long): List<Geloescht> = filter { it.zeit > jetzt - Geloescht.TAGE * 86_400_000L && !b.hat(it) }

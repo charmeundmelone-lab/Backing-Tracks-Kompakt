@@ -60,10 +60,8 @@ enum class ZeilenArt {
     JETZT,
     /** Von Jan gewählt, kommt als Nächstes: dicker Rahmen und Pfeil. */
     DANACH,
-    /** Grau, rechts der Haken. */
-    GESPIELT,
-    /** Nur beim Bauen eines Sets: Der Song steht schon in einem anderen Set dieses Gigs. Grau, ohne Zeichen. */
-    VERGEBEN
+    /** Grau, rechts der Haken. Grau heißt überall nur das. */
+    GESPIELT
 }
 
 /** Der Knopf rechts an der Zeile. */
@@ -89,7 +87,6 @@ fun metaZeile(s: Song, kurz: Boolean = false) = listOf(
  * holt die ganze Zeile ihn zurück, man muss das „+“ nicht treffen. Fehlt die Musikdatei, steht das statt Kapo und
  * Tonart da. [imArchiv]: Dort ist das „−“ schwarz gefüllt, so
  * sieht man sofort, welche Songs schon im Set sind. [onPause] = Tipp auf die Pause, null = nur zum Ansehen.
- * [onTipp] null = die ganze Zeile tut, was ihr Zeichen tut.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -107,7 +104,7 @@ fun SongZeile(
     onZeichen: () -> Unit,
     onLang: () -> Unit,
     onPause: (() -> Unit)? = null,
-    onTipp: (() -> Unit)?
+    onTipp: () -> Unit
 ) {
     val zuletzt = remember { longArrayOf(0L) }
     val zeichenTipp = {
@@ -118,7 +115,7 @@ fun SongZeile(
     val fehlt = s.id in fehlend && !raus
     val jetzt = art == ZeilenArt.JETZT
     val danach = art == ZeilenArt.DANACH
-    val farbe = when (art) { ZeilenArt.JETZT -> Weiss; ZeilenArt.GESPIELT, ZeilenArt.VERGEBEN -> Grau; else -> Schwarz }
+    val farbe = when (art) { ZeilenArt.JETZT -> Weiss; ZeilenArt.GESPIELT -> Grau; else -> Schwarz }
     val form = RoundedCornerShape(12.dp)
     val metaSp = if (titelSp >= 26) 17.sp else 15.sp
     val wort = when { raus -> "Herausgenommen"; jetzt -> "Jetzt dran"; danach -> "Danach dran"; art == ZeilenArt.GESPIELT -> "Gespielt"; else -> null }
@@ -126,7 +123,7 @@ fun SongZeile(
         Row(
             Modifier.fillMaxSize().padding(start = 6.dp, end = 10.dp, top = 1.dp, bottom = 1.dp)
                 .then(when { jetzt -> Modifier.clip(form).background(Schwarz); danach -> Modifier.clip(form).border(3.dp, Schwarz, form); else -> Modifier })
-                .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = if (raus || onTipp == null) zeichenTipp else onTipp, onLongClick = onLang)
+                .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = if (raus) zeichenTipp else onTipp, onLongClick = onLang)
                 .then(if (wort != null) Modifier.semantics { contentDescription = wort } else Modifier),
             verticalAlignment = Alignment.CenterVertically
         ) {

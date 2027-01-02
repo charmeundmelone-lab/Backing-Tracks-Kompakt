@@ -187,6 +187,8 @@ fun Knopf(
     radius: Dp = 14.dp,
     aktiv: Boolean = true,
     beschreibung: String? = null,
+    /** Luft links und rechts vom Inhalt. */
+    rand: Dp = 10.dp,
     onClick: () -> Unit,
     inhalt: @Composable RowScope.(farbe: Color) -> Unit
 ) {
@@ -208,15 +210,15 @@ fun Knopf(
             .clickable(interactionSource = quelle, indication = null, enabled = aktiv, onClickLabel = beschreibung, onClick = onClick)
             // Name für Symbol-Knöpfe: so findet werkzeug/testlauf.sh sie (und Vorlese-Hilfen auch).
             .then(if (beschreibung != null) Modifier.semantics { contentDescription = beschreibung } else Modifier)
-            .padding(horizontal = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            .padding(horizontal = rand),
+        horizontalArrangement = Arrangement.spacedBy(if (rand < 10.dp) 5.dp else 8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically
     ) { inhalt(if (aktiv) vorne else vorne.copy(alpha = 0.35f)) }
 }
 
 @Composable
-fun TextKnopf(text: String, modifier: Modifier = Modifier, art: Art = Art.UMRISS, hoehe: Dp = 56.dp, groesse: TextUnit = 17.sp, symbol: Sym? = null, aktiv: Boolean = true, radius: Dp = 14.dp, onClick: () -> Unit) {
-    Knopf(modifier, art, hoehe, radius, aktiv = aktiv, onClick = onClick) { f ->
+fun TextKnopf(text: String, modifier: Modifier = Modifier, art: Art = Art.UMRISS, hoehe: Dp = 56.dp, groesse: TextUnit = 17.sp, symbol: Sym? = null, aktiv: Boolean = true, radius: Dp = 14.dp, rand: Dp = 10.dp, onClick: () -> Unit) {
+    Knopf(modifier, art, hoehe, radius, aktiv = aktiv, rand = rand, onClick = onClick) { f ->
         if (symbol != null) Symbol(symbol, f, 20.dp)
         T(text, textStil(groesse, f, FontWeight.Bold), zeilen = 1)
     }
@@ -365,15 +367,12 @@ fun Kaestchen(anzahl: Int, voll: Int, farbe: Color, modifier: Modifier = Modifie
 // ── Kopfband und Blätterleiste ───────────────────────────────────────────────
 
 @Composable
-fun KopfBand(ober: String, titel: String, rechts: (@Composable () -> Unit)? = null, zurueck: (() -> Unit)? = null, onClick: (() -> Unit)? = null) {
+fun KopfBand(ober: String, titel: String, rechts: (@Composable () -> Unit)? = null) {
     Row(
-        Modifier.fillMaxWidth().background(Schwarz)
-            .then(if (onClick != null) Modifier.tipp(onClick = onClick) else Modifier)
-            .padding(start = if (zurueck != null) 10.dp else 18.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
+        Modifier.fillMaxWidth().background(Schwarz).padding(start = 18.dp, end = 10.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        if (zurueck != null) ZurueckKnopf(aufSchwarz = true, onClick = zurueck)
         Column(Modifier.weight(1f)) {
             Etikett(ober, farbe = Weiss)
             T(titel, titelStil(26.sp, Weiss), zeilen = 1)
@@ -382,19 +381,28 @@ fun KopfBand(ober: String, titel: String, rechts: (@Composable () -> Unit)? = nu
     }
 }
 
-/** Immer oben links, immer gleich: „‹“ im Rahmen. Gedrückt = invertiert. */
+/** Immer oben links im schwarzen Kopf, immer gleich: „‹“ und [wohin] er führt (2.1.2027). Gedrückt = invertiert. */
 @Composable
-fun ZurueckKnopf(aufSchwarz: Boolean, onClick: () -> Unit) {
+fun ZurueckKnopf(wohin: String, onClick: () -> Unit) {
     val quelle = remember { MutableInteractionSource() }
     val gedrueckt by quelle.collectIsPressedAsState()
-    val hell = if (aufSchwarz) Weiss else Schwarz
-    val dunkel = if (aufSchwarz) Schwarz else Weiss
-    val form = RoundedCornerShape(10.dp)
-    Box(
-        Modifier.width(52.dp).height(44.dp).clip(form).background(if (gedrueckt) hell else dunkel).border(2.5.dp, hell, form)
-            .clickable(interactionSource = quelle, indication = null, onClickLabel = "Zurück", onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { Symbol(Sym.LINKS, if (gedrueckt) dunkel else hell, 20.dp) }
+    val form = RoundedCornerShape(12.dp)
+    val f = if (gedrueckt) Schwarz else Weiss
+    Row(
+        Modifier.height(40.dp).clip(form).background(if (gedrueckt) Weiss else Schwarz).border(2.5.dp, Weiss, form)
+            .clickable(interactionSource = quelle, indication = null, onClickLabel = "Zurück", onClick = onClick)
+            .semantics { contentDescription = "Zurück: $wohin" }.padding(start = 11.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Symbol(Sym.LINKS, f, 16.dp)
+        T(wohin, titelStil(23.sp, f), zeilen = 1)
+    }
+}
+
+/** „•••“ oben rechts im schwarzen Kopf: das Menü zu dem, was auf der Seite steht. */
+@Composable
+fun PunkteImBand(beschreibung: String, onClick: () -> Unit) {
+    Box(Modifier.width(50.dp).height(40.dp).tipp(onClick = onClick).semantics { contentDescription = beschreibung }, contentAlignment = Alignment.Center) { Symbol(Sym.PUNKTE, Weiss, 24.dp) }
 }
 
 @Composable
@@ -411,6 +419,8 @@ fun WeisserKnopfImBand(text: String, symbol: Sym? = null, onClick: () -> Unit) {
 
 @Composable
 fun Blaetterleiste(seite: Int, seiten: Int, zurueck: () -> Unit, vor: () -> Unit, mitteText: String? = null, mitteKlein: String? = null, onMitte: (() -> Unit)? = null) {
+    // Nur eine Seite: Hier gibt es nichts zu blättern (2.1.2027, vorher „Seite 1 von 1“ mit zwei toten Knöpfen).
+    if (seiten <= 1 && mitteText == null) return
     Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         SymbolKnopf(Sym.LINKS, "Vorige Seite", Modifier.width(64.dp), aktiv = seite > 0, onClick = zurueck)
         val mitte = Modifier.weight(1f).height(56.dp)

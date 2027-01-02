@@ -37,11 +37,11 @@ Werkstatt benutzen denselben Text- und Ablauf-Code.
    Fehler gesehen“). Neue Logik bekommt Unit-Tests (Datenfunktionen in `Aenderungen.kt`, JSON in der Werkstatt).
 2. Installieren nur mit Jans Ja: `sh werkzeug/testlauf.sh wartend` (wartet 3 min ohne Musik, sichert,
    vergleicht, öffnet danach TrikTrak einmal und gibt „Bitte nicht stören“ zurück).
-3. `sh werkzeug/testlauf.sh ablauf`: Jeder neue Ablauf bekommt einen Schritt. Zeitkritische Tipp-Folgen
-   (8-s-Testsongs!) mit `geraet.sh wo` vorher Koordinaten holen und in EINEM `adb shell "input tap …; …"`
-   schicken. Ein „FEHLT“ ist erst erledigt, wenn das Foto zeigt, ob App oder Skript schuld ist.
-4. Fotos jedes geänderten Bildschirms ansehen: nichts abgeschnitten, nichts verdeckt (Hinweise liegen
-   unten über der Liste), Schrift groß genug.
+3. Bedienung auf dem stummen Test-Handy am Laptop prüfen, nicht am Mudita: `sh werkzeug/testhandy.sh start` (im
+   Hintergrund), `bereit`, dann `spiel ablaeufe`, mehrere Saaten `spiel sturm` und `affe`. Jeder neue Ablauf
+   bekommt einen Schritt in `Nachspiel.kt`. Die alten Läufe `testlauf.sh ablauf|neu|alles|schnell` sind gesperrt.
+4. Fotos jedes geänderten Bildschirms ansehen (`testhandy.sh tour`, viele auf einem Blatt): nichts abgeschnitten,
+   nichts verdeckt (Hinweise liegen unten über der Liste), Schrift groß genug.
 5. Danach: `mZenMode` aus, Jans `bestand.json` vorher/nachher gleich bzw. jede Abweichung per diff erklärt.
 6. Werkstatt: Test-Instanz nur auf einer KOPIE in einem neuen Scratch-Ordner (nie Jans Datenordner,
    nie „Zum Mudita senden“), Antworten mit `node` als JSON lesen (grep scheitert an der Feldreihenfolge),
@@ -53,9 +53,14 @@ Werkstatt benutzen denselben Text- und Ablauf-Code.
 
 ## Übergabe an die nächste Session (geschrieben 2026-11-15, ca. 00:55; Nachträge D, E, F unten drüber)
 
-**Stand 2.1.2027 ~01:45: Fassung 40 INSTALLIERT (01:21, Jans Ja per Sprache), davor 39 (00:38). Arbeitsliste Z21/Z22 fertig, Z23 wartet auf Jans Wahl.** Neujahrsgig mit 38: Jan „passt.“, aber Androids Hörschutz drehte um 18:56 mitten im Song den Ton ab, und er übersieht manchmal, dass es von selbst weitergeht. Seit 39 steht zur großen Tafel ein großer Countdown.
+**Stand 2.1.2027 ~03:30: Fassung 41 GEBAUT, NICHT INSTALLIERT (Arbeitsliste Z23, Jans „Ja, bauen“). Auf den Mudita erst mit einem weiteren Ja, das habe ich ihm versprochen.** Installiert ist Fassung 40. APK `.geraet/fassung41-2027-01-02.apk`, Bild für Jan `.geraet/fassung41-navigation-gebaut-2027-01-02.png`.
+- **Neue Navigation:** Die Setliste ist der Anfang. Die Zurück-Taste führt von jeder Seite mit EINEM Druck dorthin (Jan: zum Anfang nie mehrmals drücken). Auf der Setliste wechselt sie zum Text, wenn ein Song mit Text läuft, sonst zur Übersicht. Die Regel steht an einer Stelle, `druck` in `ui/Wurzel.kt`, nie pro Seite neu erfinden. `ui/Uebersicht.kt` (links Gigs, rechts Sets, „Frei spielen“) ersetzt Set-Klappe, Gig-Liste und „Ohne Set“. Jede Nebenseite hat oben links `SeitenKopf` mit „‹ wohin“, eine Seite zurück.
+- **Ein Archiv statt zwei:** „Songs dazu“ ist das Archiv vom Hauptbildschirm mit offener Filterzeile. Überall gilt: Titel = kommt als Nächstes, „+“ = ins Set, „−“ = raus, auch aus einem anderen Set.
+- **Als Nächstes:** (1) Sagt Jan Ja: `testlauf.sh wartend`, am Mudita Setliste, Übersicht, Text und Zurück-Taste ansehen. (2) Stimmungsliste (Z24): geprüft, Vorschläge mit drei Bildern liegen bei ihm. NICHT bauen, bevor er Ja sagt.
+- NICHT geprüft am Mudita: alles aus 41, dazu aus 39/40 Fußschalter und echter Ton, die großen Ziffern vom Mikroständer aus, Abgleichen während ein Song läuft, ein Song über das Kabel nach dem Neustart.
+
+**Stand 2.1.2027 ~01:45: Fassung 40 INSTALLIERT (01:21, Jans Ja per Sprache), davor 39 (00:38). Arbeitsliste Z21/Z22 fertig.** Neujahrsgig mit 38: Jan „passt.“, aber Androids Hörschutz drehte um 18:56 mitten im Song den Ton ab, und er übersieht manchmal, dass es von selbst weitergeht. Seit 39 steht zur großen Tafel ein großer Countdown.
 - **Hörschutz:** Android sperrt nach 20 Stunden lauter Musik. TrikTrak darf den Zähler am Mudita nicht selbst zurückstellen (das dürfen nur Systemprogramme), aber jeder Neustart tut es, weil TrikTrak die gespeicherte Zahl auf Anfang setzt (`audio/Hoerschutz.kt`). Ab 12 Stunden bittet es beim Öffnen um einen Neustart. Am Mudita geprüft: nach dem Neustart um 01:23 `mMusicActiveMs=1`, INACTIVE. Beim Neustart stellt Android das Kabel auf Stufe 2 und Bluetooth auf 10; TrikTrak stellt beim Öffnen und beim Einstecken wieder auf voll (nur im Code gelesen, mit Kabel am Mudita noch nicht gehört). Jan bleibt dabei, leiser stellen will er nicht.
-- **Als Nächstes: Navigation (Z23), nur ein Vorschlag, erst mit Jans Ja bauen.** Seine Kritik: Die Zurück-Taste tut teilweise nichts mehr. Das stimmt, seit Fassung 37 ist sie auf der Setliste tot. Sein Einwand zum ersten Entwurf: zum Anfang will er nie mehrmals drücken. Vorschlag jetzt: Ein Druck führt von jeder Seite sofort zur Setliste, dort wechselt die Taste zum Text oder zur Übersicht (links die Gigs, rechts ihre Sets, damit auch viele Gigs ohne Blättern passen). Bilder `.geraet/vorschlag-navigation-3-2027-01-02.png` und `.geraet/vorschlag-viele-gigs-2027-01-02.png`.
 - Das Recht `WRITE_SECURE_SETTINGS` ist gegeben und bleibt bei neuen Fassungen. Rückweg: `adb -s LD20241004967 install -r -d .geraet/fassung39-2027-01-02.apk` (auch `fassung38-2027-01-01.apk`).
 - Beim Messen am Mudita: Ist TrikTrak offen, ist der Wecker stumm und `mZenMode` 1, das ist seine Show-Ruhe. Verglichen wird immer bei geschlossenem TrikTrak.
 
@@ -65,7 +70,7 @@ Werkstatt benutzen denselben Text- und Ablauf-Code.
 - **Filter im Archiv = Jans Wahl A** (Z10): dezent, nur Zeichen, sie setzen sich beim Verlassen zurück. Nicht größer machen und nicht nach „Songs dazu“ verbannen. Sichtbare Änderungen IMMER vorher mit Jan absprechen: Er hat mich am 1.1. gestoppt, weil ich die Filter ohne Frage verschoben hatte.
 - **Nichts darf verschwinden (Fassung 37, Z13):** Löschen nur über `Ablage.loeschen`, sonst `aendern` (legt Verschwundenes zurück und schreibt FEHLER in `files/geloescht.txt`). Neue Funktionen in `Aenderungen.kt`, die Gigs, Sets oder Songs anfassen, gehören in `PapierkorbTest.nichtsVerschwindetOhneLoeschen`. Fragt Jan nach Verschwundenem: `files/geloescht.txt`, `files/papierkorb.json`, `files/sicherung/`, dann `TrikTrak-Werkstatt\sicherungen`.
 - **Werkzeuge:** `app/src/androidTest/…/Nachspiel.kt` spielt Abläufe, Tipp-Stürme und ganze Abende nach (`-e was ablaeufe|gig|sturm|ordner`, einzelne Abläufe mit `-e nur heraus`, nur Emulator; vor einer neuen Fassung mehrere Saaten im Sturm, eine allein übersieht Seltenes). Testdateien (`testmodus`, `test-leise` …) gelten nur noch 2 Stunden (`daten/Testdatei.kt`), ein vergessener Testmodus wie am 5.12. ist damit ausgeschlossen. `testlauf.sh installieren` bricht ohne Sicherung ab. Eigene Sicherungen NIE im Muster `mudita-*.json` in Jans Ordner legen: Dadurch sah ab 25.12. jeder Stand wie neu aus, und die 60 Sicherungen reichten nur noch fünf Stunden zurück (repariert).
-- **Offen:** Z16 Navigation 1–3 und Songs zwischen Sets umziehen (beides erst mit Jans Ja), Z17 Reste aus der Gegenprüfung, Z18 Vorschläge. NICHT geprüft: Fußschalter und echter Ton mit 35 bis 38 am Mudita, Tafel und Pausen-Tipp dort mit dem Finger, Abgleichen während ein Song läuft.
+- **Offen:** Z16b Songs zwischen Sets umziehen (erst mit Jans Ja), Z17 Reste aus der Gegenprüfung, Z18 Vorschläge. NICHT geprüft: Fußschalter und echter Ton mit 35 bis 38 am Mudita, Tafel und Pausen-Tipp dort mit dem Finger, Abgleichen während ein Song läuft.
 
 **Stand 31.12. ~18:20: Fassung 34 INSTALLIERT (18:11, Arbeitsliste Y, Jans Ja „Ja, beides“), APK `.geraet/fassung34-2026-12-31.apk`, Rückweg `.geraet/fassung33-2026-12-31.apk`.** Jan live: gespielte Songs waren im Archiv „weg“ (Bereich „Heute gespielt“), beim neuen Gig waren Songs schon grau. Jetzt: alle Songs A–Z am Platz, gespielte nur grau mit Haken, ein Tipp lädt sie sofort ohne Rückfrage (Haken bleibt), spontan gespielte gelten pro Gig statt pro Tag, ein neuer Gig ist gleich aktiv und hat ein freies Archiv. Den Bereich „Heute gespielt“ und die Rückfrage NICHT wieder einbauen. 163 App-Tests + 36 Werkstatt-Tests grün, Ablauf auf dem stummen Emulator durchgespielt. Am Gerät Setliste und Archiv angesehen, Daten gleich. NICHT geprüft: Spielen am Mudita, das macht Jan live (Y7).
 
@@ -376,6 +381,6 @@ solange Jan es nicht sagt.
 ## Bekannte Kleinigkeiten
 
 Testsongs "Test Eins/Zwei/Drei" im Archiv (alle drei im Test-Gig "Testlauf"), Platzhalter-Lyrics in "Test Eins" und "Country Roads",
-"Frei spielen" aus der alten App fehlt, App-Symbol offen (inkOS zeigt nur Namen). Der Abschnitt
+App-Symbol offen (inkOS zeigt nur Namen). Der Abschnitt
 "Strophe 1" kann in einem Text zweimal vorkommen (Wiederholung); beim Umbenennen werden Strophen
 neu durchgezählt.

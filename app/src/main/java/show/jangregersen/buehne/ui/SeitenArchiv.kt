@@ -1,15 +1,12 @@
 package show.jangregersen.buehne.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -36,32 +31,22 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import show.jangregersen.buehne.App
 import show.jangregersen.buehne.daten.ArchivSong
-import show.jangregersen.buehne.daten.Bestand
-import show.jangregersen.buehne.daten.SetListe
 import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.daten.Tempo
-import show.jangregersen.buehne.daten.anderesSet
-import show.jangregersen.buehne.daten.archivListe
 import show.jangregersen.buehne.daten.buchstaben
-import show.jangregersen.buehne.daten.dauerMs
-import show.jangregersen.buehne.daten.hat
-import show.jangregersen.buehne.daten.mitPausenMs
-import show.jangregersen.buehne.daten.songsHinzufuegen
 import show.jangregersen.buehne.daten.zuBuchstabe
 
 // ── Archiv (1.1.2027, Jan nach Silvester: „songsuche ist auch fummelig“) ──
 //
 // Jeder Song ist zwei Tipps entfernt: Buchstabe, Titel. Zuerst kommt immer das Buchstabenfeld, danach stehen nur die
-// Songs mit diesem Buchstaben da, fast immer ohne Blättern. Ein Feld schaltet auf Künstler um. Derselbe Baustein im
-// Reiter „Archiv“ und beim Füllen eines Sets. Filter enden mit der Ansicht, in der sie stehen. Im Reiter „Archiv“ ist
-// nur dann einer an, wenn die Filterzeile zu sehen ist: Über die Buchstaben findet Jan immer jeden Song.
+// Songs mit diesem Buchstaben da, fast immer ohne Blättern. Ein Feld schaltet auf Künstler um. Seit 2.1.2027 gibt es nur
+// noch ein Archiv, auch beim Füllen eines Sets ([SongsDazuSeite]). Filter enden mit der Ansicht, in der sie stehen, und
+// es ist nur dann einer an, wenn die Filterzeile zu sehen ist: Über die Buchstaben findet Jan immer jeden Song.
 
 fun songInfo(s: Song): String = listOfNotNull(
     s.tonart.takeIf { it.isNotBlank() },
@@ -76,11 +61,13 @@ class ArchivBlick(feld: Boolean) {
     /** Die Buchstaben meinen den Künstler statt den Titel. */
     var kuenstler by mutableStateOf(false)
     val filter = ArchivFilter()
-    /** Im Reiter „Archiv“: Über der Liste steht die schmale Filterzeile, aufgemacht mit dem Trichter im Buchstabenfeld. */
+    /** Über der Liste steht die schmale Filterzeile, aufgemacht mit dem Trichter im Buchstabenfeld. */
     var filterZeile by mutableStateOf(false)
 
-    /** Im Reiter „Archiv“ zurück zu den Buchstaben. Der Filter ist damit wieder aus. */
+    /** Zurück zu den Buchstaben. Der Filter ist damit wieder aus. */
     fun zuBuchstaben() { feld = true; filterZeile = false; filter.aus() }
+    /** Wie beim ersten Öffnen: bei den Buchstaben, nach Titeln, ohne Filter. */
+    fun frisch() { zuBuchstaben(); kuenstler = false }
 
     /** Warum die Liste leer ist: am Filter liegt es nur, wenn einer an ist (sonst ist der letzte Song des Buchstabens gelöscht). */
     val leerText: String get() = if (filter.aktiv) "Keine Songs mit diesem Filter." else "Kein Song mit „${buchstabe ?: '#'}“."
@@ -93,10 +80,8 @@ class ArchivBlick(feld: Boolean) {
 val ARCHIV_ZEILE = 55.dp
 
 /**
- * Das Archiv, im Hauptbildschirm und bei „Songs dazu“ gleich. Der ganze Platz gehört entweder den Buchstaben (Felder
- * größer als eine Fingerkuppe) oder der Liste. [posten] sind alle Songs, den Filter wendet der Block selbst an.
- * [mitFuss] („Songs dazu“) = unter der Liste stehen Pfeile und der Weg zurück zu den Buchstaben; ohne ihn ist das der
- * Reiter „‹ A–Z“, und im Buchstabenfeld steht der Trichter.
+ * Der ganze Platz gehört entweder den Buchstaben (Felder größer als eine Fingerkuppe) oder der Liste. Zurück zu den
+ * Buchstaben führt der Reiter „‹ A–Z“. [posten] sind alle Songs, den Filter wendet der Block selbst an.
  */
 @Composable
 fun ArchivBlock(
@@ -104,7 +89,6 @@ fun ArchivBlock(
     posten: List<ArchivSong>,
     merk: String,
     modifier: Modifier = Modifier,
-    mitFuss: Boolean = false,
     leer: @Composable () -> Unit,
     zeile: @Composable (ArchivSong) -> Unit
 ) {
@@ -123,7 +107,7 @@ fun ArchivBlock(
             blick.filterZeile = mitFilter
             blick.feld = false
         }
-        val trichter = !mitFuss && remember(posten) { filterbar(posten.map { it.song }) }
+        val trichter = remember(posten) { filterbar(posten.map { it.song }) }
         BuchstabenFeld(
             sicht, blick.kuenstler, modifier.padding(horizontal = 10.dp, vertical = 8.dp), onKuenstler = { blick.kuenstler = !blick.kuenstler },
             onFilter = if (trichter) ({ zeigen(null, true) }) else null
@@ -133,24 +117,8 @@ fun ArchivBlock(
         SeitenListe(
             eintraege = remember(sicht, blick.buchstabe, blick.kuenstler) { sicht.zuBuchstabe(blick.buchstabe, blick.kuenstler) },
             zeilenHoehe = ARCHIV_ZEILE, modifier = Modifier.weight(1f), schluessel = schluessel(blick.buchstabe),
-            oben = 0.dp, balken = !mitFuss, fussHoehe = if (mitFuss) ARCHIV_FUSS else 0.dp,
-            fuss = { s, n, _, zur, vor -> if (mitFuss) ArchivFuss(s, n, zur, vor) { blick.feld = true } }, leer = leer
+            oben = 0.dp, balken = true, fussHoehe = 0.dp, fuss = { _, _, _, _, _ -> }, leer = leer
         ) { _, p -> key(p.song.id) { zeile(p) } }
-    }
-}
-
-private val ARCHIV_FUSS = 56.dp
-
-/** Unter der Liste: zurück und vor blättern, in der Mitte zum Buchstabenfeld. Alles daumengroß. */
-@Composable
-private fun ArchivFuss(seite: Int, seiten: Int, zurueck: () -> Unit, vor: () -> Unit, onFeld: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(ARCHIV_FUSS).padding(horizontal = 10.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        SymbolKnopf(Sym.LINKS, "Vorige Seite", Modifier.width(74.dp), hoehe = 46.dp, groesse = 20.dp, aktiv = seite > 0, onClick = zurueck)
-        Knopf(Modifier.weight(1f), Art.VOLL, 46.dp, beschreibung = "Buchstaben", onClick = onFeld) { f ->
-            T("A–Z", titelStil(26.sp, f), zeilen = 1)
-            if (seiten > 1) T("Seite ${seite + 1} / $seiten", textStil(14.sp, f), zeilen = 1)
-        }
-        SymbolKnopf(Sym.RECHTS, "Nächste Seite", Modifier.width(74.dp), hoehe = 46.dp, groesse = 20.dp, aktiv = seite < seiten - 1, onClick = vor)
     }
 }
 
@@ -370,97 +338,3 @@ private fun FilterStreifen(filter: ArchivFilter, posten: List<ArchivSong>, onAnd
 
 /** Hier beginnen die Kapo-Felder, davor stehen Trichter und Kapo-Zeichen. */
 private const val KAPO_AB = 2.25f
-
-// ── Songs für ein Set wählen (Set bearbeiten → „Songs dazu“) ──────────────────
-
-/**
- * Filter in EINER Zeile (18.12.): links Kapo (nur die Bünde, die vorkommen), rechts ein Tempo-Knopf,
- * der bei jedem Tipp weiterschaltet und immer sagt, was gerade gilt.
- */
-@Composable
-private fun FilterZeile(filter: ArchivFilter, alle: List<Song>, modifier: Modifier = Modifier) {
-    val werte = (kapos(alle) + listOfNotNull(filter.kapo.takeIf { it >= 0 })).distinct().sorted()
-    Row(modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (werte.size >= 2) {
-            T("Kapo", textStil(15.sp, gewicht = FontWeight.Bold), zeilen = 1)
-            val optionen = listOf("alle") + werte.map { if (it == 0) "ohne" else "$it" }
-            val gewaehlt = if (filter.kapo < 0) 0 else werte.indexOf(filter.kapo) + 1
-            Box(Modifier.weight(1f)) { Segmente(optionen, gewaehlt, hoehe = 38.dp, groesse = 16.sp, breitNachText = true) { i -> filter.kapo = if (i == 0) -1 else werte[i - 1] } }
-        } else Box(Modifier.weight(1f))
-        if (alle.any { it.tempo != Tempo.OHNE }) {
-            val an = filter.tempo != Tempo.OHNE
-            val form = RoundedCornerShape(12.dp)
-            Box(
-                Modifier.height(38.dp).width(84.dp).clip(form).background(if (an) Schwarz else Weiss).border(2.5.dp, Schwarz, form)
-                    .semantics { contentDescription = "Tempo-Filter: ${if (an) Tempo.name(filter.tempo) else "alle"}" }
-                    .tipp { filter.tempo = (filter.tempo + 1) % 4 },
-                contentAlignment = Alignment.Center
-            ) { T(if (an) Tempo.name(filter.tempo) else "Tempo", textStil(16.sp, if (an) Weiss else Schwarz, FontWeight.Bold), zeilen = 1) }
-        }
-    }
-}
-
-/**
- * Oben immer die Länge des Sets, sie zählt bei jedem Tipp mit (30.12.). Kein schwarzer Hinweis über der
- * Liste (Jan: „nimmt mir den Platz auf dem Bildschirm“): Das Zeichen an der Zeile und die Länge sagen alles, die
- * eine Antwort, die es braucht („steht schon in Set 2“), steht in der Zeile, in der sonst die Erklärung steht.
- * Hier tut die ganze Zeile dasselbe wie ihr Zeichen: dazu, noch einmal = wieder raus.
- */
-@Composable
-fun ArchivSeite(navi: Navi, seite: Seite.Archiv) {
-    val b by App.ablage.stand.collectAsState()
-    val zielSet = b.set(seite.zielSetId) ?: run { WegHier(navi); return }
-    val blick = seite.blick
-    val filter = blick.filter
-    val posten = remember(b.songs) { b.archivListe(null, emptySet()) }
-    var antwort by remember { mutableStateOf<String?>(null) }
-    BackHandler(enabled = blick.feld) { blick.feld = false }
-    Column(Modifier.fillMaxSize()) {
-        // Der Pfeil tut dasselbe wie die Taste am Gerät: Stehen die Buchstaben da, erst zurück zur Liste (1.1.2027).
-        KopfBand("Songs dazu", zielSet.name, zurueck = { if (blick.feld) blick.feld = false else navi.zurueck() }, rechts = { WeisserKnopfImBand("Fertig") { navi.zurueck() } })
-        SetLaenge(zielSet, b, antwort)
-        LaunchedEffect(antwort) { if (antwort != null) { kotlinx.coroutines.delay(5000); antwort = null } }
-        FilterZeile(filter, b.songs, Modifier.padding(start = 10.dp, end = 10.dp, top = 6.dp))
-        ArchivBlock(
-            blick, posten, "setarchiv${zielSet.id}", Modifier.weight(1f), mitFuss = true,
-            leer = { T(if (b.songs.isEmpty()) "Noch keine Songs. Neue Songs kommen vom Laptop: in der Werkstatt „Abgleichen“." else blick.leerText, titelStil(24.sp), Modifier.padding(18.dp)) }
-        ) { p ->
-            val s = p.song
-            val drin = zielSet.hat(s.id)
-            val anderes = b.anderesSet(zielSet.id, s.id)
-            val umschalten = {
-                antwort = null
-                when {
-                    drin -> App.buehne.ausSetNehmen(zielSet.id, s.id, zeigen = false)
-                    anderes != null -> antwort = "Steht schon in „$anderes“."
-                    else -> App.ablage.aendern { it.songsHinzufuegen(zielSet.id, listOf(s.id)) }
-                }
-            }
-            SongZeile(
-                s, if (!drin && anderes != null) ZeilenArt.VERGEBEN else ZeilenArt.OFFEN, ARCHIV_ZEILE, 24,
-                vorne = when { blick.kuenstler -> s.interpret; !drin && anderes != null -> anderes; else -> "" }, mitText = true,
-                zeichen = when { drin -> Zeichen.RAUS; anderes != null -> null; else -> Zeichen.DAZU }, imArchiv = true,
-                onZeichen = umschalten, onLang = { navi.zu(Seite.Editor(s.id)) }, onTipp = null
-            )
-        }
-    }
-}
-
-/** Wie lang das Set ist: groß die Musik, daneben mit den Pausen dazwischen. Steht über jeder Seite, die ein Set verändert. */
-@Composable
-fun SetLaenge(set: SetListe, b: Bestand, antwort: String? = null) {
-    val musik = set.dauerMs(b)
-    val ganz = set.mitPausenMs(b)
-    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
-        Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            T(minuten(musik), titelStil(40.sp).copy(fontFeatureSettings = "tnum"), Modifier.weight(1f).semantics { contentDescription = "Set-Länge ${minuten(musik)}" }, zeilen = 1)
-            // Eine Antwort („Steht schon in Set 2“) steht ein paar Sekunden hier; die Länge links bleibt immer stehen.
-            if (antwort != null) T(antwort, textStil(16.sp, gewicht = FontWeight.Bold).knapp(), Modifier.weight(1.6f), zeilen = 2)
-            else Column(horizontalAlignment = Alignment.End) {
-                T("${set.eintraege.size} ${if (set.eintraege.size == 1) "Song" else "Songs"}", textStil(16.sp, gewicht = FontWeight.Bold).knapp(), zeilen = 1)
-                T(if (minuten(ganz) != minuten(musik)) "mit Pausen ${minuten(ganz)}" else "nur Musik", textStil(16.sp).knapp(), zeilen = 1)
-            }
-        }
-        Linie(dicke = 2.5.dp)
-    }
-}

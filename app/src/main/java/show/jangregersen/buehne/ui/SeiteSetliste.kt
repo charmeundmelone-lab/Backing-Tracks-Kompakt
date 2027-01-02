@@ -1,6 +1,5 @@
 package show.jangregersen.buehne.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,11 +28,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import show.jangregersen.buehne.App
+import show.jangregersen.buehne.daten.Bestand
 import show.jangregersen.buehne.daten.Eintrag
+import show.jangregersen.buehne.daten.SetListe
 import show.jangregersen.buehne.daten.Song
 import show.jangregersen.buehne.daten.PAUSE_STOPP
 import show.jangregersen.buehne.daten.PAUSE_STUFEN
 import show.jangregersen.buehne.daten.automatikUmschalten
+import show.jangregersen.buehne.daten.dauerMs
+import show.jangregersen.buehne.daten.mitPausenMs
 import show.jangregersen.buehne.daten.naechsteStufe
 import show.jangregersen.buehne.daten.pauseStufe
 import show.jangregersen.buehne.daten.schieben
@@ -71,15 +74,8 @@ fun PausenWahl(song: Song, modifier: Modifier = Modifier, hoehe: androidx.compos
 fun SetBearbeitenSeite(navi: Navi, setId: Long) {
     val b by App.ablage.stand.collectAsState()
     val set = b.set(setId) ?: run { WegHier(navi); return }
-    var verschieben by remember { mutableStateOf(false) }
-    var inHand by remember { mutableStateOf<Long?>(null) }
-    if (verschieben) {
-        VerschiebenAnsicht(set.id, set.eintraege, b.songs, inHand, onNehmen = { inHand = it }, onFertig = { verschieben = false; inHand = null })
-        return
-    }
     Column(Modifier.fillMaxSize()) {
-        KopfBand("Set bearbeiten", set.name, zurueck = { navi.zurueck() },
-            rechts = { WeisserKnopfImBand("Fertig") { navi.zurueck() } })
+        SeitenKopf(navi, "Bearbeiten", rechts = { PunkteImBand("Set-Menü") { setMenue(navi, set.id) } })
         SetLaenge(set, b)
         // 5.12.: derselbe Schalter wie auf der Set-Karte.
         Row(Modifier.padding(start = 14.dp, end = 18.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -91,7 +87,7 @@ fun SetBearbeitenSeite(navi: Navi, setId: Long) {
             fuss = { s, n, _, zur, vor ->
                 AktionsLeiste(s, n, zur, vor, listOf(
                     Aktion("Songs", Sym.PLUS, voll = true) { navi.zu(Seite.Archiv(setId)) },
-                    Aktion("Umstellen") { verschieben = true }
+                    Aktion("Umstellen") { navi.zu(Seite.Umstellen(setId)) }
                 ))
             },
             leer = {
@@ -105,6 +101,26 @@ fun SetBearbeitenSeite(navi: Navi, setId: Long) {
             val s = b.song(e.songId) ?: return@SeitenListe
             BearbeitenZeile(i + 1, s, e, set.automatik) { navi.zu(Seite.SongKarte(setId, s.id)) }
         }
+    }
+}
+
+/** Welches Set und wie lang: groß der Name mit der Musik, daneben mit den Pausen dazwischen. Ein langer Name wird gekürzt, die Zeit nie. */
+@Composable
+private fun SetLaenge(set: SetListe, b: Bestand) {
+    val musik = set.dauerMs(b)
+    val ganz = set.mitPausenMs(b)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+        Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                T(set.name, titelStil(32.sp), Modifier.weight(1f, fill = false), zeilen = 1)
+                T("· ${minuten(musik)}", titelStil(32.sp).copy(fontFeatureSettings = "tnum"), Modifier.semantics { contentDescription = "Set-Länge ${minuten(musik)}" }, zeilen = 1)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                T("${set.eintraege.size} ${if (set.eintraege.size == 1) "Song" else "Songs"}", textStil(16.sp, gewicht = FontWeight.Bold).knapp(), zeilen = 1)
+                T(if (minuten(ganz) != minuten(musik)) "mit Pausen ${minuten(ganz)}" else "nur Musik", textStil(16.sp).knapp(), zeilen = 1)
+            }
+        }
+        Linie(dicke = 2.5.dp)
     }
 }
 
@@ -144,14 +160,16 @@ private fun BearbeitenZeile(nr: Int, s: Song, e: Eintrag, automatik: Boolean, on
     Linie(Modifier.padding(horizontal = 10.dp))
 }
 
+/** Die Reihenfolge im Set ändern (seit 2.1.2027 eine eigene Seite): erst den Song antippen, dann seinen neuen Platz. */
 @Composable
-private fun VerschiebenAnsicht(setId: Long, eintraege: List<Eintrag>, songs: List<Song>, inHand: Long?, onNehmen: (Long?) -> Unit, onFertig: () -> Unit) {
-    // Zurück geht einen Schritt: erst den Song loslassen, dann zu „Set bearbeiten“ (1.1.2027, vorher bis zum Hauptbildschirm).
-    BackHandler { if (inHand != null) onNehmen(null) else onFertig() }
-    val songVon = { id: Long -> songs.firstOrNull { it.id == id } }
+fun UmstellenSeite(navi: Navi, setId: Long) {
+    val b by App.ablage.stand.collectAsState()
+    val eintraege = (b.set(setId) ?: run { WegHier(navi); return }).eintraege
+    var inHand by remember { mutableStateOf<Long?>(null) }
+    val onNehmen = { id: Long? -> inHand = id }
     Column(Modifier.fillMaxSize()) {
-        KopfBand("Set bearbeiten", "Reihenfolge", rechts = { WeisserKnopfImBand("Fertig", onClick = onFertig) })
-        val hand = inHand?.let { songVon(it) }
+        SeitenKopf(navi, "Umstellen")
+        val hand = inHand?.takeIf { id -> eintraege.any { it.songId == id } }?.let { b.song(it) }
         if (hand != null) {
             val pos = eintraege.indexOfFirst { it.songId == hand.id } + 1
             Row(
@@ -170,7 +188,7 @@ private fun VerschiebenAnsicht(setId: Long, eintraege: List<Eintrag>, songs: Lis
         } else {
             T("Tippe den Song an, den du verschieben willst.", textStil(16.sp), Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp))
         }
-        val liste = eintraege.filter { it.songId != inHand }
+        val liste = eintraege.filter { it.songId != hand?.id }
         SeitenListe(
             eintraege = liste, zeilenHoehe = 56.dp, modifier = Modifier.weight(1f), schluessel = "versch$setId", oben = 4.dp,
             fussHoehe = if (hand != null) 140.dp else 78.dp,
@@ -183,7 +201,7 @@ private fun VerschiebenAnsicht(setId: Long, eintraege: List<Eintrag>, songs: Lis
                 }
             }
         ) { _, e ->
-            val s = songVon(e.songId) ?: return@SeitenListe
+            val s = b.song(e.songId) ?: return@SeitenListe
             val nr = eintraege.indexOf(e) + 1
             Row(
                 Modifier.padding(horizontal = 10.dp).fillMaxWidth().height(56.dp).tipp {

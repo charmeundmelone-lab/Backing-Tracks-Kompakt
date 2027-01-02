@@ -1437,8 +1437,9 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   die Zeilen dort keine Knöpfe haben, und verlangt danach noch einen zweiten Tipp; die Anleitung warnt vor versehentlichem Auslösen
   auf der Bühne. Auf E-Ink folgt die Zeile dem Finger nicht. Hoch/runter = blättern bleibt. Bis Fassung 34 gab es Wischen (rechts = als
   Nächstes, links = ans Ende); will Jan es zurück, dann nur zusätzlich zu den Knöpfen.
-- [ ] Z16 Navigation einfacher, Vorschläge 1–3 (Jan: erst nach dem Gig), seit 2.1. aufgegangen in Z23. Songs zwischen Sets umziehen („Songs dazu“: „+“ an grauen Songs holt
-  sie aus dem anderen Set): Vorschlag steht, nur mit Jans Ja bauen.
+- [x] Z16 Navigation einfacher, Vorschläge 1–3: aufgegangen in Z23, gebaut am 2.1.
+- [ ] Z16b Songs zwischen Sets umziehen: Vorschlag steht, nur mit Jans Ja bauen. Seit Z23 zeigt „Songs dazu“ bei Songs aus einem anderen Set dessen
+  Namen und ein „−“ (dort herausnehmen), danach „+“ (hierher). Das sind zwei Tipps statt einem, umziehen geht also schon.
 - [ ] Z17 Aus der Gegenprüfung, nach dem Gig: „Danach“ zeigt den laufenden Gast-Song selbst (Folge.kt) · `insSet` beachtet das übergebene
   Set nicht · „−“ und gleich „+“ verliert die Wahl · gelöschter laufender Song · letzter offener Song entfernt, während er nur bereitliegt
   (`setFertig` in `nachruecken()`) · „Jetzt“ ohne Wirkung, wenn nichts folgt · Vermutung: Speichern unter der Sperre bremst (sichtbar
@@ -1489,7 +1490,7 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   selbst in 0:26“, Ziffern 95 px hoch. Titel, Kapo und Tonart stehen schon auf der Tafel, sie bleiben so groß wie vorher. Hält es an, steht
   dort keine Zahl. Die Leiste unter der Liste ist unverändert. Geprüft auf dem stummen Emulator: 228 + 47 + 24 Unit-Tests, alle Abläufe, zwei
   Tipp-Stürme (391, 392), je 0 Fehler, dazu Fotos. Seit 2.1. um 00:38 auf dem Mudita, dort habe ich nur den Hauptbildschirm angesehen.
-- [ ] Z23 **Navigation: ein Druck, und du bist auf der Setliste** (Jans Ja am 2.1. nachts: „Ja, bauen“, mit nur einem Archiv. Auf den Mudita erst mit einem weiteren Ja). Jan: „der hardwareseitige Zurück-Button … hat jetzt
+- [x] Z23 **Navigation: ein Druck, und du bist auf der Setliste** (Jans Ja am 2.1. nachts: „Ja, bauen“, mit nur einem Archiv. Auf den Mudita erst mit einem weiteren Ja). Jan: „der hardwareseitige Zurück-Button … hat jetzt
   teilweise keine Funktion mehr … als ich dich beauftragt habe, möglichst effizient zu sein, da hatte ich was anderes gemeint … Möglichst wenige
   Klicks sind wichtig. Aber trotzdem eine wirklich gute Übersicht, eine vernünftige Logik dahinter und etwas Einheitliches.“
   - Im Emulator auf 17 Bildschirmen gedrückt: Tot ist die Taste nur auf der Setliste (mit und ohne laufenden Song) und auf der Seite „Ohne Set“.
@@ -1518,7 +1519,18 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
     oder ein Gig-Tag kommt. Im neuen Entwurf heißt der Punkt „Frei spielen“ und steht links fest unter den Gigs, nicht rechts unter den Sets
     (im Bild steht dort noch „Ohne Set“). Links passen dann fünf Gigs ohne Blättern, rechts sechs Sets.
   - Klicks heute → neu: zurück zum Anfang bis zu 5 → 1, nächsten Song beim Singen umwählen 3 → 2, Set aus einem anderen Gig 5 → 3, neuer Gig 4 → 2, anderes Set 2 → 2.
-  - Offen: Meint Jan mit „Anfang“ die Setliste oder die Übersicht mit den Gigs? Steht als Auswahl in der Frage an ihn.
+  - **Gebaut am 2.1. nachts als Fassung 41, NICHT installiert.** Wo was steht: `ui/Wurzel.kt` (`druck`, `Navi.taste`, `SeitenKopf`), `ui/Uebersicht.kt`,
+    `ui/SeiteHaupt.kt` (`Ansicht`, `SongsDazuSeite`), `ui/SeitenArchiv.kt`. Zwei schnelle Drücke zählen einmal (700 ms).
+  - Beim Ansehen dazugekommen: Spielt Jan frei und ein Song ohne Text läuft, steht gleich das Archiv da (vorher eine Seite mit dem Knopf „Zum
+    Archiv“, ein Tipp mehr). Listen mit nur einer Seite haben keine toten Blätter-Knöpfe mehr. Die App öffnet sich ohne Umweg über das Archiv.
+  - Was umgezogen ist: „Zuletzt gelöscht“ → Übersicht, Zeile „Gelöscht“. Gig-Liste und „Alle Gigs“ → Übersicht links. „Ohne Set spielen“ → „Frei
+    spielen“. „Fertig“, Kreuz und „Abbrechen“ in Eingaben → Knopf oben links. Weißer Knopf „Set“/„Text“ auf Nebenseiten → Zurück-Taste. Ein Tipp
+    auf ein Set in der Gig-Seite bearbeitet es, gewählt wird in der Übersicht. „Songs dazu“: nur „+“ stellt ins Set, die Zeile heißt „kommt als Nächstes“.
+  - Geprüft auf dem stummen Emulator: 239 + 47 + 24 Unit-Tests, 35 Abläufe (neu: frei spielen, mitten im Set), Tipp-Stürme 11 bis 14 und 1350 zufällige
+    Tipps samt Zurück-Taste auf der Oberfläche, alles ohne Fehler. Jede Seite als Foto angesehen, mit und ohne laufenden Song.
+    Bewusste Ausnahme: Ist im Song-Editor die Tastatur offen, klappt der erste Druck nur sie zu.
+  - `testlauf.sh ablauf|neu|alles|schnell` ist gesperrt: Die Schritte kennen nur die alte Oberfläche und träfen am Mudita etwas anderes. Ersatz:
+    `werkzeug/testhandy.sh` (stummer Emulator: Abläufe, Stürme, zufällige Finger, Fotos).
   - Bilder: `.geraet/vorschlag-navigation-3-2027-01-02.png` (alles) und `.geraet/vorschlag-viele-gigs-2027-01-02.png` (Übersicht), Quelle
     `.geraet/vorschlag-navigation-3-2027-01-02.js` (nicht im Repo, zeigt Jans Songs).
 - [ ] Z24 **Stimmungsliste** (Jans Idee vom 2.1. nachts, per Sprache: NUR PRÜFEN und morgens Vorschläge zeigen, nichts bauen). Eine feste Liste für alle
@@ -1527,3 +1539,35 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   gespielt. Zurück ins Set geht es auch ohne Fußschalter, und benutzbar ist sie auch ganz ohne ihn. Seine Bedingungen: „der Button muss so gut
   platziert sein, dass er die jetzige Form der Trick Track App nicht stört“, „mit einem lange Drücken kann man diese Liste bearbeiten“, „das muss
   ja alles miteinander richtig gut verzahnt werden“, „das muss wirklich Hand und Fuß haben“.
+  - **Geprüft am 2.1. nachts, nichts gebaut.** Bilder auf echten Fotos der App: `.geraet/vorschlag-stimmungsliste-2027-01-02.png` (Ablauf),
+    `.geraet/vorschlag-stimmungsliste-platz-2027-01-02.png` (drei Plätze für den Knopf), `.geraet/vorschlag-stimmungsliste-pflege-2027-01-02.png`
+    (bearbeiten, Fußschalter), Quelle `.geraet/vorschlag-stimmungsliste-2027-01-02.js`. Songvorschlag für die erste Füllung:
+    `.geraet/vorschlag-stimmungsliste-songs-2027-01-02.md` (Jans Daten, nicht im Repo).
+  - **Favorit: ein Set, das bei jedem Gig dabei ist.** Technisch kein Set, sondern eine zweite Quelle für Songs: `z.setId` bleibt das Heimat-Set,
+    dazu ein Merker im `Zustand` und ein Zweig in `folge()`. Weil alles „danach“ aus `folge()` kommt, ziehen Leiste, Textseite, große Tafel,
+    Vorladen und die Anzeige am zweiten Handy von selbst mit.
+  - Ablauf: Der 1. Druck zeigt nur die Liste, der erste offene Song ist eingerahmt. Die Leiste unten bleibt beim Set, Play startet also weiter den
+    Set-Song. In der Pause wartet die Pause wie beim Archiv. Der 2. Druck startet: läuft nichts oder läuft die Pause, sofort, sonst direkt nach dem
+    laufenden Song, und beim Singen kommt der Text zurück. Sofort wechseln geht wie immer mit „Jetzt“. Danach kommt Song für Song aus der Liste, bis Jan
+    zurückgeht: Tipp auf „Set 1“, am Fuß der 3. Druck. Nach dem laufenden Song geht es beim ersten offenen Song des Sets weiter. Ist in der Liste
+    nichts mehr offen, geht es von selbst im Set weiter. Ein Tipp auf einen Song der Liste heißt „kommt als Nächstes“, ab dort läuft sie weiter.
+  - Schutz: Der 2. Druck zählt nur, wenn die Liste wirklich zu sehen ist. Doppeldruck zählt einmal (700 ms), nach dem Start rund 3 s taub (E-Ink
+    hinkt nach). Öffnet er sie am Fuß beim Singen und tut nichts, kommt nach 10 s der Text zurück. Keine „−“ in der Liste, geändert wird nur beim
+    Bearbeiten. Im Archiv und in „Songs dazu“ fehlt der Knopf nicht, in „Songs dazu“ ist er aus.
+  - Überspringen: Haken in allen Sets des Gigs und `tagesbuch.frei[gig]`, um Mitternacht hilft `heute()`. Folge: Songs der Liste, die in Set 3 oder 4
+    stehen, sind dort dann auch gespielt, das Set wird kürzer. Die Restzeit im Kopf zeigt es.
+  - Drei Fallen im heutigen Code: (1) Ein nur angefangener Song, der in keinem Set steht, wird nicht gemerkt (`abhaken(ganz = false)`), er käme
+    wieder. Muss auch als gespielt gelten. (2) `vorziehen` schreibt einen Gast fest ins Set (`einfuegenNach`). Songs der Liste dürfen das nicht,
+    sonst wächst sein Set jeden Abend: abhaken, wo sie schon stehen, sonst nur ins Tagesbuch. (3) Speichern als neues freiwilliges Feld oben in
+    `bestand.json` (dann ist es in der automatischen Sicherung). Beim Zurückholen einer alten Sicherung ohne das Feld (`Ablage.kt`) die jetzige Liste
+    behalten, gelöschte Songs fallen heraus, eine ältere App-Fassung verliert das Feld.
+  - Pause zwischen den Songs der Liste: fest 10 s statt 30 s, Play startet sofort.
+  - Knopf: **A (Favorit) Flamme zwischen „Set 1“ und „Archiv“** (px: Set 13–222, Flamme 234–297, Archiv 309–467, beide Reiter bleiben unter dem
+    Finger). B vierter Platz im Player: dort erscheint „Jetzt“, ein Fehlgriff bräche den laufenden Song ab. C Zeile in der Übersicht: Hauptbildschirm
+    unverändert, aber 3 statt 2 Tipps.
+  - Lang drücken = bearbeiten, dieselbe Seite wie beim Set (Umstellen, „+ Songs“ mit dem einen Archiv). Leere Liste: Der Druck öffnet gleich „+ Songs“.
+  - Fußschalter: neue `Tat` ans Ende anhängen, Jan wählt den Taster auf der Seite „Fußschalter“. Alle vier sind belegt, Vorschlag C (Zurückblättern
+    kann auch die Lautstärketaste). Lang drücken am Fuß erst mit Arbeitsliste X.
+  - Vorgeschichte: Die Joker-Liste pro Gig (27.11. bis 18.12.) hat er nie benutzt, sie ist raus. Unterschied jetzt: eine Liste für alle Gigs, ein
+    Knopf, sie überspringt von selbst.
+  - Offen für Jan: Platz des Knopfs (A), und ob der 2. Druck beim Singen nach dem Song (Favorit) oder sofort wechselt. Dann erst bauen.

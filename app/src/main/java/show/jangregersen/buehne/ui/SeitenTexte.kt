@@ -473,9 +473,10 @@ fun PruefenSeite(navi: Navi, songId: Long) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     Lautstaerketasten { vor -> scope.launch { scroll.scrollTo((scroll.value + (if (vor) 1 else -1) * (scroll.viewportSize * 0.85f).toInt()).coerceIn(0, scroll.maxValue)) } }
     Column(Modifier.fillMaxSize()) {
-        KopfBand("Teile & Ablauf", song.titel, rechts = { WeisserKnopfImBand("Fertig") { navi.zurueck() } })
+        SeitenKopf(navi, "Teile & Ablauf")
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 14.dp, vertical = 10.dp)) {
-            T("Ändern geht in der TrikTrak Werkstatt am Laptop, danach dort „Zum Mudita senden“.", textStil(15.sp))
+            PassenderTitel(song.titel, { titelStil(it) }, 28)
+            T("Ändern geht in der TrikTrak Werkstatt am Laptop, danach dort „Abgleichen“.", textStil(15.sp))
             Abstand(8.dp)
             if (abschnitte.isEmpty()) T("Noch kein Text.", textStil(20.sp))
             ablauf.forEachIndexed { i, t ->

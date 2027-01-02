@@ -39,6 +39,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onInterceptKeyBeforeSoftKeyboard
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -77,7 +82,6 @@ private const val NOTIZ_MAX = 60
 @Composable
 fun SongKarteSeite(navi: Navi, setId: Long, songId: Long) {
     val b by App.ablage.stand.collectAsState()
-    val z by App.buehne.zustand.collectAsState()
     val song = b.song(songId) ?: run { WegHier(navi); return }
     val set = b.set(setId) ?: run { WegHier(navi); return }
     val e = set.eintraege.firstOrNull { it.songId == songId } ?: run { WegHier(navi); return }
@@ -88,15 +92,11 @@ fun SongKarteSeite(navi: Navi, setId: Long, songId: Long) {
     Lautstaerketasten { }
 
     Column(Modifier.fillMaxSize()) {
-        val aktuellSong = b.song(z.songId)
-        if (aktuellSong != null) JetztBand(navi, aktuellSong.titel)
-        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 14.dp, top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Etikett("Einstellungen · Platz $platz${if (e.gespielt) " · gespielt" else ""}")
-                PassenderTitel(song.titel, { titelStil(it) }, gross = 30, klein = 18)
-                T(listOf(songInfo(song), zeit(song.dauerMs)).filter { it.isNotBlank() }.joinToString(" · "), textStil(16.sp), zeilen = 1)
-            }
-            SymbolKnopf(Sym.KREUZ, "Schließen", Modifier.width(52.dp), hoehe = 52.dp, groesse = 16.dp) { navi.zurueck() }
+        SeitenKopf(navi, "Song")
+        Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 8.dp)) {
+            Etikett("${set.name} · Platz $platz${if (e.gespielt) " · gespielt" else ""}")
+            PassenderTitel(song.titel, { titelStil(it) }, gross = 30)
+            T(listOf(songInfo(song), zeit(song.dauerMs)).filter { it.isNotBlank() }.joinToString(" · "), textStil(16.sp), zeilen = 1)
         }
         Linie(Modifier.padding(horizontal = 14.dp), 2.5.dp)
         SongPfeile(navi, songId, setId, Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp))
@@ -131,7 +131,7 @@ fun SongKarteSeite(navi: Navi, setId: Long, songId: Long) {
                 Etikett("Notiz")
                 Abstand(4.dp)
                 TextKnopf(song.notiz.ifBlank { "Notiz schreiben" }, Modifier.fillMaxWidth(), if (song.notiz.isBlank()) Art.GESTRICHELT else Art.UMRISS, 50.dp, 17.sp) {
-                    navi.zu(Seite.Eingabe("Notiz für „${song.titel}“", song.notiz, hinweis = "Kurz, z. B. „Drop D“ oder „Einsatz nach 2 Takten“. Leer = keine Notiz.") { t ->
+                    navi.zu(Seite.Eingabe("Notiz", song.notiz, hinweis = "Für „${song.titel}“. Kurz, z. B. „Drop D“ oder „Einsatz nach 2 Takten“. Leer = keine Notiz.") { t ->
                         songAendern(songId) { it.copy(notiz = t.trim().take(NOTIZ_MAX)) }
                         navi.zurueck()
                     })
@@ -198,12 +198,9 @@ fun EditorSeite(navi: Navi, songId: Long, startReiter: Int, setId: Long? = null)
     var reiter by remember { mutableStateOf(startReiter) }
     Column(Modifier.fillMaxSize()) {
         // "Fertig" ist seit 14.11. weg: Es sah nach Speichern aus, gespeichert wird aber sofort.
-        Row(Modifier.fillMaxWidth().background(Schwarz).padding(start = 10.dp, end = 10.dp, top = 9.dp, bottom = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ZurueckKnopf(aufSchwarz = true) { navi.zurueck() }
-            PassenderTitel(song.titel, { titelStil(it, Weiss) }, 26, 16, Modifier.weight(1f))
-        }
-        SongPfeile(navi, songId, setId, Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp), hoehe = 46.dp)
-        Segmente(listOf("Daten", "Lyrics", "Ansage"), reiter, Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp), hoehe = 42.dp) {
+        SeitenKopf(navi, song.titel)
+        SongPfeile(navi, songId, setId, Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp), hoehe = 42.dp)
+        Segmente(listOf("Daten", "Lyrics", "Ansage"), reiter, Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp), hoehe = 40.dp) {
             reiter = it
             // Reiter im Stapel merken: nach Einmessen, Bühnentest usw. kommt man im selben Reiter zurück.
             if (navi.oben is Seite.Editor) navi.ersetzen(Seite.Editor(songId, it, setId))
@@ -252,7 +249,7 @@ private fun DatenReiter(navi: Navi, song: Song) {
     DisposableEffect(Unit) { onDispose { if (App.buehne.zustand.value.probe) App.buehne.probeEnde() } }
     Lautstaerketasten { }
     // Seit den Pfeilen (14.11.) enger gebaut, damit Probe/Mixer/Löschen unten sichtbar bleiben.
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, top = 5.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Feld("Titel", song.titel) { t -> songAendern(song.id) { it.copy(titel = t) } }
         Feld("Interpret", song.interpret) { t -> songAendern(song.id) { it.copy(interpret = t) } }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -471,7 +468,8 @@ fun MixerSeite(navi: Navi, songId: Long) {
         App.buehne.mixGeaendert(songId)
     }
     Column(Modifier.fillMaxSize()) {
-        KopfBand("Mixer · nur dieser Song", song.titel, rechts = { WeisserKnopfImBand("Fertig") { navi.zurueck() } }, zurueck = { navi.zurueck() })
+        SeitenKopf(navi, "Mixer")
+        T("Nur für „${song.titel}“", textStil(18.sp, gewicht = FontWeight.Bold), Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp), zeilen = 1)
         val k = kanaele
         Column(Modifier.weight(1f).padding(top = 4.dp)) {
             if (k == null) T("…", textStil(18.sp), Modifier.padding(18.dp))
@@ -513,23 +511,27 @@ fun MixerSeite(navi: Navi, songId: Long) {
 
 // ── Eingabe und Rückfrage ────────────────────────────────────────────────────
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun EingabeSeite(navi: Navi, s: Seite.Eingabe) {
     var text by remember(s) { mutableStateOf(s.start) }
     val fokus = remember { FocusRequester() }
     LaunchedEffect(s) { runCatching { fokus.requestFocus() } }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        T(s.titel, titelStil(30.sp))
-        if (s.hinweis.isNotBlank()) T(s.hinweis, textStil(16.sp))
-        BasicTextField(
-            value = text, onValueChange = { text = it }, singleLine = true, textStyle = textStil(24.sp),
-            keyboardOptions = KeyboardOptions(keyboardType = if (s.zahl) KeyboardType.Number else KeyboardType.Text, capitalization = KeyboardCapitalization.Sentences, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
-            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { s.ok(text) }),
-            modifier = Modifier.fillMaxWidth().height(58.dp).border(2.5.dp, Schwarz, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp).focusRequester(fokus)
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            TextKnopf("Abbrechen", Modifier.weight(1f), Art.GESTRICHELT) { navi.zurueck() }
-            TextKnopf("OK", Modifier.weight(1f), Art.VOLL) { s.ok(text) }
+    // Die Tastatur gehört zu dieser Seite: Ein Druck auf Zurück verlässt sie gleich ganz. Android schlösse sonst erst nur die Tastatur.
+    Column(Modifier.fillMaxSize().onInterceptKeyBeforeSoftKeyboard { e ->
+        if (e.key == Key.Back && e.type == KeyEventType.KeyUp) navi.taste()
+        e.key == Key.Back
+    }) {
+        SeitenKopf(navi, s.titel)
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (s.hinweis.isNotBlank()) T(s.hinweis, textStil(16.sp))
+            BasicTextField(
+                value = text, onValueChange = { text = it }, singleLine = true, textStyle = textStil(24.sp),
+                keyboardOptions = KeyboardOptions(keyboardType = if (s.zahl) KeyboardType.Number else KeyboardType.Text, capitalization = KeyboardCapitalization.Sentences, imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { s.ok(text) }),
+                modifier = Modifier.fillMaxWidth().height(58.dp).border(2.5.dp, Schwarz, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp, vertical = 12.dp).focusRequester(fokus)
+            )
+            TextKnopf("OK", Modifier.fillMaxWidth(), Art.VOLL) { s.ok(text) }
         }
     }
 }
@@ -537,12 +539,14 @@ fun EingabeSeite(navi: Navi, s: Seite.Eingabe) {
 @Composable
 fun FrageSeite(navi: Navi, s: Seite.Frage) {
     Lautstaerketasten { }
-    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Abstand(30.dp)
-        T(s.titel, titelStil(34.sp))
-        T(s.text, textStil(18.sp))
-        Abstand(10.dp)
-        TextKnopf(s.ja, Modifier.fillMaxWidth(), Art.VOLL) { s.aktion() }
-        TextKnopf("Abbrechen", Modifier.fillMaxWidth()) { navi.zurueck() }
+    Column(Modifier.fillMaxSize()) {
+        SeitenKopf(navi, "")
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            T(s.titel, titelStil(34.sp))
+            T(s.text, textStil(18.sp))
+            Abstand(10.dp)
+            TextKnopf(s.ja, Modifier.fillMaxWidth(), Art.VOLL) { s.aktion() }
+            TextKnopf("Abbrechen", Modifier.fillMaxWidth()) { navi.zurueck() }
+        }
     }
 }

@@ -87,18 +87,10 @@ fun BuehneSeite(navi: Navi, zurueckAmEnde: Boolean = true) {
     // In der Pause zeigt der Hauptbildschirm den nächsten Song mit Kapo und Tonart (30.12.).
     if (z.pause != null && !z.probe) return
 
+    // Ohne Song gibt es hier nichts zu zeigen (2.1.2027, vorher eine leere Seite mit zwei Knöpfen): zurück zum Anfang. Eine
+    // Probe, die nicht startet (Musikdatei fehlt), behält den Weg zurück.
     if (song == null) {
-        Column(Modifier.fillMaxSize()) {
-            KopfBand("Bühne", "Nichts bereit")
-            z.setDurch?.let { SetEndeHinweis(it) }
-            Column(Modifier.padding(18.dp).weight(1f)) {
-                T("Wähle ein Set, dann liegt hier der erste Song bereit.", textStil(18.sp))
-            }
-            Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextKnopf("Setliste", Modifier.weight(1f), symbol = Sym.LISTE) { navi.zurSetliste() }
-                TextKnopf("Gigs", Modifier.weight(1f)) { navi.stapel.clear(); navi.stapel.add(Seite.Gigs) }
-            }
-        }
+        if (zurueckAmEnde) LaunchedEffect(Unit) { navi.vomText() } else SeitenKopf(navi, "Probe")
         return
     }
 

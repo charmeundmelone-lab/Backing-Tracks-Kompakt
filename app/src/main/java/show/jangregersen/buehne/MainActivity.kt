@@ -23,7 +23,6 @@ import show.jangregersen.buehne.daten.Testdatei
 import show.jangregersen.buehne.fuss.FussFunk
 import show.jangregersen.buehne.fuss.tasteVonCode
 import show.jangregersen.buehne.ui.HauptZustand
-import show.jangregersen.buehne.ui.REITER_ARCHIV
 import show.jangregersen.buehne.ui.Navi
 import show.jangregersen.buehne.ui.Seite
 import show.jangregersen.buehne.ui.Tasten
@@ -33,19 +32,15 @@ import show.jangregersen.buehne.ui.fussTritt
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 18.12. (eine Hauptansicht): TrikTrak öffnet immer auf dem Hauptbildschirm, am Gig-Tag liegt das erste Set bereit, sonst
+        // das zuletzt benutzte. Ohne Set und ohne Song steht da das Archiv ([HauptZustand.ansicht]).
+        // 2.1.2027: schon vor dem ersten Bild. Vorher zeigte das E-Ink kurz die falsche Seite.
+        App.buehne.gigHeute()
+        HauptZustand.zumAnfang()
         setContent {
             val navi = remember { Navi() }
             val z by App.buehne.zustand.collectAsState()
             val showAn by App.buehne.showLaeuft.collectAsState()
-            // Am Gig-Tag (oder wenn gerade etwas läuft) gleich auf dem Hauptbildschirm öffnen, erstes Set bereit.
-            // Seit 21.11. auch sonst, wenn ein Set gemerkt ist (Buehne merkt sich das letzte).
-            // 18.12. (eine Hauptansicht): immer auf dem Hauptbildschirm. Ohne Set und ohne Song gleich im Archiv.
-            LaunchedEffect(Unit) {
-                App.buehne.gigHeute()
-                val jetzt = App.buehne.zustand.value
-                if (App.ablage.jetzt.set(jetzt.setId) == null && jetzt.songId == null) HauptZustand.zumArchiv()
-                navi.zurSetliste()
-            }
             // Post vom Laptop (Werkstatt "Zum Mudita senden"): alle 2 s nachsehen, aber nur, wenn die
             // App zu sehen ist, nichts spielt und Jan gerade nicht an einem Text oder Song arbeitet.
             LaunchedEffect(Unit) {
@@ -53,7 +48,8 @@ class MainActivity : ComponentActivity() {
                     val zz = App.buehne.zustand.value
                     val ruhig = navi.stapel.none {
                         it is Seite.Einmessen || it is Seite.Editor || it is Seite.TexteHolen || it is Seite.Pruefen ||
-                            it is Seite.ProbeBuehne || it is Seite.Eingabe || it is Seite.Frage || it is Seite.Archiv || it is Seite.SetBearbeiten
+                            it is Seite.ProbeBuehne || it is Seite.Eingabe || it is Seite.Frage || it is Seite.Menue || it is Seite.Archiv ||
+                            it is Seite.SetBearbeiten || it is Seite.Umstellen
                     }
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && !zz.spielt && zz.pause == null && ruhig)
                         {
