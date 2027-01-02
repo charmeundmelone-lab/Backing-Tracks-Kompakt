@@ -1285,6 +1285,33 @@ generell wo Symbole besser sein würden … Nicht so vollgepackt“, „Ich find
 Jan: „Das alles soll highly customisable werden. Also die Treter meine ich. Gerne auch long und shortpress.“ Entwurf:
 `entwuerfe/fussschalter/bilder/` (`node entwurf.js` baut die Seiten neu). Reihenfolge einhalten: X1 entscheidet, wie X3 gebaut wird.
 
+**Neuer Vorschlag 2.1.2027 nachmittags: vier Taster, vier Wörter, ganz ohne langen Druck.** Jan: „Überlege mal wie wir die Fußschalter clever
+belegen könnten bitte. Auch wenn langer druck nicht geht“. Bild `.geraet/vorschlag-fussschalter-vier-woerter-2027-01-02.png`. Seine Wahl ist offen,
+nichts gebaut. Ersetzt die Grundbelegung unten, frei belegbar bleibt alles. X1 (kurz/lang messen) ist dafür nicht mehr nötig, langer Druck wäre nur
+Zugabe (z. B. Band weg). X2 (Gruppenwechsel absichern) bleibt Pflicht vor dem ersten Gig damit.
+
+| Taster | Song läuft | Zwischen den Songs |
+|---|---|---|
+| A Stimmung | danach kommt die Stimmungsliste (Z24), nochmal = doch nicht | ihr erster offener Song liegt bereit, nochmal = zurück ins Set |
+| B Anderer | danach kommt ein anderer Song, nochmal = noch einen weiter | ein anderer Song liegt bereit |
+| C Los | tut nichts | startet sofort |
+| D Halt | Song blendet aus, liegt wieder am Anfang (wie `Tat.STOPP`) | Countdown bleibt stehen, Tafel bleibt (`pauseWartet` an, nicht umschalten) |
+
+- Reihenfolge: Ein Fehltritt auf den Nachbarn darf beim Singen nie den Song abbrechen. Von den 24 Reihenfolgen erfüllen das nur vier, alle mit Halt
+  außen und Los daneben, weil Los beim Spielen nichts tut. Steht der Chocolate auf der anderen Seite: spiegeln.
+- Abläufe: redet noch = Halt · Fehlstart = Halt, Los · passt nicht = Anderer, Los · Saal will tanzen = Stimmung · sofort wechseln = Stimmung oder Anderer,
+  dann Halt, Los · Song abkürzen und weiter = Halt, Anderer, Los (nach Halt liegt derselbe Song wieder da, Jans Regel vom 31.12.).
+- Abweichung von Jans Idee, ihm sagen: Er wollte „noch mal drücken“ = die Liste spielt. Hier startet immer Los, und der zweite Tritt auf Stimmung führt
+  zurück ins Set. Sonst gäbe es am Fuß keinen Rückweg, und ein Doppeltritt würde einen Song starten.
+- Belege aus beiden Gigs (Protokoll und gesicherte Setlisten): 19 Starts von selbst, 9 davon abgebrochen oder neu gestartet (Z26), dafür ist Halt da.
+  13-mal nahm er im selben Set einen anderen Song als den, der dran war, 10-mal lag der höchstens zwei Plätze weiter, dafür ist Anderer da. Blättern (heute
+  C und D) braucht er kaum: Bei 27 von 28 Songs mit Text läuft der Text von selbst, nur Country Roads hat keine Zeiten, dort die Lautstärketasten.
+- Heute steht Play/Pause auf A: Ein Fehltritt hält dort den laufenden Song an. Los darf darum nur starten.
+- Beim Bauen: neue `Tat` ans Ende anhängen (LOS, HALT, ANDERER, mit Z24 STIMMUNG). „Anderer“ nimmt den nächsten offenen nach dem, der gerade als „→“
+  dasteht, aus der Quelle, die dran ist (Set oder Liste). Der übersprungene Song darf erst wiederkommen, wenn sonst nichts offen ist: `kommtNach` nimmt
+  sonst wieder den ersten offenen von oben, und er käme gleich danach noch einmal (so war es an Silvester mit Landslide). In der Pause bleiben nach einer
+  neuen Wahl mindestens 10 s wie beim Antippen (`NEU_GEWAEHLT_SEK`). Jans Datei `fussbelegung.txt` nur mit seinem Ja umstellen.
+
 **Was feststeht (Recherche 31.12.)**
 - In der Betriebsart „Custom Keyboard“ kennt der Chocolate Plus pro Taster genau eine Taste. Eigenes kurz/lang hat er nur in den
   MIDI-Betriebsarten, und MIDI kommt am Mudita nie an (U). TrikTrak muss kurz und lang also selbst aus „Taste runter“ und „Taste
@@ -1582,7 +1609,8 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
     Bild „schlank“ war es zu breit.
   - Falle beim Bauen: `folge()` ist nur die Anzeige und das Vorladen. Was wirklich startet, holt `Buehne` an fünf Stellen selbst mit `kommtNach`.
     Ein Zweig nur in `folge()` zeigt „Kiss“ und spielt den Set-Song. Erst eine gemeinsame Rechnung, dann die Liste.
-  - Der Taster am Fuß wird erst nach der Messung X1/X2 entschieden, alle vier sind belegt.
+  - Der Taster am Fuß: Vorschlag vom 2.1. nachmittags in Arbeitsliste X („vier Taster, vier Wörter“), geht ohne langen Druck. Dort startet „Los“, und der
+    zweite Tritt auf „Stimmung“ führt zurück ins Set. Nimmt Jan das, gilt es auch für die Flamme auf dem Bildschirm (an, nochmal = aus).
   - **Geprüft am 2.1. nachts, nichts gebaut (Ablauf überholt, technische Hinweise gelten weiter).** Bilder auf echten Fotos der App: `.geraet/vorschlag-stimmungsliste-2027-01-02.png` (Ablauf),
     `.geraet/vorschlag-stimmungsliste-platz-2027-01-02.png` (drei Plätze für den Knopf), `.geraet/vorschlag-stimmungsliste-pflege-2027-01-02.png`
     (bearbeiten, Fußschalter), Quelle `.geraet/vorschlag-stimmungsliste-2027-01-02.js`. Songvorschlag für die erste Füllung:
@@ -1632,8 +1660,8 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
         verbunden wird, bekommt den Ton. Kabel nach den Kopfhörern gesteckt: Kabel. Verbinden sich die Kopfhörer, während das Kabel steckt: Der Ton
         springt in die Kopfhörer. Für den Fußschalter ist Bluetooth am Gig an. Passiert ist es noch nie. Erst am Mudita messen, dann als sicher
         melden. Nebenwirkung, vorher sagen: Steckt das Kabel, hört er über die Kopfhörer nichts. Bis dahin: Kopfhörer am Gig in der Hülle lassen.
-  2. **Stimmungsliste, schlank** (Z24). Der Taster am Fuß erst nach X1/X2.
-  3. **Fußschalter kurz und lang** (X3 bis X7), nach der Messung.
+  2. **Stimmungsliste, schlank** (Z24), zusammen mit
+  3. **Fußschalter: vier Taster, vier Wörter** (Arbeitsliste X, oben), ohne langen Druck. Kurz/lang (X3 bis X7) nur noch als Zugabe.
   4. **Gelöscht bleibt gelöscht** (C6), größer als gedacht, nicht eilig. Solange die Datei auf dem Laptop liegt, hält die Werkstatt den Song für neu
      (`NeueSongs.plan`: kein Titel = neu), er kommt also beim nächsten Abgleichen zurück, auch ohne andere neue Dateien (passiert am 3.12., Z12).
      Einfach im Papierkorb nachsehen (Z18) wäre falsch: Der hält 30 Tage, und ein neu exportierter Song mit gleichem Namen käme dann nie an. Es
