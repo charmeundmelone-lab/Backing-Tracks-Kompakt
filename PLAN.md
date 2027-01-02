@@ -1437,7 +1437,7 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   die Zeilen dort keine Knöpfe haben, und verlangt danach noch einen zweiten Tipp; die Anleitung warnt vor versehentlichem Auslösen
   auf der Bühne. Auf E-Ink folgt die Zeile dem Finger nicht. Hoch/runter = blättern bleibt. Bis Fassung 34 gab es Wischen (rechts = als
   Nächstes, links = ans Ende); will Jan es zurück, dann nur zusätzlich zu den Knöpfen.
-- [ ] Z16 Navigation einfacher, Vorschläge 1–3 (Jan: erst nach dem Gig). Songs zwischen Sets umziehen („Songs dazu“: „+“ an grauen Songs holt
+- [ ] Z16 Navigation einfacher, Vorschläge 1–3 (Jan: erst nach dem Gig), seit 2.1. aufgegangen in Z23. Songs zwischen Sets umziehen („Songs dazu“: „+“ an grauen Songs holt
   sie aus dem anderen Set): Vorschlag steht, nur mit Jans Ja bauen.
 - [ ] Z17 Aus der Gegenprüfung, nach dem Gig: „Danach“ zeigt den laufenden Gast-Song selbst (Folge.kt) · `insSet` beachtet das übergebene
   Set nicht · „−“ und gleich „+“ verliert die Wahl · gelöschter laufender Song · letzter offener Song entfernt, während er nur bereitliegt
@@ -1456,7 +1456,7 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   Geprüft auf dem stummen Emulator: 224 + 47 + 24 Unit-Tests, alle Abläufe (neu: „Große Tafel nur nach einem Songende“), zwei Tipp-Stürme, je 0
   Fehler, dazu alle Wege von Hand mit Fotos. Installiert am 1.1. um 16:17 (Jan: „Ja, bitte jetzt aufspielen“), Daten gleich. Am Mudita nur Start und
   Hauptbildschirm angesehen, Tafel und Pausen-Tipp dort nicht. APK `.geraet/fassung38-2027-01-01.apk`.
-- [ ] Z21 **Androids Hörschutz nie mehr mitten im Song** (Jan nach dem Neujahrsgig: „android hat gefragt ob ich sicher bin die
+- [x] Z21 **Androids Hörschutz nie mehr mitten im Song** (Jan nach dem Neujahrsgig: „android hat gefragt ob ich sicher bin die
   lautstärke so laut zu machen … das darf nicht passieren“). Am 1.1. um 18:56:35, 2:49 min im Song, drehte Android auf Stufe 2 von 15.
   Nachgelesen im Android des Mudita (`services.jar`): Jede Minute Musik über der Schwelle an USB, Kabel oder Bluetooth zählt, egal aus
   welcher App, nach 20 Stunden sperrt es. Nach dem OK beginnt der Zähler bei 1. Damit ist B24 überholt, dort hatte TrikTrak nur den Hinweis.
@@ -1474,7 +1474,10 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
     einem MuditaOS-Update), steht dort „Steck den Mudita … an den Laptop und sag Claude Bescheid“. Die Karte auf der Gig-Seite aus 39 ist weg.
   - Geprüft mit 40 auf dem stummen Emulator (Android 15, dort arbeitet der Zähler genauso): 230 + 47 + 24 Unit-Tests, alle Abläufe und ein
     Tipp-Sturm (401), je 0 Fehler. Ausschalten mit offenem TrikTrak: danach Zähler 1, keine Meldung mehr. Meldung mit und ohne Recht, bei
-    5,5 Stunden keine, Tipp und Play nehmen sie weg, Fotos angesehen. **Noch nicht geprüft: ein Neustart am Mudita selbst.**
+    5,5 Stunden keine, Tipp und Play nehmen sie weg, Fotos angesehen. Installiert am 2.1. um 01:21 (Jan: „dann spielen wir
+    jetzt mal die neue Fassung erst mal drauf“), Daten gleich. **Neustart am Mudita um 01:23: danach Zähler 1, Sperre INACTIVE, Daten gleich.**
+    Jan kennt den Neustart und bleibt dabei. Den Mudita leiser stellen und am Pult ausgleichen „kommt nicht in Frage“.
+  - Denkbare Ergänzung, nur mit Jans Ja: Die Sicherung am Laptop (läuft alle 5 min, wenn der Mudita dranhängt) stellt den Zähler gleich mit zurück.
   - Nicht geklärt: In zwei von fünf Stürmen stand die Oberfläche einmal 1,9 und 2,8 s, in den drei danach höchstens 0,1 bis 0,4 s (39 und 40
     gleich). Das Nachspiel nennt jetzt den Griff dazu. In den drei Läufen war es das Öffnen der App, kein Griff beim Spielen.
   - Verworfen: andere Ton-Art (`USAGE_ASSISTANT`) würde nicht gezählt, läuft aber über einen Ausgang, der am Mudita Aussetzer hat. Nicht
@@ -1484,3 +1487,16 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   selbst in 0:26“, Ziffern 95 px hoch. Titel, Kapo und Tonart stehen schon auf der Tafel, sie bleiben so groß wie vorher. Hält es an, steht
   dort keine Zahl. Die Leiste unter der Liste ist unverändert. Geprüft auf dem stummen Emulator: 228 + 47 + 24 Unit-Tests, alle Abläufe, zwei
   Tipp-Stürme (391, 392), je 0 Fehler, dazu Fotos. Seit 2.1. um 00:38 auf dem Mudita, dort habe ich nur den Hauptbildschirm angesehen.
+- [ ] Z23 **Navigation: drei Bildschirme, eine Taste** (VORSCHLAG vom 2.1., erst mit Jans Ja bauen). Jan: „der hardwareseitige Zurück-Button … hat jetzt
+  teilweise keine Funktion mehr … als ich dich beauftragt habe, möglichst effizient zu sein, da hatte ich was anderes gemeint … Möglichst wenige
+  Klicks sind wichtig. Aber trotzdem eine wirklich gute Übersicht, eine vernünftige Logik dahinter und etwas Einheitliches.“
+  - Im Emulator auf 17 Bildschirmen gedrückt: Tot ist die Taste nur auf der Setliste (mit und ohne laufenden Song) und auf der Seite „Ohne Set“.
+    Das kam mit Fassung 37 (`Navi.taste`), damit ein Druck zu viel nicht bei den Gigs landet. Sonst geht sie überall eine Seite zurück.
+  - Dazu uneinheitlich: Ein Set wählt man an drei Stellen (Set-Klappe, Gig-Seite, Gig-Liste). „Alle Gigs“ öffnet nur den einen Gig. Nach einer Wahl
+    im Archiv kommt beim Singen der Text von selbst zurück, nach einer Wahl in der Setliste nicht.
+  - Vorschlag: Text ⇄ Setliste ⇄ Übersicht. Die Taste wechselt hin und her: läuft ein Song mit Text, zwischen Text und Setliste, sonst zwischen
+    Setliste und Übersicht. Die Übersicht ist die Set-Klappe an ihrem Platz, darunter die anderen Gigs (Tipp klappt ihre Sets auf) und „Neuer
+    Gig“. Gig-Liste und Gig-Seite fallen als Wahlseiten weg, Ändern geht über „…“. Alle Nebenseiten bekommen oben links denselben Knopf
+    („‹ Set 1“, Vorschlag 1 vom 1.1.), die Taste tut dasselbe. Ein Doppeldruck darf nur einmal zählen, weil das E-Ink nachhinkt.
+  - Klicks heute → neu: nächsten Song beim Singen umwählen 3 → 2, Set aus einem anderen Gig 5 → 3, neuer Gig 4 → 2, anderes Set 2 → 2.
+  - Bild: `.geraet/vorschlag-navigation-2027-01-02.png`, Quelle `.geraet/vorschlag-navigation-2027-01-02.js` (nicht im Repo, zeigt Jans Songs).
