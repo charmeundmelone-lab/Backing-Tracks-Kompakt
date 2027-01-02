@@ -1507,6 +1507,11 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   - Viele Gigs (Jan: „Und wenn ich mehr Gigs habe, muss ich dann nach unten scrollen oder wie?“): Untereinander passten neben vier Sets nur zwei
     weitere Zeilen, darum die zwei Spalten. Sechs Gigs und fünf Sets passen ohne Blättern, danach wischt man wie in der Setliste. Der aktuelle Gig
     steht oben, dann die kommenden, alte unten (heute nach Datum aufsteigend, `SeitenGigs.kt`).
+  - Ein Archiv statt zwei (Vorschlag 2 vom 1.1., Jan am 2.1.: „Was war noch mal dein Gedanke? Wie ist es denn im Moment?“). Heute heißt ein Tipp
+    auf den Titel im Archiv „kommt als Nächstes“, bei „Songs dazu“ dagegen „ins Set“. Grau heißt dort „steht in einem anderen Set“, sonst „schon
+    gespielt“, dazu andere Filter und Knöpfe. Vorschlag: „Songs dazu“ öffnet das Archiv vom Hauptbildschirm mit offener Filterzeile, im Reiter
+    zählt die Set-Länge mit. Überall gilt: Titel = als Nächstes, „+“ = ins Set, „−“ = raus. Nachteil: Beim Bauen muss man das Plus treffen,
+    heute reicht dort die ganze Zeile. Bild `.geraet/vorschlag-ein-archiv-2027-01-02.png`.
   - Klicks heute → neu: zurück zum Anfang bis zu 5 → 1, nächsten Song beim Singen umwählen 3 → 2, Set aus einem anderen Gig 5 → 3, neuer Gig 4 → 2, anderes Set 2 → 2.
   - Offen: Meint Jan mit „Anfang“ die Setliste oder die Übersicht mit den Gigs? Steht als Auswahl in der Frage an ihn.
   - Bilder: `.geraet/vorschlag-navigation-3-2027-01-02.png` (alles) und `.geraet/vorschlag-viele-gigs-2027-01-02.png` (Übersicht), Quelle
