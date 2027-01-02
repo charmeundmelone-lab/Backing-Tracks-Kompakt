@@ -1492,7 +1492,7 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   selbst in 0:26“, Ziffern 95 px hoch. Titel, Kapo und Tonart stehen schon auf der Tafel, sie bleiben so groß wie vorher. Hält es an, steht
   dort keine Zahl. Die Leiste unter der Liste ist unverändert. Geprüft auf dem stummen Emulator: 228 + 47 + 24 Unit-Tests, alle Abläufe, zwei
   Tipp-Stürme (391, 392), je 0 Fehler, dazu Fotos. Seit 2.1. um 00:38 auf dem Mudita, dort habe ich nur den Hauptbildschirm angesehen.
-- [x] Z23 **Navigation: ein Druck, und du bist auf der Setliste** (Jans Ja am 2.1. nachts: „Ja, bauen“, mit nur einem Archiv. Auf den Mudita erst mit einem weiteren Ja). Jan: „der hardwareseitige Zurück-Button … hat jetzt
+- [x] Z23 **Navigation: ein Druck, und du bist auf der Setliste** (Jans Ja am 2.1. nachts: „Ja, bauen“, mit nur einem Archiv. Installiert am 2.1. um 11:10, Jan: „Alles“). Jan: „der hardwareseitige Zurück-Button … hat jetzt
   teilweise keine Funktion mehr … als ich dich beauftragt habe, möglichst effizient zu sein, da hatte ich was anderes gemeint … Möglichst wenige
   Klicks sind wichtig. Aber trotzdem eine wirklich gute Übersicht, eine vernünftige Logik dahinter und etwas Einheitliches.“
   - Im Emulator auf 17 Bildschirmen gedrückt: Tot ist die Taste nur auf der Setliste (mit und ohne laufenden Song) und auf der Seite „Ohne Set“.
@@ -1521,7 +1521,8 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
     oder ein Gig-Tag kommt. Im neuen Entwurf heißt der Punkt „Frei spielen“ und steht links fest unter den Gigs, nicht rechts unter den Sets
     (im Bild steht dort noch „Ohne Set“). Links passen dann fünf Gigs ohne Blättern, rechts sechs Sets.
   - Klicks heute → neu: zurück zum Anfang bis zu 5 → 1, nächsten Song beim Singen umwählen 3 → 2, Set aus einem anderen Gig 5 → 3, neuer Gig 4 → 2, anderes Set 2 → 2.
-  - **Gebaut am 2.1. nachts als Fassung 41, NICHT installiert.** Wo was steht: `ui/Wurzel.kt` (`druck`, `Navi.taste`, `SeitenKopf`), `ui/Uebersicht.kt`,
+  - **Gebaut am 2.1. nachts als Fassung 41, installiert am 2.1. um 11:10, Daten gleich.** Am Mudita angesehen: Setliste, Übersicht, Archiv, Text,
+    Song-Seite, Notiz. Ein Druck auf Zurück führt überall zur Setliste. Gespielt hat Jan damit noch nicht. Wo was steht: `ui/Wurzel.kt` (`druck`, `Navi.taste`, `SeitenKopf`), `ui/Uebersicht.kt`,
     `ui/SeiteHaupt.kt` (`Ansicht`, `SongsDazuSeite`), `ui/SeitenArchiv.kt`. Zwei schnelle Drücke zählen einmal (700 ms).
   - Beim Ansehen dazugekommen: Spielt Jan frei und ein Song ohne Text läuft, steht gleich das Archiv da (vorher eine Seite mit dem Knopf „Zum
     Archiv“, ein Tipp mehr). Listen mit nur einer Seite haben keine toten Blätter-Knöpfe mehr. Die App öffnet sich ohne Umweg über das Archiv.
@@ -1536,7 +1537,8 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
     oder Gig gilt erst mit OK.
     Dabei gefunden: Beim Interpret und bei der Tonart lag das Feld unter der Tastatur, man tippte blind. Jetzt rückt es darüber (`ueberDerTastatur`).
     Prüfung `testhandy.sh tasten` (16 Punkte, 0 Fehler, die alte Fassung fällt durch), dazu eine Probe-Fassung mit dem Platzmachen von
-    Android 12. NICHT geprüft: Jans eigene Tastatur (HeliBoard) am Mudita.
+    Android 12. Am Mudita mit Jans HeliBoard geprüft (2.1. 11:12): Das Notizfeld steht über der Tastatur, ein Druck auf Zurück führt zur Setliste,
+    der Haken ist auf der Eingabe-Seite das OK. Bearbeiten-Seite (Interpret, Tonart) dort nicht angesehen.
   - `testlauf.sh ablauf|neu|alles|schnell` ist gesperrt: Die Schritte kennen nur die alte Oberfläche und träfen am Mudita etwas anderes. Ersatz:
     `werkzeug/testhandy.sh` (stummer Emulator: Abläufe, Stürme, zufällige Finger, Fotos).
   - Bilder: `.geraet/vorschlag-navigation-3-2027-01-02.png` (alles) und `.geraet/vorschlag-viele-gigs-2027-01-02.png` (Übersicht), Quelle
@@ -1582,7 +1584,7 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
 - [ ] Z25 **Alle offenen Vorschläge, sortiert** (Jan am 2.1. vormittags: „Gib mir danach alle deine besten Vorschläge“). Nichts davon ist gebaut,
   jeder braucht sein Ja. Alles am Code gegengeprüft, damit nichts dabei ist, was es schon gibt.
   Bild zu 5, 6 und 8 (nur gezeichnet): `.geraet/vorschlag-drei-ideen-2027-01-02.png`, Quelle daneben als `.py`.
-  1. Fassung 41 aufspielen (Z23, samt Tastatur). 2. Stimmungsliste (Z24).
+  1. Fassung 41 aufspielen (Z23, samt Tastatur): erledigt am 2.1. um 11:10. 2. Stimmungsliste (Z24).
   3. Kabel vor Bluetooth: Steckt das Kabel, geht der Ton immer dorthin (`setPreferredDevice` an der Tonspur). Für den Fußschalter muss Bluetooth am Gig
      an sein, also kann der Ton in verbundene Kopfhörer springen. Heute warnt nur das Schild im Kopf. Am Mudita testen, bevor es als sicher gilt.
   4. Fußschalter kurz und lang belegen (Arbeitsliste X). Erst X1 und X2 mit Jan, rund zehn Minuten: messen, ob „lang“ am Chocolate geht, und die
