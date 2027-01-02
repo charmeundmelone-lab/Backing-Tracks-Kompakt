@@ -1438,14 +1438,26 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   auf der Bühne. Auf E-Ink folgt die Zeile dem Finger nicht. Hoch/runter = blättern bleibt. Bis Fassung 34 gab es Wischen (rechts = als
   Nächstes, links = ans Ende); will Jan es zurück, dann nur zusätzlich zu den Knöpfen.
 - [x] Z16 Navigation einfacher, Vorschläge 1–3: aufgegangen in Z23, gebaut am 2.1.
-- [ ] Z16b Songs zwischen Sets umziehen: Vorschlag steht, nur mit Jans Ja bauen. Seit Z23 zeigt „Songs dazu“ bei Songs aus einem anderen Set dessen
-  Namen und ein „−“ (dort herausnehmen), danach „+“ (hierher). Das sind zwei Tipps statt einem, umziehen geht dort also schon. Im Archiv
-  auf dem Hauptbildschirm nicht: Da macht „+“ das „−“ rückgängig, der Song geht an seinen alten Platz im alten Set (`insSet`, `wiederRein`).
+- [ ] Z16b **Song aus einem anderen Set herüberholen, mit einem Tipp.** Jans Wunsch vom 1.1. („ich konnte den dann nicht für das Set auswählen,
+  wo ich es reinmachen wollte“), Fassung 41 löst ihn NICHT. Nur mit Jans Ja bauen.
+  - Am 2.1. nachmittags auf dem stummen Test-Handy nachgestellt: Bei einem Song aus Set 4 steht ein schwarzes „−“, genau wie bei den eigenen.
+    In „Songs dazu“ nimmt der erste Tipp ihn nur aus Set 4, erst der zweite legt ihn in Set 1. Im Archiv auf dem Hauptbildschirm geht es gar
+    nicht: „+“ macht das „−“ rückgängig, er springt zurück in Set 4 (`insSet`, `wiederRein`).
+  - Vorschlag (Bild `.geraet/vorschlag-herueberholen-2027-01-02.png`): eine Regel für beide Seiten. „+“ = in das Set, das gerade dran ist, egal wo
+    der Song liegt. „−“ nur bei Songs aus diesem Set. Nochmal tippen bringt ihn an seinen alten Platz im alten Set. Gespielte ohne Zeichen, wie heute.
+  - Vorgeschichte, ihm dazusagen: Am 18.12. war „Umziehen“ schon einmal gebaut, Jan am selben Tag „finde ich kompliziert“, seitdem war es gesperrt
+    (Q1, „Nichts zieht zwischen Sets um“). Genau an dieser Sperre hing er am 1.1. Unterschied jetzt: Es zieht nur um, wenn er auf „+“ tippt. Der
+    Tipp auf den Titel bleibt „kommt als Nächstes“ und lässt jedes Set, wie es ist.
+  - Verworfen: der erste Entwurf, ihn über die Song-Karte in ein anderes Set zu schieben. Falsche Richtung (Jan will holen, nicht wegschieben).
+  - Beim Bauen: `dazu()` verweigert heute Songs, die schon im Gig sind (`schonImGig`). Die neue Funktion gehört in
+    `PapierkorbTest.nichtsVerschwindetOhneLoeschen`, der Ablauf in `Nachspiel.kt`.
 - [ ] Z17 Aus der Gegenprüfung, nach dem Gig: „Danach“ zeigt den laufenden Gast-Song selbst (Folge.kt) · `insSet` beachtet das übergebene
-  Set nicht · „−“ und gleich „+“ verliert die Wahl · gelöschter laufender Song · letzter offener Song entfernt, während er nur bereitliegt
-  (`setFertig` in `nachruecken()`) · „Jetzt“ ohne Wirkung, wenn nichts folgt · Vermutung: Speichern unter der Sperre bremst (sichtbar
+  Set nicht · **„−“ und gleich „+“ verliert die Wahl (nachgestellt 2.1.)** · gelöschter laufender Song · **letzter offener Song entfernt, während er
+  nur bereitliegt (nachgestellt 2.1.): Die Leiste sagt „Alle Songs gespielt“, es gibt kein Play mehr, und Set 2 liegt nicht bereit** (`setFertig` in
+  `nachruecken()`) · **„Jetzt“ ohne Wirkung, wenn nichts folgt (nachgestellt 2.1.): Song läuft, „Frei spielen“ antippen, der Knopf erscheint und
+  tut nichts** (`Zustand.gewaehlt` ist auch bei `OHNE_SET` wahr) · Vermutung: Speichern unter der Sperre bremst (sichtbar
   mit `adb logcat -s Mischpult`, „Tonausgabe lief leer“).
-- [ ] Z18 Vorschläge an Jan: C6 ist jetzt leicht zu lösen (beim Neu-Einlesen Dateien auslassen, deren Song im Papierkorb liegt) · es gibt
+- [ ] Z18 Vorschläge an Jan: C6 ist jetzt leicht zu lösen (beim Neu-Einlesen Dateien auslassen, deren Song im Papierkorb liegt; FALSCH, siehe Z25) · es gibt
   seit Fassung 24 keinen Knopf mehr, um den Musikordner freizugeben · Songs, die Jan nachmittags nur anspielt, sind abends wieder offen
   (gelöst am 1.1., `soundcheckVorbei`), ganz gespielte bleiben bis zum nächsten Tag grau.
 - [x] Z19 **Fassung 38, große Tafel nur nach einem Songende** (Jan vor dem Neujahrsgig: „das ist sehr störend … eigentlich nur dazu gedacht, …
@@ -1549,7 +1561,27 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   gespielt. Zurück ins Set geht es auch ohne Fußschalter, und benutzbar ist sie auch ganz ohne ihn. Seine Bedingungen: „der Button muss so gut
   platziert sein, dass er die jetzige Form der Trick Track App nicht stört“, „mit einem lange Drücken kann man diese Liste bearbeiten“, „das muss
   ja alles miteinander richtig gut verzahnt werden“, „das muss wirklich Hand und Fuß haben“.
-  - **Geprüft am 2.1. nachts, nichts gebaut.** Bilder auf echten Fotos der App: `.geraet/vorschlag-stimmungsliste-2027-01-02.png` (Ablauf),
+  - **Nachgeprüft am 2.1. nachmittags: Der Entwurf von nachts (unten) hatte zu viele Sonderregeln. Es gilt diese schlanke Fassung**, Bild
+    `.geraet/vorschlag-stimmungsliste-schlank-2027-01-02.png`. Die Liste verhält sich wie ein Set, das bei jedem Gig dabei ist.
+    - 1. Druck: Sie ist dran statt Set 1. Die Leiste zeigt ihren ersten offenen Song bereit, und Play startet genau den. (Nachts sollte Play noch den
+      Song aus Set 1 starten, während die Liste zu sehen war: falscher Song auf der Bühne.) 2. Druck: startet ihn, sobald kein Song mehr läuft.
+      Ein Druck während eines Songs bricht nie etwas ab.
+    - Beim Singen (nur mit dem Fuß möglich) bleibt der Text stehen, allein die Zeile „→ nächster Song“ unten zeigt ihn mit Flamme. Nachts hätte
+      die Liste den Text verdeckt, mit einer 10-Sekunden-Uhr für den Rückweg.
+    - Zurück: Zurück-Taste oder Tipp auf „Set 1“, dort weiter, wo er war (so am 2.1. nachts mit Jan besprochen, im Entwurf vergessen). Kein
+      dritter Druck am Fuß: auf E-Ink verzählt man sich.
+    - Pausen wie sonst auch, keine eigenen 10 s (Z26). Keine Taubzeit nach dem Start. Es bleibt nur: Doppeldruck zählt einmal.
+    - Es bleiben drei Regeln, und das sind seine: eine Liste für alle Gigs, Gespieltes wird übersprungen, was aus ihr läuft, gilt auch im Set.
+    - Jede Zeile wie im Set, auch mit „−“ und Pause. Sind alle gespielt, steht die Liste grau da, und ein Tipp spielt trotzdem (Regel seit 34).
+  - Songauswahl überdenken: An Silvester wären von den zehn vorgeschlagenen um 1:52 Uhr sechs und um 3:07 Uhr acht schon ganz gespielt gewesen, und
+    neun der zehn stehen in seinen Neujahr-Sets 3 und 4. Die Liste wäre fast leer, wenn er sie braucht. Besser mehr Songs oder solche, die er nicht
+    fest in die Sets legt (25 haben den Stempel „schnell“).
+  - Ohne Bauen ausprobieren: Archiv → Filter → Zeichen „schnell“ zeigt heute schon diese 25, gespielte grau, ein Tipp auf den Titel = kommt als
+    Nächstes. Greift er beim nächsten Gig danach, lohnt die Liste. Die Joker-Liste hat er nie benutzt.
+  - Falle beim Bauen: `folge()` ist nur die Anzeige und das Vorladen. Was wirklich startet, holt `Buehne` an fünf Stellen selbst mit `kommtNach`.
+    Ein Zweig nur in `folge()` zeigt „Kiss“ und spielt den Set-Song. Erst eine gemeinsame Rechnung, dann die Liste.
+  - Der Taster am Fuß wird erst nach der Messung X1/X2 entschieden, alle vier sind belegt.
+  - **Geprüft am 2.1. nachts, nichts gebaut (Ablauf überholt, technische Hinweise gelten weiter).** Bilder auf echten Fotos der App: `.geraet/vorschlag-stimmungsliste-2027-01-02.png` (Ablauf),
     `.geraet/vorschlag-stimmungsliste-platz-2027-01-02.png` (drei Plätze für den Knopf), `.geraet/vorschlag-stimmungsliste-pflege-2027-01-02.png`
     (bearbeiten, Fußschalter), Quelle `.geraet/vorschlag-stimmungsliste-2027-01-02.js`. Songvorschlag für die erste Füllung:
     `.geraet/vorschlag-stimmungsliste-songs-2027-01-02.md` (Jans Daten, nicht im Repo).
@@ -1581,22 +1613,37 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   - Vorgeschichte: Die Joker-Liste pro Gig (27.11. bis 18.12.) hat er nie benutzt, sie ist raus. Unterschied jetzt: eine Liste für alle Gigs, ein
     Knopf, sie überspringt von selbst.
   - Offen für Jan: Platz des Knopfs (A), und ob der 2. Druck beim Singen nach dem Song (Favorit) oder sofort wechselt. Dann erst bauen.
-- [ ] Z25 **Alle offenen Vorschläge, sortiert** (Jan am 2.1. vormittags: „Gib mir danach alle deine besten Vorschläge“). Nichts davon ist gebaut,
-  jeder braucht sein Ja. Alles am Code gegengeprüft, damit nichts dabei ist, was es schon gibt.
-  Bild zu 5, 6 und 8 (nur gezeichnet): `.geraet/vorschlag-drei-ideen-2027-01-02.png`, Quelle daneben als `.py`.
-  1. Fassung 41 aufspielen (Z23, samt Tastatur): erledigt am 2.1. um 11:10. 2. Stimmungsliste (Z24).
-  3. Kabel vor Bluetooth: Steckt das Kabel, geht der Ton immer dorthin (`setPreferredDevice` an der Tonspur). Für den Fußschalter muss Bluetooth am Gig
-     an sein, also kann der Ton in verbundene Kopfhörer springen. Heute warnt nur das Schild im Kopf. Am Mudita testen, bevor es als sicher gilt.
-  4. Fußschalter kurz und lang belegen (Arbeitsliste X). Erst X1 und X2 mit Jan, rund zehn Minuten: messen, ob „lang“ am Chocolate geht, und die
-     Tastengruppen absichern. Ein Tritt auf zwei Taster zugleich (A+B, C+D) wechselt die Gruppe, danach sind womöglich alle vier tot.
-  5. Song in ein anderes Set schieben (Z16b): auf der Song-Karte (lang drücken) eine Zeile mit allen Sets des Gigs, das jetzige schwarz, ein Tipp auf
-     ein anderes und er zieht ans Ende dieses Sets, mit seinem Haken. Die Setliste selbst bleibt, wie sie ist. „Bearbeiten“ rückt nach oben rechts,
-     der Mixer ist dann nur noch von dort zu erreichen.
-  6. Fehlgriff auf Stopp (P4): ein paar Sekunden lang am freien Platz ganz rechts „weiter ab 1:23“. Stopp bleibt ein Tipp, nichts verrutscht.
-  7. Gelöscht bleibt gelöscht (C6): `Import.eintragen` schaut nicht in den Papierkorb, darum kommen gelöschte Songs zurück, sobald das Abgleichen neue
-     Dateien einlesen lässt. Und die Datei bleibt beim Löschen liegen (rund 70 MB je Song): unter „Gelöscht“ ein Knopf „Platz freigeben“.
-  8. Setliste verschicken: in der Übersicht als PDF teilen, zum Beispiel über WhatsApp, mit leerem Feld für die Tonart (so wie Jan sie am 1.1. wollte).
-  9. Nothing Phone als Ersatz: TrikTrak dort mit denselben Songs und Sets, das Abgleichen hält beide gleich.
-  10. Songs verlustfrei packen (FLAC). Gemessen am 2.1. an sechs Songs: bitgenau gleich, rund 425 → 183 MB (43 %), aus 4,7 GB würden rund 2. Offen: Start,
-      Vorladen und Akku am Mudita; `CodecQuelle` meldet `genau = false`, das muss vorher stimmen. Erst, wenn der Platz knapp wird.
+- [ ] Z25 **Alle offenen Vorschläge, sortiert, neu geordnet am 2.1. nachmittags** (Jan: „schau das aber nochmal durch, wo Fehler in deinem Denken
+  sind“). Nichts davon ist gebaut, jeder braucht sein Ja. Reihenfolge jetzt: erst was ihn auf der Bühne wirklich gestört hat, dann seine eigenen
+  Ideen, meine zuletzt. Dazu hat ein zweiter Prüfer ohne meine Liste gegengelesen, seine Funde sind nachgeprüft und eingearbeitet.
+  0. **Ohne Bauen, vor dem nächsten Gig:** Jan probiert Fassung 41 aus. Ein Song über das Kabel (nach dem Neustart vom 2.1. noch nie gehört, Android
+     stellt das Kabel dabei auf Stufe 2, TrikTrak soll es auf voll stellen). Fußschalter messen (X1, X2): geht „lang“, und was passiert nach einem Tritt
+     auf zwei Taster zugleich. Nachsehen, ob die alte App auf dem Nothing Phone noch läuft und welche Songs sie hat, als Notlösung, falls der
+     Mudita ausfällt. Ob er den Fußschalter bei einem der beiden Gigs benutzt hat, steht nicht im Protokoll: fragen.
+  1. **Kleines Reparatur-Paket (wäre Fassung 42):**
+     a) Song aus einem anderen Set mit einem Tipp herüberholen (Z16b), das ist sein Wunsch vom 1.1.
+     b) Drei nachgestellte Fehler aus Z17: letzter offener Song heraus → Set 2 liegt bereit; „−“ und gleich „+“ behält die Wahl; „Jetzt“ nur, wenn
+        es etwas tut.
+     c) Kabel vor Bluetooth (`setPreferredDevice` an der Tonspur). Im Audio-Dienst von MuditaOS nachgelesen (`AudioDeviceInventory`): Wer zuletzt
+        verbunden wird, bekommt den Ton. Kabel nach den Kopfhörern gesteckt: Kabel. Verbinden sich die Kopfhörer, während das Kabel steckt: Der Ton
+        springt in die Kopfhörer. Für den Fußschalter ist Bluetooth am Gig an. Passiert ist es noch nie. Erst am Mudita messen, dann als sicher
+        melden. Nebenwirkung, vorher sagen: Steckt das Kabel, hört er über die Kopfhörer nichts. Bis dahin: Kopfhörer am Gig in der Hülle lassen.
+  2. **Stimmungsliste, schlank** (Z24). Der Taster am Fuß erst nach X1/X2.
+  3. **Fußschalter kurz und lang** (X3 bis X7), nach der Messung.
+  4. **Gelöscht bleibt gelöscht** (C6), größer als gedacht, nicht eilig. Solange die Datei auf dem Laptop liegt, hält die Werkstatt den Song für neu
+     (`NeueSongs.plan`: kein Titel = neu), er kommt also beim nächsten Abgleichen zurück, auch ohne andere neue Dateien (passiert am 3.12., Z12).
+     Einfach im Papierkorb nachsehen (Z18) wäre falsch: Der hält 30 Tage, und ein neu exportierter Song mit gleichem Namen käme dann nie an. Es
+     braucht eine dauerhafte Liste, die beide Programme lesen, und „andere Datei = wieder neu“. Am 2.1. käme keiner zurück: 69 Dateien, 68 Songs,
+     die eine ist wirklich neu.
+  5. **TrikTrak auf einem Ersatzgerät**, später. Mehr Arbeit, als hier stand: Auf einem neuen Handy kann TrikTrak den Musikordner gar nicht
+     freigegeben bekommen, den Knopf dafür gibt es seit Fassung 24 nicht mehr. Das gilt auch, falls der Mudita einmal ersetzt wird.
+  - Gestrichen, weil es kein Problem gibt, das sie lösen: Rückweg nach einem Fehlgriff auf Stopp (P4; das Protokoll kann ihn nicht belegen, Jan hat sich
+    nie beschwert) · Setliste als PDF aus der App (einmal gebraucht, das geht auf Zuruf im Chat) · Songs packen mit FLAC (4,1 GB frei, gemessen:
+    bitgenau, 43 % der Größe; erst wenn der Platz knapp wird, und dann zuerst seine eigene Idee, die Speicherkarte) · Knopf „Platz freigeben“
+    (widerspricht „nichts darf verschwinden“).
   - Abgeraten: Wischen in der Liste (Z15). Leiser stellen wegen des Hörschutzes will Jan nicht (Z21).
+- [x] Z26 **Automatik in den Protokollen** (2.1., nur beobachtet, NICHTS ändern: Jan will sie behalten). Silvester (Fassung 34) und Neujahr (38)
+  zusammen: 19 Starts von selbst, 9 davon gleich abgebrochen oder neu gestartet (6 von 15, 3 von 4). Ein Teil davon an Silvester kam vom Fehler mit
+  Landslide. Von Hand startete er am Neujahrsabend frühestens 33 s nach dem letzten Song, in der Mitte 105 s, an Silvester in der Hälfte der Fälle unter
+  30 s. Beides vor dem großen Countdown (39), sagt also noch nichts über 41: nach dem nächsten Gig wieder auszählen. Ohne Bauen geht für ruhige
+  Abende der Schalter „Auto weiter / Hält an“ am Set (Übersicht → Bearbeiten), dann laufen aber auch gewollte 0-s-Übergänge nicht von selbst.
