@@ -1581,13 +1581,15 @@ Den laufenden und den nächsten Song konnte man nirgends aus dem Set nehmen. Neu
   - Offen für Jan: Platz des Knopfs (A), und ob der 2. Druck beim Singen nach dem Song (Favorit) oder sofort wechselt. Dann erst bauen.
 - [ ] Z25 **Alle offenen Vorschläge, sortiert** (Jan am 2.1. vormittags: „Gib mir danach alle deine besten Vorschläge“). Nichts davon ist gebaut,
   jeder braucht sein Ja. Alles am Code gegengeprüft, damit nichts dabei ist, was es schon gibt.
+  Bild zu 5, 6 und 8 (nur gezeichnet): `.geraet/vorschlag-drei-ideen-2027-01-02.png`, Quelle daneben als `.py`.
   1. Fassung 41 aufspielen (Z23, samt Tastatur). 2. Stimmungsliste (Z24).
-  3. Fußschalter kurz und lang belegen (Arbeitsliste X). Erst X1 und X2 mit Jan, rund zehn Minuten: messen, ob „lang“ am Chocolate geht, und die
-     Tastengruppen absichern. Heute kann ein Tritt auf zwei Taster zugleich alle vier tot machen.
-  4. Song in ein anderes Set schieben (Z16b): auf der Song-Karte (lang drücken) eine Zeile mit allen Sets des Gigs, das jetzige schwarz, ein Tipp auf
-     ein anderes und er zieht ans Ende dieses Sets, mit seinem Haken. Die Setliste selbst bleibt, wie sie ist.
-  5. Kabel vor Bluetooth: Steckt das Kabel, geht der Ton immer dorthin (`setPreferredDevice` an der Tonspur). Heute warnt nur das Schild im Kopf.
-     Am Mudita testen, bevor es als sicher gilt.
+  3. Kabel vor Bluetooth: Steckt das Kabel, geht der Ton immer dorthin (`setPreferredDevice` an der Tonspur). Für den Fußschalter muss Bluetooth am Gig
+     an sein, also kann der Ton in verbundene Kopfhörer springen. Heute warnt nur das Schild im Kopf. Am Mudita testen, bevor es als sicher gilt.
+  4. Fußschalter kurz und lang belegen (Arbeitsliste X). Erst X1 und X2 mit Jan, rund zehn Minuten: messen, ob „lang“ am Chocolate geht, und die
+     Tastengruppen absichern. Ein Tritt auf zwei Taster zugleich (A+B, C+D) wechselt die Gruppe, danach sind womöglich alle vier tot.
+  5. Song in ein anderes Set schieben (Z16b): auf der Song-Karte (lang drücken) eine Zeile mit allen Sets des Gigs, das jetzige schwarz, ein Tipp auf
+     ein anderes und er zieht ans Ende dieses Sets, mit seinem Haken. Die Setliste selbst bleibt, wie sie ist. „Bearbeiten“ rückt nach oben rechts,
+     der Mixer ist dann nur noch von dort zu erreichen.
   6. Fehlgriff auf Stopp (P4): ein paar Sekunden lang am freien Platz ganz rechts „weiter ab 1:23“. Stopp bleibt ein Tipp, nichts verrutscht.
   7. Gelöscht bleibt gelöscht (C6): `Import.eintragen` schaut nicht in den Papierkorb, darum kommen gelöschte Songs zurück, sobald das Abgleichen neue
      Dateien einlesen lässt. Und die Datei bleibt beim Löschen liegen (rund 70 MB je Song): unter „Gelöscht“ ein Knopf „Platz freigeben“.
